@@ -1,6 +1,7 @@
 // Ver include/usblink.h. Quadro = A5 5A | tipo | id (u16) | tamanho (u32) | xor dos 9 primeiros bytes | payload (tudo little-endian).
 #include "usblink.h"
 #include "freertos/semphr.h"
+#include "hal/usb_serial_jtag_ll.h"
 
 enum : uint8_t { T_REQ = 1, T_RES = 2, T_HELLO = 3, T_BEACON = 4, T_PROBE = 7 };
 #define HDR_LEN 10
@@ -98,7 +99,17 @@ static void rxTask(void *) {
   static uint8_t buf[512];
   for (;;) {
     int n = Serial.available();
-    if (n <= 0) { if (st != S_TEXT && millis() - g_lastRx > 1000) { st = S_TEXT; matched = false; } vTaskDelay(1); continue; }   // quadro interrompido (cabo solto no meio): recomeça
+    if (n <= 0) {
+      if (st != S_TEXT && millis() - g_lastRx > 1000) { st = S_TEXT; matched = false; }   // quadro interrompido (cabo solto no meio): recomeça
+      // RX preso: se o computador mandou algo enquanto a placa ligava, o pacote fica na FIFO do USB Serial/JTAG mas o Serial.begin() limpa o aviso
+      // da interrupção; ninguém esvazia a FIFO, o computador não consegue mandar mais nada e a recepção morre até o próximo reset (o servidor manda
+      // PROBE a cada 3 s, então isso acontecia). Pacote parado na FIFO por ~20 ms sem interrupção pendente = preso: lê aqui e segue.
+      static uint8_t stuck = 0;
+      if (usb_serial_jtag_ll_rxfifo_data_available() && !(usb_serial_jtag_ll_get_intsts_mask() & USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT)) {
+        if (++stuck >= 20) { stuck = 0; size_t r = usb_serial_jtag_ll_read_rxfifo(buf, 64); if (r) { g_lastRx = millis(); process(buf, r); } }
+      } else stuck = 0;
+      vTaskDelay(1); continue;
+    }
     size_t r = Serial.read(buf, min(n, 512)); if (!r) continue;
     g_lastRx = millis(); process(buf, r);
   }
