@@ -27,7 +27,7 @@ The board finds the app by mDNS (`_streamdeck._tcp`), downloads button images, a
 
 ## Supported hardware
 - **LCDWiki ES3C28P** (a.k.a. Fikra "Preta"): ESP32-S3, 2.8" 320×240 ILI9341 + FT6336G touch, 16 MB flash, 8 MB PSRAM — the reference board, tested.
-- **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (EK79007) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — in testing (`pio run -e jc1060p470 -t upload`; [notes](docs/en/hardware/JC1060P470.md)).
+- **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (JD9165) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — in testing (`pio run -e jc1060p470 -t upload`; [notes](docs/en/hardware/JC1060P470.md)).
 - **Other boards:** the firmware is portable (one `src/board_<name>.cpp` per board). Needs an ESP32-S3 or ESP32-P4 with PSRAM and a touch screen. See [docs/en/ADAPT-BOARD.md](docs/en/ADAPT-BOARD.md).
 
 ## Quick start

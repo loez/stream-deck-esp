@@ -27,7 +27,7 @@ A placa acha o app por mDNS (`_streamdeck._tcp`), baixa as imagens dos botões e
 
 ## Hardware suportado
 - **LCDWiki ES3C28P** (Fikra "Preta"): ESP32-S3, tela 2,8" 320×240 ILI9341 + toque FT6336G, 16 MB de flash, 8 MB de PSRAM — a placa de referência, testada.
-- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (EK79007) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — em testes (`pio run -e jc1060p470 -t upload`; [notas](docs/hardware/JC1060P470.md)).
+- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — em testes (`pio run -e jc1060p470 -t upload`; [notas](docs/hardware/JC1060P470.md)).
 - **Outras placas:** o firmware é portável (um `src/board_<nome>.cpp` por placa). Precisa de ESP32-S3 ou ESP32-P4 com PSRAM e tela de toque. Veja [docs/ADAPTAR-PLACA.md](docs/ADAPTAR-PLACA.md).
 
 ## Começando

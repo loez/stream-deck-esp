@@ -1,7 +1,7 @@
 // Guition JC1060P470C: módulo JC-ESP32P4-M3 (ESP32-P4 rev 3, 16 MB flash, 32 MB PSRAM; Wi-Fi pelo ESP32-C6 via SDIO/esp-hosted)
-// com LCD de 7" 1024x600 MIPI-DSI (controlador EK79007) e toque GT911. Ver docs/hardware/JC1060P470.md. Paisagem 1024x600, ~170 ppi.
-// Painel: sequência e temporização do componente esp_lcd_ek79007 da Espressif (Apache-2.0). Backlight e toque medidos nesta placa
-// (diferem do BSP da ESP32-P4-Function-EV-Board, que usa o mesmo painel).
+// com LCD de 7" 1024x600 MIPI-DSI (controlador JD9165) e toque GT911. Ver docs/hardware/JC1060P470.md. Paisagem 1024x600, ~170 ppi.
+// Painel: tabela de registros do firmware de fábrica da Guition e temporização do driver esp_lcd_jd9165 da Espressif (Apache-2.0).
+// Backlight e toque medidos nesta placa (diferem do BSP da ESP32-P4-Function-EV-Board, que tem outro painel).
 #include "board.h"
 #include <Wire.h>
 #include "esp_lcd_mipi_dsi.h"
@@ -19,8 +19,8 @@
 #define DSI_PHY_LDO_CHAN 3      // LDO_VO3 alimenta o VDD_MIPI_DPHY
 #define DSI_PHY_LDO_MV 2500
 #define DSI_LANES 2
-#define DSI_LANE_MBPS 1000
-#define DPI_CLOCK_MHZ 52        // 52 MHz / ((1024+10+160+160) x (600+1+23+12)) = ~60 Hz
+#define DSI_LANE_MBPS 750       // o mesmo do firmware de fábrica e do driver esp_lcd_jd9165
+#define DPI_CLOCK_MHZ 50        // 50 MHz / ((1024+20+136+160) x (600+2+12+20)) = ~59 Hz
 #define DRAW_LINES 60           // altura de cada buffer de desenho do LVGL (dois, na PSRAM)
 
 // fill: o LVGL desenha na PSRAM e o DMA2D copia para o frame buffer (também PSRAM); bem mais folga que o SPI da ES3C28P
@@ -57,19 +57,43 @@ static void lcdInit(lv_display_t *disp) {
   esp_lcd_dbi_io_config_t ic = {}; ic.virtual_channel = 0; ic.lcd_cmd_bits = 8; ic.lcd_param_bits = 8;
   ESP_ERROR_CHECK(esp_lcd_new_panel_io_dbi(bus, &ic, &lcdIo));
 
-  // EK79007: reset por hardware e sequência do fabricante (2 lanes; sem MADCTL/COLMOD; sai do sleep e liga sozinho)
+  // Painel JD9165 (não EK79007: o firmware de fábrica carrega o driver esp_lcd_jd9165). O driver oficial só manda 0x11/0x29; a configuração
+  // do painel é a tabela de registros abaixo, extraída do firmware de fábrica da Guition (os registros 0x30 trocam a página).
+  // Sem ela o painel só mostra imagem se outro firmware o tiver configurado antes e ele não tiver perdido a energia.
   digitalWrite(PIN_LCD_RST, LOW); delay(10); digitalWrite(PIN_LCD_RST, HIGH); delay(20);
-  lcdCmd(0xB2, {0x10});   // pad control: DSI de 2 lanes
-  lcdCmd(0x80, {0x8B}); lcdCmd(0x81, {0x78}); lcdCmd(0x82, {0x84}); lcdCmd(0x83, {0x88});
-  lcdCmd(0x84, {0xA8}); lcdCmd(0x85, {0xE3}); lcdCmd(0x86, {0x88});
-  lcdCmd(0x11); delay(120);
+  lcdCmd(0x01); delay(120);   // reset por software (não dependemos de saber qual pino reseta o painel nesta placa)
+  lcdCmd(0x36, {0x00});       // MADCTL: RGB, sem espelhamento
+  lcdCmd(0x30, {0x00}); lcdCmd(0xF7, {0x49, 0x61, 0x02, 0x00});
+  lcdCmd(0x30, {0x01}); lcdCmd(0x04, {0x0C}); lcdCmd(0x05, {0x08}); lcdCmd(0x0B, {0x11}); lcdCmd(0x20, {0x04}); lcdCmd(0x1F, {0x05});
+  lcdCmd(0x23, {0x38}); lcdCmd(0x28, {0x18}); lcdCmd(0x29, {0x29}); lcdCmd(0x2A, {0x01}); lcdCmd(0x2B, {0x29}); lcdCmd(0x2C, {0x01});
+  lcdCmd(0x30, {0x02}); lcdCmd(0x00, {0x05}); lcdCmd(0x01, {0x22}); lcdCmd(0x02, {0x08}); lcdCmd(0x03, {0x12}); lcdCmd(0x04, {0x16});
+  lcdCmd(0x05, {0x64}); lcdCmd(0x06, {0x00}); lcdCmd(0x07, {0x00}); lcdCmd(0x08, {0x78}); lcdCmd(0x09, {0x00}); lcdCmd(0x0A, {0x04});
+  lcdCmd(0x0B, {0x16, 0x17, 0x0B, 0x0D, 0x0D, 0x0D, 0x11, 0x10, 0x07, 0x07, 0x09});
+  lcdCmd(0x0C, {0x09, 0x1E, 0x1E, 0x1C, 0x1C, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D});
+  lcdCmd(0x0D, {0x0A, 0x05, 0x0B, 0x0D, 0x0D, 0x0D, 0x11, 0x10, 0x06, 0x06, 0x08});
+  lcdCmd(0x0E, {0x08, 0x1F, 0x1F, 0x1D, 0x1D, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D});
+  lcdCmd(0x0F, {0x0A, 0x05, 0x0D, 0x0B, 0x0D, 0x0D, 0x11, 0x10, 0x1D, 0x1D, 0x1F});
+  lcdCmd(0x10, {0x1F, 0x08, 0x08, 0x06, 0x06, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D});
+  lcdCmd(0x11, {0x16, 0x17, 0x0D, 0x0B, 0x0D, 0x0D, 0x11, 0x10, 0x1C, 0x1C, 0x1E});
+  lcdCmd(0x12, {0x1E, 0x09, 0x09, 0x07, 0x07, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D, 0x0D});
+  lcdCmd(0x13, {0x00, 0x00, 0x00, 0x00}); lcdCmd(0x14, {0x00, 0x00, 0x41, 0x41}); lcdCmd(0x15, {0x00, 0x00, 0x00, 0x00});
+  lcdCmd(0x17, {0x00}); lcdCmd(0x18, {0x85}); lcdCmd(0x19, {0x06, 0x09}); lcdCmd(0x1A, {0x05, 0x08}); lcdCmd(0x1B, {0x0A, 0x04});
+  lcdCmd(0x26, {0x00}); lcdCmd(0x27, {0x00});
+  lcdCmd(0x30, {0x06});   // gama
+  lcdCmd(0x12, {0x3F, 0x25, 0x27, 0x35, 0x1D, 0x1B, 0x1B, 0x1A, 0x18, 0x0A, 0x2A, 0x21, 0x19, 0x30});
+  lcdCmd(0x13, {0x3F, 0x26, 0x27, 0x35, 0x1E, 0x1C, 0x1C, 0x1A, 0x18, 0x0B, 0x2A, 0x21, 0x19, 0x30});
+  lcdCmd(0x30, {0x0A}); lcdCmd(0x02, {0x4F}); lcdCmd(0x0B, {0x40});
+  lcdCmd(0x30, {0x0D}); lcdCmd(0x0D, {0x04}); lcdCmd(0x10, {0x05}); lcdCmd(0x11, {0x0C}); lcdCmd(0x12, {0x05}); lcdCmd(0x13, {0x0C});
+  lcdCmd(0x30, {0x00}); lcdCmd(0x3A, {0x55});
+  lcdCmd(0x11, {0x00}); delay(120);   // sai do sleep
+  lcdCmd(0x29, {0x00}); delay(20);    // liga a imagem
 
   esp_lcd_dpi_panel_config_t pc = {};
   pc.virtual_channel = 0; pc.dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT; pc.dpi_clock_freq_mhz = DPI_CLOCK_MHZ;
-  pc.in_color_format = LCD_COLOR_FMT_RGB565; pc.out_color_format = LCD_COLOR_FMT_RGB888; pc.num_fbs = 1;   // frame buffer em RGB565 (formato nativo do LVGL, sem trocar bytes); a ponte DSI converte para os 24 bits que o EK79007 espera (sem isso: cores trocadas e listras)
+  pc.in_color_format = LCD_COLOR_FMT_RGB565; pc.out_color_format = LCD_COLOR_FMT_RGB888; pc.num_fbs = 1;   // frame buffer em RGB565 (formato nativo do LVGL, sem trocar bytes); a ponte DSI manda 24 bits (sem isso: cores trocadas e listras)
   pc.video_timing.h_size = SW; pc.video_timing.v_size = SH;
-  pc.video_timing.hsync_pulse_width = 10; pc.video_timing.hsync_back_porch = 160; pc.video_timing.hsync_front_porch = 160;
-  pc.video_timing.vsync_pulse_width = 1; pc.video_timing.vsync_back_porch = 23; pc.video_timing.vsync_front_porch = 12;
+  pc.video_timing.hsync_pulse_width = 20; pc.video_timing.hsync_back_porch = 136; pc.video_timing.hsync_front_porch = 160;   // temporização do driver esp_lcd_jd9165
+  pc.video_timing.vsync_pulse_width = 2; pc.video_timing.vsync_back_porch = 12; pc.video_timing.vsync_front_porch = 20;
   ESP_ERROR_CHECK(esp_lcd_new_panel_dpi(bus, &pc, &lcdPanel));
   ESP_ERROR_CHECK(esp_lcd_dpi_panel_enable_dma2d(lcdPanel));   // cópia buffer do LVGL -> frame buffer pelo DMA2D (CPU livre)
   esp_lcd_dpi_panel_event_callbacks_t cb = {}; cb.on_color_trans_done = onColorDone;
@@ -106,6 +130,7 @@ static void tpInit() {
 }
 
 void boardInit() {
+  gpio_hold_dis((gpio_num_t)PIN_BL);   // o "desligar" trava o backlight apagado (gpio_hold_en): destrava ao ligar de novo
   pinMode(PIN_BL, OUTPUT); digitalWrite(PIN_BL, LOW);
   pinMode(PIN_LCD_RST, OUTPUT); digitalWrite(PIN_LCD_RST, HIGH);
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
