@@ -18,4 +18,5 @@ void boardDisplayInit(lv_display_t *disp);   // barramento + painel + buffers + 
 bool boardFlushIdle();                       // true quando o último envio ao painel terminou
 bool boardTouch(int *x, int *y);             // true se há toque; x,y na orientação da tela (0..w-1, 0..h-1)
 void boardBacklight(int v);                  // 0..255
+uint32_t boardBatteryMv();                   // tensão lida no divisor da bateria, em mV (o servidor aplica K e a curva); 0 = placa sem bateria
 void boardPowerOff();                        // prepara o desligamento total (painel em sleep, backlight apagado e travado); o main.cpp entra em deep sleep em seguida. Só o botão RESET (EN) acorda

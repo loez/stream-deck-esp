@@ -75,6 +75,10 @@ void boardDisplayInit(lv_display_t *disp) {
 }
 bool boardFlushIdle() { return !flushBusy; }
 void boardBacklight(int v) { analogWrite(PIN_BL, v); }
+uint32_t boardBatteryMv() {   // GPIO9 = divisor da bateria (ver docs/hardware/ES3C28P.md): média de 16 leituras em mV
+  uint32_t sum = 0; for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(9);
+  return sum / 16;
+}
 void boardPowerOff() {
   analogWrite(PIN_BL, 0); ledcDetach(PIN_BL); pinMode(PIN_BL, OUTPUT); digitalWrite(PIN_BL, LOW);
   gpio_hold_en((gpio_num_t)PIN_BL); gpio_deep_sleep_hold_en();   // backlight fica apagado durante o deep sleep

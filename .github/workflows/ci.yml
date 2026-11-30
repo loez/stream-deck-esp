@@ -18,7 +18,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run test:ci   # parity/resample ficam de fora: precisam do servidor Python e do Pillow, só existem na máquina de desenvolvimento
-  firmware:   # compila o firmware da ES3C28P (PlatformIO)
+  firmware:   # compila o firmware de todas as placas (PlatformIO)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +29,7 @@ jobs:
           path: ~/.platformio
           key: pio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
-      - run: pio run
+      - run: pio run -e es3c28p -e jc1060p470
   linux-midia:   # validação REAL no Linux: PulseAudio virtual + player MPRIS falso (volume, mudo, play/pausa, próxima, anterior, "Tocando agora")
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: node } }

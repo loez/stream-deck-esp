@@ -123,12 +123,21 @@ static uint8_t *g_pollBuf = nullptr;      // resposta de /api/deck pelo cabo (PS
 #define GRID_Y 36   // faixa de status em cima (0-36); a grade tem 199 px de altura e termina 5 px antes do fim da tela (sem faixa de aviso: o resultado do toque aparece na borda do botão)
 
 // Fontes Montserrat em qualquer tamanho (tiny_ttf), criadas na primeira vez que aparecem. Só o Core 1 (LVGL) chama.
-static lv_font_t *fontFor(int px) {
+static lv_font_t *fontFor(int px) {   // 8 a 24 px (nomes dos botões, faixa de status)
   static lv_font_t *f[25];
   px = constrain(px, 8, 24);
   if (!f[px]) { f[px] = lv_tiny_ttf_create_data(montserrat_ttf, montserrat_ttf_len, px); if (f[px]) f[px]->fallback = &lv_font_montserrat_12; }
   return f[px] ? f[px] : (lv_font_t *)&lv_font_montserrat_12;
 }
+static lv_font_t *fontAny(int px) {   // qualquer tamanho (relógio, telas grandes): até 24 px usa fontFor; acima, guarda até 8 tamanhos (cada um é criado uma vez só)
+  if (px <= 24) return fontFor(px);
+  static int sz[8] = {}; static lv_font_t *f[8] = {};
+  for (int i = 0; i < 8; i++) if (sz[i] == px) return f[i] ? f[i] : fontFor(24);
+  for (int i = 0; i < 8; i++) if (!sz[i]) { sz[i] = px; f[i] = lv_tiny_ttf_create_data(montserrat_ttf, montserrat_ttf_len, px); if (f[i]) f[i]->fallback = &lv_font_montserrat_14; return f[i] ? f[i] : fontFor(24); }
+  return fontFor(24);
+}
+// Telas desenhadas pela própria placa (portal de Wi-Fi, relógio do modo autônomo): medidas pensadas para 240 px de altura, escaladas pela altura da tela (ES3C28P: 1x; 600 px: 2,5x)
+static int uiS(int v) { return BOARD.h > 240 ? v * BOARD.h / 240 : v; }
 static bool g_demo = true;   // nomes de demonstração só até a primeira grade vinda do servidor
 static lv_image_dsc_t g_dsc[MAXBTN];
 static lv_obj_t *g_btn[MAXBTN], *g_imgObj[MAXBTN], *g_overlay[MAXBTN], *g_lbl[MAXBTN], *g_bar[MAXBTN], *g_statusDot, *g_statusLbl, *g_pageLbl;
@@ -419,10 +428,7 @@ static void saSync(const char *want) {
   heap_caps_free(buf); heap_caps_free(prof);
   if (ok) { g_saFailAt = 0; Serial.printf("[sa] perfil %s recebido do servidor\n", saRev()); } else { g_saFailAt = millis(); Serial.println("[sa] falha ao baixar o perfil (tenta de novo em 30 s)"); }
 }
-static uint32_t batMv() {   // GPIO9 = divisor da bateria (ver docs/hardware/ES3C28P.md): média de 16 leituras em mV; o servidor aplica K e a curva
-  uint32_t sum = 0; for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(9);
-  return sum / 16;
-}
+static uint32_t batMv() { return boardBatteryMv(); }   // divisor da bateria (src/board_<nome>.cpp); 0 = sem bateria
 static void poll() {
   const bool wokeSent = g_wokePend;
   const String deckPath = "/api/deck?w=" + String(BOARD.w) + "&h=" + String(BOARD.h) + "&ppi=" + String(BOARD.ppi) + "&fill=" + String(BOARD.fill) + "&sa=" + String(saRev()) + "&cap=tiles,anim,slide&bmv=" + String(batMv()) + (g_wokePend ? "&woke=1" : "");   // informa a tela: o servidor calcula a grade
@@ -670,7 +676,7 @@ static void netTask(void *) {
 // Cobre a tela inteira (lv_layer_top) enquanto o portal está aberto: QR code para entrar na rede da placa, instruções e a situação. O texto evita acentos (como o resto da tela).
 static lv_obj_t *g_pOv = nullptr, *g_pMsg = nullptr; static PortalView g_pv = {};
 static lv_obj_t *pLabel(lv_obj_t *par, const char *txt, int x, int y, int w, int px, uint32_t color) {
-  lv_obj_t *l = lv_label_create(par); lv_obj_set_style_text_font(l, fontFor(px), 0); lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+  lv_obj_t *l = lv_label_create(par); lv_obj_set_style_text_font(l, fontAny(px), 0); lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP); lv_obj_set_width(l, w); lv_label_set_text(l, txt); lv_obj_set_pos(l, x, y); return l;
 }
 static void portalUi() {
@@ -680,16 +686,16 @@ static void portalUi() {
     lv_obj_t *ov = g_pOv = lv_obj_create(lv_layer_top()); lv_obj_set_size(ov, BOARD.w, BOARD.h); lv_obj_set_pos(ov, 0, 0);
     lv_obj_set_style_bg_color(ov, lv_color_hex(0x16171B), 0); lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, 0); lv_obj_set_style_border_width(ov, 0, 0); lv_obj_set_style_radius(ov, 0, 0);
     lv_obj_set_style_pad_all(ov, 0, 0); lv_obj_remove_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-    pLabel(ov, "Configurar o Wi-Fi da placa", 12, 8, BOARD.w - 24, 16, 0x19D9C8);
+    pLabel(ov, "Configurar o Wi-Fi da placa", uiS(12), uiS(8), BOARD.w - uiS(24), uiS(16), 0x19D9C8);
     char q[80]; snprintf(q, sizeof q, "WIFI:T:WPA;S:%s;P:%s;;", g_pv.ssid, g_pv.pass);   // o celular entra na rede da placa ao ler o QR
-    lv_obj_t *qr = lv_qrcode_create(ov); lv_qrcode_set_size(qr, 116); lv_qrcode_set_dark_color(qr, lv_color_hex(0x111111)); lv_qrcode_set_light_color(qr, lv_color_hex(0xFFFFFF));
-    lv_qrcode_update(qr, q, strlen(q)); lv_obj_set_pos(qr, 12, 40); lv_obj_set_style_border_color(qr, lv_color_white(), 0); lv_obj_set_style_border_width(qr, 4, 0);
+    lv_obj_t *qr = lv_qrcode_create(ov); lv_qrcode_set_size(qr, uiS(116)); lv_qrcode_set_dark_color(qr, lv_color_hex(0x111111)); lv_qrcode_set_light_color(qr, lv_color_hex(0xFFFFFF));
+    lv_qrcode_update(qr, q, strlen(q)); lv_obj_set_pos(qr, uiS(12), uiS(40)); lv_obj_set_style_border_color(qr, lv_color_white(), 0); lv_obj_set_style_border_width(qr, uiS(4), 0);
     char t[256]; snprintf(t, sizeof t, "1. Aponte a camera do celular para o QR (ou entre na rede)\n%s\nsenha: %s\n\n2. Abra 192.168.4.1 se a pagina nao abrir sozinha\n\n3. Toque na sua rede e digite a senha", g_pv.ssid, g_pv.pass);
-    pLabel(ov, t, 142, 40, BOARD.w - 154, 12, 0xECEEF2);
-    g_pMsg = pLabel(ov, "", 12, 164, 124, 12, 0xFFB300);   // sob o QR (a coluna da direita é o texto das instruções)
-    lv_obj_t *b = lv_button_create(ov); lv_obj_set_size(b, 84, 28); lv_obj_set_pos(b, BOARD.w - 96, BOARD.h - 38); lv_obj_set_style_bg_color(b, lv_color_hex(0x2C2F37), 0);
+    pLabel(ov, t, uiS(142), uiS(40), BOARD.w - uiS(154), uiS(12), 0xECEEF2);
+    g_pMsg = pLabel(ov, "", uiS(12), uiS(164), uiS(124), uiS(12), 0xFFB300);   // sob o QR (a coluna da direita é o texto das instruções)
+    lv_obj_t *b = lv_button_create(ov); lv_obj_set_size(b, uiS(84), uiS(28)); lv_obj_set_pos(b, BOARD.w - uiS(96), BOARD.h - uiS(38)); lv_obj_set_style_bg_color(b, lv_color_hex(0x2C2F37), 0);
     lv_obj_add_event_cb(b, [](lv_event_t *) { portalDismiss(); }, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *bl = lv_label_create(b); lv_obj_set_style_text_font(bl, fontFor(12), 0); lv_label_set_text(bl, "Fechar"); lv_obj_center(bl);
+    lv_obj_t *bl = lv_label_create(b); lv_obj_set_style_text_font(bl, fontAny(uiS(12)), 0); lv_label_set_text(bl, "Fechar"); lv_obj_center(bl);
   }
   if (g_pMsg) lv_label_set_text(g_pMsg, g_pv.msg);
 }
@@ -698,11 +704,6 @@ static void portalUi() {
 // Tela cheia sobre a grade (lv_layer_top): hora grande, data, clima (ícone + temperatura + descrição). Tocar mostra a grade do perfil; sem toque por `idleS` segundos volta ao relógio.
 static lv_obj_t *g_ckOv = nullptr, *g_ckTime, *g_ckDate, *g_ckIcon, *g_ckTemp, *g_ckCond, *g_ckCity, *g_ckHint;
 static lv_image_dsc_t g_ckDsc; static bool g_ckVisible = false; static uint32_t g_ckTick = 0, g_ckWVer = 0, g_ckUiVer = 0;
-static lv_font_t *bigFont(int px) {
-  static lv_font_t *f = nullptr; static int sz = 0;
-  if (!f || sz != px) { f = lv_tiny_ttf_create_data(montserrat_ttf, montserrat_ttf_len, px); sz = px; if (f) f->fallback = (lv_font_t *)&lv_font_montserrat_14; }
-  return f ? f : fontFor(24);
-}
 static const char *WD_PT[7] = {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"}, *WD_EN[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 static const char *MO_PT[12] = {"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"}, *MO_EN[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 static void clockText(char *tm, size_t tn, char *dt, size_t dn) {
@@ -730,9 +731,9 @@ static void ckRefresh() {   // textos que dependem do perfil/clima
     lv_label_set_text(g_ckTemp, b); lv_label_set_text(g_ckCond, g_saUi.kind[k]);
     if (g_saIcon[k]) { g_ckDsc = {}; g_ckDsc.header.magic = LV_IMAGE_HEADER_MAGIC; g_ckDsc.header.cf = LV_COLOR_FORMAT_RGB565; g_ckDsc.header.w = 48; g_ckDsc.header.h = 48; g_ckDsc.header.stride = 96; g_ckDsc.data_size = 48 * 48 * 2; g_ckDsc.data = g_saIcon[k]; lv_image_cache_drop(&g_ckDsc); lv_image_set_src(g_ckIcon, &g_ckDsc); lv_obj_invalidate(g_ckIcon); }
   } else if (g_saUi.weather) { lv_label_set_text(g_ckCond, g_saUi.tNoData); lv_obj_remove_flag(g_ckCond, LV_OBJ_FLAG_HIDDEN); }
-  lv_obj_align(g_ckCity, LV_ALIGN_BOTTOM_MID, 0, -26);
+  lv_obj_align(g_ckCity, LV_ALIGN_BOTTOM_MID, 0, -uiS(26));
   lv_obj_update_layout(g_ckOv);   // o tamanho dos textos só existe depois do layout: só então alinha ao lado do ícone (antes, temperatura e descrição se sobrepunham)
-  lv_obj_align_to(g_ckTemp, g_ckIcon, LV_ALIGN_OUT_RIGHT_TOP, 12, 2); lv_obj_align_to(g_ckCond, g_ckIcon, LV_ALIGN_OUT_RIGHT_BOTTOM, 12, -2);
+  lv_obj_align_to(g_ckTemp, g_ckIcon, LV_ALIGN_OUT_RIGHT_TOP, uiS(12), uiS(2)); lv_obj_align_to(g_ckCond, g_ckIcon, LV_ALIGN_OUT_RIGHT_BOTTOM, uiS(12), -uiS(2));
 }
 static void ckShow(bool on) { g_ckVisible = on; if (!g_ckOv) return; if (on) lv_obj_remove_flag(g_ckOv, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_ckOv, LV_OBJ_FLAG_HIDDEN); }
 static void saUiBuild() {
@@ -741,13 +742,15 @@ static void saUiBuild() {
   lv_obj_set_style_bg_color(ov, lv_color_hex(0x16161A), 0); lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, 0); lv_obj_set_style_border_width(ov, 0, 0); lv_obj_set_style_radius(ov, 0, 0); lv_obj_set_style_pad_all(ov, 0, 0);   // mesmo fundo dos ícones do clima (o servidor os desenha sobre #16161A)
   lv_obj_remove_flag(ov, LV_OBJ_FLAG_SCROLLABLE); lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(ov, [](lv_event_t *) { ckShow(false); g_lastTouch = millis(); }, LV_EVENT_CLICKED, NULL);   // tocar mostra a grade de botões
-  auto mk = [&](int px, uint32_t color) { lv_obj_t *l = lv_label_create(ov); lv_obj_set_style_text_font(l, px > 24 ? bigFont(px) : fontFor(px), 0); lv_obj_set_style_text_color(l, lv_color_hex(color), 0); lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE); lv_label_set_text(l, ""); return l; };
-  g_ckTime = mk(BOARD.h >= 200 ? 76 : 56, 0xF4F4F6); lv_obj_align(g_ckTime, LV_ALIGN_TOP_MID, 0, 14);
-  g_ckDate = mk(18, 0x9AA0AE); lv_obj_align(g_ckDate, LV_ALIGN_TOP_MID, 0, BOARD.h >= 200 ? 100 : 80);
-  g_ckIcon = lv_image_create(ov); lv_obj_remove_flag(g_ckIcon, LV_OBJ_FLAG_CLICKABLE); lv_obj_align(g_ckIcon, LV_ALIGN_LEFT_MID, BOARD.w / 2 - 92, BOARD.h >= 200 ? 28 : 14);
-  g_ckTemp = mk(24, 0xF4F4F6); lv_obj_align_to(g_ckTemp, g_ckIcon, LV_ALIGN_OUT_RIGHT_TOP, 12, 0);
-  g_ckCond = mk(14, 0x9AA0AE); lv_obj_align_to(g_ckCond, g_ckIcon, LV_ALIGN_OUT_RIGHT_BOTTOM, 12, 0);
-  g_ckCity = mk(12, 0x6B7280); g_ckHint = mk(12, 0x4B5563); lv_obj_align(g_ckHint, LV_ALIGN_BOTTOM_MID, 0, -8);
+  auto mk = [&](int px, uint32_t color) { lv_obj_t *l = lv_label_create(ov); lv_obj_set_style_text_font(l, fontAny(uiS(px)), 0); lv_obj_set_style_text_color(l, lv_color_hex(color), 0); lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE); lv_label_set_text(l, ""); return l; };
+  g_ckTime = mk(BOARD.h >= 200 ? 76 : 56, 0xF4F4F6); lv_obj_align(g_ckTime, LV_ALIGN_TOP_MID, 0, uiS(14));   // mk escala o tamanho da fonte (uiS)
+  g_ckDate = mk(18, 0x9AA0AE); lv_obj_align(g_ckDate, LV_ALIGN_TOP_MID, 0, uiS(BOARD.h >= 200 ? 100 : 80));
+  g_ckIcon = lv_image_create(ov); lv_obj_remove_flag(g_ckIcon, LV_OBJ_FLAG_CLICKABLE);
+  if (BOARD.h > 240) { lv_image_set_scale(g_ckIcon, LV_SCALE_NONE * BOARD.h / 240); lv_obj_set_size(g_ckIcon, uiS(48), uiS(48)); lv_image_set_inner_align(g_ckIcon, LV_IMAGE_ALIGN_CENTER); }   // o ícone vem com 48x48 do servidor: amplia junto
+  lv_obj_align(g_ckIcon, LV_ALIGN_LEFT_MID, BOARD.w / 2 - uiS(92), uiS(BOARD.h >= 200 ? 28 : 14));
+  g_ckTemp = mk(24, 0xF4F4F6); lv_obj_align_to(g_ckTemp, g_ckIcon, LV_ALIGN_OUT_RIGHT_TOP, uiS(12), 0);
+  g_ckCond = mk(14, 0x9AA0AE); lv_obj_align_to(g_ckCond, g_ckIcon, LV_ALIGN_OUT_RIGHT_BOTTOM, uiS(12), 0);
+  g_ckCity = mk(12, 0x6B7280); g_ckHint = mk(12, 0x4B5563); lv_obj_align(g_ckHint, LV_ALIGN_BOTTOM_MID, 0, -uiS(8));
   ckRefresh();
 }
 static void saUiTick() {   // Core 1, a cada volta do loop
@@ -759,7 +762,7 @@ static void saUiTick() {   // Core 1, a cada volta do loop
   if (g_ckUiVer != g_saUiVer || g_ckWVer != g_wVer) { g_ckUiVer = g_saUiVer; g_ckWVer = g_wVer; ckRefresh(); }
   if (now - g_ckTick >= 250) {
     g_ckTick = now; char tm[24], dt[32]; clockText(tm, sizeof tm, dt, sizeof dt);
-    if (g_ckVisible) { if (strcmp(lv_label_get_text(g_ckTime), tm)) lv_label_set_text(g_ckTime, tm); if (strcmp(lv_label_get_text(g_ckDate), dt)) lv_label_set_text(g_ckDate, dt); lv_obj_align(g_ckTime, LV_ALIGN_TOP_MID, 0, 14); lv_obj_align(g_ckDate, LV_ALIGN_TOP_MID, 0, BOARD.h >= 200 ? 100 : 80); }
+    if (g_ckVisible) { if (strcmp(lv_label_get_text(g_ckTime), tm)) lv_label_set_text(g_ckTime, tm); if (strcmp(lv_label_get_text(g_ckDate), dt)) lv_label_set_text(g_ckDate, dt); lv_obj_align(g_ckTime, LV_ALIGN_TOP_MID, 0, uiS(14)); lv_obj_align(g_ckDate, LV_ALIGN_TOP_MID, 0, uiS(BOARD.h >= 200 ? 100 : 80)); }
     for (int i = 0; i < g_ui.n; i++) {   // botões Relógio/Clima da grade
       if (!g_wl[i] || !g_ui.t[i].wd) continue; char b[32];
       const int wk = g_ui.t[i].wd;
@@ -775,7 +778,7 @@ static void saUiTick() {   // Core 1, a cada volta do loop
 void setup() {
   Serial.setRxBufferSize(16384);   // fila de RX da USB: se encher, o hardware descarta bytes (o cabo manda imagens de 12 KB em sequência)
   Serial.begin(115200); delay(300);
-  Serial.println("\n=== Stream Deck ES3C28P ===");
+  Serial.printf("\n=== Stream Deck %s ===\n", BOARD.name);
   heap_caps_malloc_extmem_enable(512);   // alocações >= 512 B vão para a PSRAM (nunca < 512: quebra o serial)
   { esp_task_wdt_config_t w = {}; w.timeout_ms = 10000; w.idle_core_mask = (1 << 1); w.trigger_panic = true; esp_task_wdt_reconfigure(&w); }
   boardInit();   // pinos de energia, I2C, toque e backlight apagado (src/board_<nome>.cpp)
@@ -784,7 +787,11 @@ void setup() {
   g_imgMux = xSemaphoreCreateMutex();
   saInit(); saLoadProfile(); execSetCallback(execDone);   // perfil do modo autônomo (flash) e retorno das ações de rede
   g_pollBuf = (uint8_t *)heap_caps_malloc(POLL_CAP, MALLOC_CAP_SPIRAM); usbLinkInit();
-  makeUniform(g_ui, 4, 2, 73, 96, 32, 12, 36); g_net = g_ui; g_pendGeom = g_ui;   // grade inicial 4x2 até o servidor mandar a lista
+  { // grade inicial 4x2 até o servidor mandar a lista, ocupando a tela da placa (na ES3C28P: botões 73x96, faixa 32, fonte 12)
+    const int w = (SW - 2 * MARGIN_X - 3 * GAP) / 4, h = (SH - GRID_Y - MARGIN_X - GAP) / 2;
+    makeUniform(g_ui, 4, 2, w, h, h / 3, constrain(h / 8, 12, 24), GRID_Y);
+  }
+  g_net = g_ui; g_pendGeom = g_ui;
   allocImages(g_ui);   // imagens na PSRAM para a grade inicial; começam com fundo escuro até o Mac mandar as reais
   for (int i = 0; i < 8; i++) strlcpy(g_labelCur[i], DEMO_LABELS[i], sizeof g_labelCur[i]);
   for (int i = 0; i < MAXBTN; i++) g_fsCur[i] = 12;
