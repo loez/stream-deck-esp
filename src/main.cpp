@@ -29,6 +29,7 @@ extern "C" void *__wrap_esp_mbedtls_mem_calloc(size_t n, size_t s) {
 #include "standalone.h"
 #include <time.h>
 #include "portal.h"   // tudo que é da placa (pinos, painel, toque, backlight) vive em src/board_<nome>.cpp
+#include "apps.h"     // lançador de apps opcional (partição factory): puxar da borda de cima volta para ele
 #define SW (BOARD.w)
 #define SH (BOARD.h)
 
@@ -45,10 +46,13 @@ static volatile int g_blTarget = 255;                       // brilho pedido pel
 static volatile bool g_powerOff = false;   // servidor pediu para desligar a placa (só o RESET volta)
 static volatile int g_saPct = 100, g_batPct = -1;   // modo autônomo: brilho escolhido (10-100, passos de 10) e bateria (% ; -1 sem leitura)
 static volatile bool g_scrOff = false, g_wokePend = false;  // tela apagada (pelo servidor ou por nós); acordou por toque e o servidor ainda não sabe
+static volatile bool g_appsReq = false;   // gesto de voltar ao lançador (tratado na loop: grava a otadata)
+static AppsGesto g_appsGesto;
 static void touch_cb(lv_indev_t *, lv_indev_data_t *d) {
   static int lx = 0, ly = 0; static bool swallow = false;
   int tx = 0, ty = 0; bool down = boardTouch(&tx, &ty);
   if (g_injUntil && millis() < g_injUntil) { down = true; tx = g_injX; ty = g_injY; }
+  if (g_appsGesto.feed(down, ty)) g_appsReq = true;
   if (down) g_lastTouch = millis();
   if (down && g_scrOff) { g_scrOff = false; g_wokePend = true; swallow = true; }   // o toque que acorda a tela não aperta botão
   if (swallow) { if (down) { d->state = LV_INDEV_STATE_RELEASED; d->point.x = lx; d->point.y = ly; return; } swallow = false; }
@@ -819,6 +823,7 @@ static void powerOff() {   // Core 1: apaga tudo e entra em deep sleep sem nenhu
 
 void loop() {
   if (g_powerOff) powerOff();
+  if (g_appsReq) { g_appsReq = false; appsVoltarInicio(); }
   { int want = g_scrOff ? 0 : g_blTarget; if (want != g_bl) fadeBacklight(want); }   // brilho/apagar pedido pelo servidor ou toque de acordar
   applyPending(); animTick(); portalUi(); saUiTick();
   uint32_t d = lv_timer_handler();
@@ -828,6 +833,7 @@ void loop() {
   // comandos de teste pelo serial (lidos pela task do usblink e entregues por usbCmd()): T x,y toque virtual; P captura da tela (RGB565); H a.b.c.d fixa o endereço do Mac (H - limpa); S estado; W abre o portal de Wi-Fi; K esquece a chave de acesso
   while (usbCmd().available()) {
     char c = usbCmd().read();
+    if (c == 'A') { appsVoltarInicio(); continue; }   // A: volta ao lançador de apps (se a placa tiver um)
     if (c == 'T') { int x = usbCmd().parseInt(), y = usbCmd().parseInt(); g_injX = x; g_injY = y; g_injUntil = millis() + 160; continue; }
     if (c == 'H') { String h = usbCmd().readStringUntil('\n'); h.trim(); if (h == "-") { prefs.remove("host"); Serial.println("[cfg] endereco fixo removido"); } else if (h.length() > 6) { prefs.putString("host", h); Serial.printf("[cfg] endereco fixo: %s\n", h.c_str()); } g_host = ""; continue; }
     if (c == 'X') { g_saMode = false; g_saUiReq = 2; saClear(); continue; }   // X: apaga o perfil do modo autônomo (tokens e senhas da flash)
