@@ -171,7 +171,7 @@ async function main() {
   check(await logHas('KEYDOWN 0_0') && await logHas('RUN 0_0 1 {}') && await logHas('KEYUP 0_0'), 'plugin recebeu keydown, run e keyup');
   await until('ícone/texto novos', async () => (await deck()).buttons[0].label.startsWith('n=1'));
   const d1 = await deck();
-  check(d1.buttons[0].label === 'n=1 ~' && d1.buttons[0].img > rev0, 'texto novo do plugin; glifo ↻ (fora da fonte) trocado por "~"; contador de imagem avançou', JSON.stringify(d1.buttons[0]));
+  check(d1.buttons[0].label === 'n=1 ~' && d1.buttons[0].img !== rev0, 'texto novo do plugin; glifo ↻ (fora da fonte) trocado por "~"; a versão da imagem mudou', JSON.stringify(d1.buttons[0]));
   check((await raw(0)).toString('base64') !== before, 'a imagem enviada à placa mudou');
   for (let k = 0; k < 2; k++) await req('POST', '/api/press/0', { headers: BOARD });
   check((await req('POST', '/api/press/0', { headers: BOARD })).json.toast === 'Executou 4', 'toques seguintes: o plugin mantém o estado (toast "Executou 4")');

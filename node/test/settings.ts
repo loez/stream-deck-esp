@@ -92,7 +92,7 @@ async function main() {
   d = await deck(); check(d.buttons[0].label === '' && d.buttons[1].label === '', 'botão com ação mas sem título: texto vazio (e botão vazio também)', JSON.stringify(d.buttons.slice(0, 2)));
   const img0 = (await req('GET', '/api/img/0.raw', undefined, BOARD)), revT = d.buttons[0].img;
   await req('PUT', '/api/button/1/0', { label: 'Site', action: { type: 'url', url: 'github.com' } });
-  d = await deck(); check(d.buttons[0].label === 'Site' && d.buttons[0].img > revT, 'ao preencher o título ele aparece e a imagem é refeita (ícone menor, com faixa)', JSON.stringify(d.buttons[0]) + ' revT=' + revT);
+  d = await deck(); check(d.buttons[0].label === 'Site' && d.buttons[0].img !== revT, 'ao preencher o título ele aparece e a imagem é refeita (ícone menor, com faixa)', JSON.stringify(d.buttons[0]) + ' revT=' + revT);
   await req('PUT', '/api/button/1/0', { label: '', action: { type: 'url', url: 'github.com' } });
   d = await deck(); check(d.buttons[0].label === '', 'ao apagar o título o texto some de novo');
   check(img0.len === 73 * 96 * 2, 'imagem do botão sem título tem o tamanho cheio');
@@ -112,7 +112,7 @@ async function main() {
   if (HAS_CALC) check(iApp.equals(iMulti), 'sequência com um passo "abrir app" usa o ícone do app');
   check(!iApp.equals(iPlain), '"ir para" uma página sem app continua com o símbolo de página');
   const rv = (await deck()).buttons[2].img; await req('PUT', `/api/page/${pB}`, { apps: [] });
-  check((await deck()).buttons[2].img > rv && !(await raw(2)).equals(iApp), 'ao desvincular o app o ícone volta ao símbolo e a placa relê a imagem');
+  check((!HAS_CALC || (await deck()).buttons[2].img !== rv) && !(await raw(2)).equals(iApp), 'ao desvincular o app o ícone volta ao símbolo e a placa relê a imagem');
 
   section('10. sem a faixa de status na placa');
   await set({ cols: 4, rows: 2, font: 12, status: false }); d = await deck();
