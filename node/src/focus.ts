@@ -16,6 +16,12 @@ export async function readFront(): Promise<Front | null> {
   return platform.front();
 }
 
+/** O app em foco é o próprio Stream Deck ESP (janela de configuração)? O app Electron informa seus nomes em DECK_SELF_APP; sem isso (servidor avulso, testes) nunca é. */
+export async function frontIsSelf(): Promise<boolean> {
+  const ids = (process.env.DECK_SELF_APP ?? '').toLowerCase().split('|').filter(Boolean); if (!ids.length) return false;
+  const f = await readFront(); return !!f && (ids.includes(f.bundle.toLowerCase()) || ids.includes(f.name.toLowerCase()));
+}
+
 export class AutoSwitch {
   readonly store: Store;
   front: Front | null = null;

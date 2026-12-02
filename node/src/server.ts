@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Bonjour } from 'bonjour-service';
 import { PORT, DATA, WEB, UPLOADS, TOKEN_FILE, NOMDNS, DEFAULT_NAMES } from './env.ts';
 import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage, DOCK_POS } from './config.ts';
-import { BLOCKS, TEMPLATES, PROFILES, templateById, insertBlock, pack, packKeys, buildPage, profileFor } from './blocks.ts';
+import { BLOCKS, TEMPLATES, PROFILES, templateById, insertBlock, pack, packKeys, buildPage, profileFor, appForProfile } from './blocks.ts';
 import { limitsFor, parseSettings, parseScreen } from './settings.ts';
 import { tr, trBody, getLang, dictFor, LANG_NAMES } from './i18n.ts';
 import { hooks } from './hooks.ts';
@@ -516,7 +516,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           } else if (typeof d.profile === 'string') {
             const pr = PROFILES.find((x) => x.id === d.profile); if (!pr) return send(res, 400, { erro: 'perfil desconhecido' });
             name = pr.name; fill = (pg) => packKeys(store, pg, keysOf(pr));
-            const app = listApps().find((a) => profileFor(a.name)?.id === pr.id);   // o app instalado que combina: o vínculo usa o identificador dele
+            const app = appForProfile(listApps(), pr);   // o app instalado que combina: o vínculo usa o identificador dele
             if (app) { const bundle = await bundleIdOf(app.path); apps = [{ name: app.name, bundle }]; } else unbound = true;
           } else if (d.app && typeof d.app === 'object') {   // o app que estava em foco (a página captura)
             const an = slice(strip(pyStr(d.app.name ?? '')), 0, 120), ab = slice(strip(pyStr(d.app.bundle ?? '')), 0, 200); if (!an) return send(res, 400, { erro: 'app sem nome' });

@@ -69,6 +69,7 @@ export const EN: Record<string, string> = {
   "só dá para juntar botões vazios: um dos botões tem conteúdo (limpe-o primeiro)": "only empty buttons can be merged: one of the buttons has content (clear it first)",
   "sem permissão de Acessibilidade": "no Accessibility permission",
   "sem aplicativo": "no app",
+  "o app em foco é o próprio Stream Deck: abra o app de destino": "the app in front is Stream Deck itself: switch to the target app",
   "não consegui abrir": "could not open",
   "aplicativo não encontrado": "app not found",
   "nao estava aberto": "was not open",

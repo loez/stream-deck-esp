@@ -20,6 +20,8 @@ Select an **empty** button and pick a "Ready-made block" (bar under the grid): c
 
 ## Per-app profiles
 In "+": VS Code, Figma, Photoshop, Premiere Pro and Chrome. The page is created with the app's shortcuts (`Cmd` becomes `Ctrl` outside the Mac) and **linked to the app**: when it comes to the front, the board switches page by itself (automatic switching). If the app is not installed, the page is created unlinked and you link it later in the page menu.
+If more than one app matches (for example Google Chrome, Brave and Edge), the link uses the first one in the profile's list (Google Chrome comes first); utilities such as "Chrome Remote Desktop" are ignored.
+Hotkeys and typed text are **not sent when the app in front is Stream Deck ESP itself** (the settings window): the press shows "switch to the target app". Test hotkeys with the target app in front (or from the board).
 **"From the app in focus…"**: click, switch to the app and wait; the page is created and linked to it (with a matching profile, if any).
 
 ## Audio mixer (per-app volume)

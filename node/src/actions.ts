@@ -4,6 +4,7 @@ import { platform } from './platform/index.ts';
 import type { Action, Store } from './config.ts';
 import { effectiveLabel, MEDIA_KEYS, sanitizeGlyphs } from './fit.ts';
 import { hooks } from './hooks.ts';
+import { frontIsSelf } from './focus.ts';
 import { tr } from './i18n.ts';
 import { RES_KINDS, readResources } from './resources.ts';
 import { SLIDER_MODES, cleanApp } from './slider.ts';
@@ -74,12 +75,14 @@ export const ACTIONS: Record<string, ActionFn> = {
   },
   async hotkey(a) {
     const [mods, key] = parseHotkey(a.keys);
+    if (await frontIsSelf()) return [false, 'o app em foco é o próprio Stream Deck: abra o app de destino'];   // o atalho iria para a nossa janela (ex.: zoom na tela de configuração)
     return platform.hotkey(mods, key);
   },
   /** Digita o texto colando-o (Cmd/Ctrl+V) ou digitando (Linux): funciona com acentos e emojis. A área de transferência é restaurada quando possível. */
   async text(a) {
     const t = pyStr(a.text ?? '');
     if (!t) return [false, 'texto vazio'];
+    if (await frontIsSelf()) return [false, 'o app em foco é o próprio Stream Deck: abra o app de destino'];
     return platform.typeText(t, !!a.enter);
   },
   async media(a) {

@@ -20,6 +20,8 @@ Selecione um botão **vazio** e escolha em "Bloco pronto" (barra abaixo da grade
 
 ## Perfis por app
 No "+": VS Code, Figma, Photoshop, Premiere Pro e Chrome. A página nasce com os atalhos do app (`Cmd` vira `Ctrl` fora do Mac) e **vinculada ao app**: quando ele vem para a frente, a placa troca de página sozinha (troca automática). Se o app não estiver instalado, a página é criada sem vínculo e você vincula depois no menu da página.
+Se mais de um app combinar (por exemplo Google Chrome, Brave e Edge), o vínculo usa o primeiro da lista do perfil (o Google Chrome vem antes); utilitários como o "Chrome Remote Desktop" são ignorados.
+Atalhos e texto **não são enviados quando o app em foco é o próprio Stream Deck ESP** (a janela de configuração): o toque mostra "abra o app de destino". Teste os atalhos com o app de destino na frente (ou pela placa).
 **"Do app em foco…"**: clique, troque para o app e espere; a página é criada e vinculada a ele (com o perfil, se houver um que combine).
 
 ## Mixer de áudio (volume por app)

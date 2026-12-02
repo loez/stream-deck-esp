@@ -153,6 +153,13 @@ export function profileFor(nameOrBundle: string): Profile | undefined {
   return PROFILES.find((p) => p.match.some((m) => (m.length <= 4 ? new RegExp(`(^|[^a-z])${m}($|[^a-z])`).test(n) : n.includes(m))));   // "code" curto: só como palavra ("Code", não "Xcode")
 }
 
+/** Entre os apps instalados, o que melhor representa o perfil: o que combina com o primeiro nome da lista `match` (Google Chrome antes de Brave/Edge), sem utilitários ("Chrome Remote Desktop"); empate: nome mais curto. */
+export function appForProfile<T extends { name: string }>(apps: T[], pr: Profile): T | undefined {
+  const rank = (n: string) => { const l = n.toLowerCase(); const i = pr.match.findIndex((m) => (m.length <= 4 ? new RegExp(`(^|[^a-z])${m}($|[^a-z])`).test(l) : l.includes(m))); return i < 0 ? 99 : i; };
+  return apps.filter((a) => profileFor(a.name)?.id === pr.id && !/remote|helper|updater|uninstall|crashpad/i.test(a.name))
+    .sort((a, b) => rank(a.name) - rank(b.name) || a.name.length - b.name.length)[0];
+}
+
 /** Cria (e devolve) uma página nova montada pelo modelo ou pelo perfil. */
 export function buildPage(store: Store, name: string, fill: (pg: Page) => number): { page: Page; placed: number } {
   const page = newPage(store.cfg.next_id++, name, store.slots);

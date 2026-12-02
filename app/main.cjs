@@ -78,7 +78,7 @@ const post = (p) => new Promise((resolve) => { const r = http.request({ host: '1
 const waitServer = async (ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await get('/api/status'); if (r && r.status === 200) return true; await new Promise((s) => setTimeout(s, 250)); } return false; };
 
 function startServer() {
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
   child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe'] });
   log(`servidor iniciado (pid ${child.pid})`);
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logStream.write(d));
