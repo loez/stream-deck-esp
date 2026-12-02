@@ -25,6 +25,8 @@ const site = http.createServer((req, res) => {
   if (u === '/b') return html('<title>sem links</title>');
   if (u === '/c') return html(`<link rel='shortcut icon' href='/quebrado.png'><link rel="icon" href="/ok.png?v=1&amp;b=2">`);
   if (u === '/d') return html('');
+  if (u === '/big') { res.setHeader('X-Lixo', 'x'.repeat(70000)); res.setHeader('Content-Type', 'text/html'); res.write(`<html><head><link rel="icon" href="/apple.png" sizes="144x144"></head><body>`); return res.end('y'.repeat(1_200_000)); }   // como o YouTube: cabeçalho enorme e página de >1 MB
+  if (u === '/redir') { res.statusCode = 301; res.setHeader('Location', '/a'); return res.end(); }
   if (u === '/apple.png') { res.setHeader('Content-Type', 'image/png'); return res.end(png('#cc0000')); }
   if (u === '/small.png' || u.startsWith('/ok.png')) { res.setHeader('Content-Type', 'image/png'); return res.end(png('#00aa00')); }
   if (u === '/b/favicon.ico' || u === '/favicon.ico') { if (icoBroken) { res.setHeader('Content-Type', 'text/html'); return res.end('<html>404 bonita</html>'); } res.setHeader('Content-Type', 'image/x-icon'); return res.end(ico('#0000cc')); }
@@ -56,6 +58,8 @@ async function main() {
   let im = await fetchSiteIcon(`${base}/a`); check((await px(im, 32, 32))[0] === 204, 'prefere o apple-touch-icon (vermelho) ao ícone pequeno');
   hits.length = 0; im = await fetchSiteIcon(`${base}/b`); check(im.width === 32 && (await px(im, 16, 16))[2] === 204, 'sem <link>: cai no /favicon.ico (ICO com PNG dentro)');
   im = await fetchSiteIcon(`${base}/c`); check((await px(im, 10, 10))[1] === 170, 'candidato quebrado (404): tenta o próximo (e entende &amp; no endereço)');
+  im = await fetchSiteIcon(`${base}/big`); check((await px(im, 32, 32))[0] === 204, 'página de >1 MB com cabeçalho gigante (YouTube): lê o <head> e acha o ícone grande');
+  im = await fetchSiteIcon(`${base}/redir`); check((await px(im, 32, 32))[0] === 204, 'segue redirecionamento (301) até a página');
   icoBroken = true;
   await fetchSiteIcon(`${base}/d`).then(() => check(false, 'página sem ícone e /favicon.ico que devolve HTML: erro'), (e) => check(e instanceof FaviconError && /não encontrei/.test(e.message), 'página sem ícone e /favicon.ico que devolve HTML: erro claro'));
   icoBroken = false;

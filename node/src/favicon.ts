@@ -1,5 +1,7 @@
 // Ícone de um site (botão "Abrir um site"): o servidor baixa o ícone DIRETO do site que o usuário digitou (nenhum serviço de terceiros: o domínio não vai para outro lugar)
 // e o desenha centralizado num botão. Ordem de busca: <link rel="apple-touch-icon"> (PNG grande), <link rel="icon"> (maior primeiro, SVG/PNG antes de ICO) e /favicon.ico.
+import http from 'node:http';
+import https from 'node:https';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import type { Image } from '@napi-rs/canvas';
 
@@ -34,20 +36,42 @@ export function iconCandidates(html: string, base: URL): string[] {
   return [...new Set(list)];
 }
 
-async function get(url: string, max: number): Promise<{ buf: Buffer; type: string; url: string }> {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(6000), headers: { 'User-Agent': UA, Accept: '*/*' } });
-  if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new FaviconError(`HTTP ${r.status}`); }
-  const len = Number(r.headers.get('content-length') ?? 0); if (len > max) { await r.body?.cancel().catch(() => {}); throw new FaviconError('arquivo grande demais'); }
-  const chunks: Buffer[] = []; let size = 0;
-  for await (const c of r.body as unknown as AsyncIterable<Uint8Array>) { size += c.length; if (size > max) throw new FaviconError('arquivo grande demais'); chunks.push(Buffer.from(c)); }
-  return { buf: Buffer.concat(chunks), type: (r.headers.get('content-type') ?? '').toLowerCase(), url: r.url || url };
+/** GET com redirecionamentos. Usa http/https do Node (e não o fetch) porque alguns sites (YouTube) mandam cabeçalhos maiores que o limite do fetch.
+ *  head: lê só o começo da página (até o </head> ou max bytes) e para, sem erro: as páginas de hoje passam de 900 KB e o ícone está no topo. */
+function get(url: string, max: number, head = false, hops = 0): Promise<{ buf: Buffer; type: string; url: string }> {
+  return new Promise((resolve, reject) => {
+    let u: URL; try { u = new URL(url); } catch { return reject(new FaviconError('endereço inválido')); }
+    const lib = u.protocol === 'http:' ? http : https;
+    const req = lib.get(u, { maxHeaderSize: 256 * 1024, timeout: 6000, headers: { 'User-Agent': UA, Accept: '*/*' } }, (r) => {
+      const code = r.statusCode ?? 0, loc = r.headers.location;
+      if (code >= 300 && code < 400 && loc) {
+        r.resume(); if (hops >= 5) return reject(new FaviconError('redirecionamentos demais'));
+        let next: URL; try { next = new URL(loc, u); } catch { return reject(new FaviconError('endereço inválido')); }
+        if (next.protocol !== 'http:' && next.protocol !== 'https:') return reject(new FaviconError('endereço inválido'));
+        return resolve(get(next.href, max, head, hops + 1));
+      }
+      if (code < 200 || code >= 300) { r.resume(); return reject(new FaviconError(`HTTP ${code}`)); }
+      const type = String(r.headers['content-type'] ?? '').toLowerCase(), len = Number(r.headers['content-length'] ?? 0);
+      if (!head && len > max) { r.destroy(); return reject(new FaviconError('arquivo grande demais')); }
+      const chunks: Buffer[] = []; let size = 0, done = false;
+      const finish = () => { if (!done) { done = true; resolve({ buf: Buffer.concat(chunks), type, url: u.href }); } };
+      r.on('data', (c: Buffer) => {
+        if (done) return; size += c.length;
+        if (head) { chunks.push(c); if (size >= max || /<\/head>/i.test(c.toString('latin1'))) { finish(); r.destroy(); } return; }
+        if (size > max) { done = true; r.destroy(); return reject(new FaviconError('arquivo grande demais')); }
+        chunks.push(c);
+      });
+      r.on('end', finish); r.on('error', (e) => { if (!done) { done = true; reject(e); } }); r.on('close', finish);
+    });
+    req.on('timeout', () => req.destroy(new FaviconError('tempo esgotado'))); req.on('error', reject);
+  });
 }
 
 /** Baixa o melhor ícone do site: devolve a imagem já decodificada. Lança FaviconError (mensagem para o usuário) se nenhum servir. */
 export async function fetchSiteIcon(raw: unknown): Promise<Image> {
   const base = siteUrl(raw); if (!base) throw new FaviconError('endereço inválido');
   let cands: string[] = [];
-  try { const page = await get(base.href, 600_000); if (/html/.test(page.type) || /<html|<head/i.test(page.buf.subarray(0, 2000).toString('utf8'))) cands = iconCandidates(page.buf.toString('utf8'), new URL(page.url)); } catch { /* sem página: tenta só o /favicon.ico */ }
+  try { const page = await get(base.href, 400_000, true); if (/html/.test(page.type) || /<html|<head/i.test(page.buf.subarray(0, 2000).toString('utf8'))) cands = iconCandidates(page.buf.toString('utf8'), new URL(page.url)); } catch { /* sem página: tenta só o /favicon.ico */ }
   if (!cands.length) cands = [new URL('/favicon.ico', base).href];
   for (const url of cands.slice(0, 6)) {
     try {
