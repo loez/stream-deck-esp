@@ -1,6 +1,6 @@
 # Stream Deck ESP
 
-**A touch-screen macro deck for ESP32-S3 boards, controlled by your own computer (macOS, Windows or Linux).**
+**A touch-screen macro deck for ESP32 boards (S3 and P4), controlled by your own computer (macOS, Windows or Linux).**
 Tap a button on the little screen and your computer opens an app, sends a shortcut, changes the volume, calls a webhook, toggles a Home Assistant light… no cloud, no account.
 
 *[Leia em português](README.pt-BR.md)*
@@ -9,6 +9,8 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 
 ## What it does
 - **Buttons with image and name**, in a grid from 2×2 up to 8×6 (what fits depends on the screen size, so fingers can hit them). Buttons can be merged into bigger ones and can show animated GIFs.
+- **Large screens (7", up to 48 buttons):** a fixed bar shown on every page, ready-made blocks (clock, weather, now playing, resource monitor, per-app audio mixer), page templates and shortcut profiles for VS Code, Figma, Photoshop, Premiere and Chrome ([details](docs/en/LARGE-SCREEN.md)).
+- **Profiles per board:** each screen size uses its own profile (pages and grid). When you swap boards the server builds a copy with the buttons repositioned, and warns if they do not fit ([details](docs/en/PROFILES.md)). Backup import follows the same rule.
 - **Pages and folders**, with next/previous/home/back/go-to buttons; the page can switch **automatically with the focused app**.
 - **Actions:** open/close an app, open a URL, keyboard shortcut, type text, media keys & volume, multi-action sequences (in order, all at once, cycle, random), webhook, Home Assistant, MQTT.
 - **On the board:** hold a button for an alternate action; swipe sideways to change page; sliders (volume).
@@ -20,20 +22,20 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 
 ## How it works
 ```
- ESP32-S3 board (firmware, src/)  <--Wi-Fi (mDNS) or USB cable-->  desktop app (Electron + Node server, node/ and app/)
+ ESP32-S3 or P4 board (firmware, src/)  <--Wi-Fi (mDNS) or USB cable-->  desktop app (Electron + Node server, node/ and app/)
    draws the buttons (LVGL), reads touch                            config page at http://localhost:8765, runs the actions
 ```
 The board finds the app by mDNS (`_streamdeck._tcp`), downloads button images, and reports touches. The server decides the layout from the screen size/density the board reports, so the same firmware logic works on different panels.
 
 ## Supported hardware
-- **LCDWiki ES3C28P** (a.k.a. Fikra "Preta"): ESP32-S3, 2.8" 320×240 ILI9341 + FT6336G touch, 16 MB flash, 8 MB PSRAM — the reference board, tested.
-- **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (JD9165) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — in testing (`pio run -e jc1060p470 -t upload`; [notes](docs/en/hardware/JC1060P470.md)).
+- **LCDWiki ES3C28P** (a.k.a. Fikra "Preta"): ESP32-S3, 2.8" 320×240 ILI9341 + FT6336G touch, 16 MB flash, 8 MB PSRAM — the reference board, tested. Default grid 4×2.
+- **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (JD9165) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — the "big board": grids up to 8×6 (48 buttons). Image, touch, Wi-Fi, pairing, USB cable and the large screen work; only the full test battery is pending ([notes and pitfalls](docs/en/hardware/JC1060P470.md)). The Release does **not** ship a binary for it: build with `pio run -e jc1060p470 -t upload` (careful: it writes the bootloader and partition table; back up the flash first). Only one board is connected at a time; each screen size uses its own [profile](docs/en/PROFILES.md).
 - **Other boards:** the firmware is portable (one `src/board_<name>.cpp` per board). Needs an ESP32-S3 or ESP32-P4 with PSRAM and a touch screen. See [docs/en/ADAPT-BOARD.md](docs/en/ADAPT-BOARD.md).
 
 ## Quick start
 1. **App:** download the package for your system from the Releases page (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`; see [docs/en/INSTALL.md](docs/en/INSTALL.md) for the unsigned-app steps). Or run from source: `cd node && npm ci && npm start`, then open <http://localhost:8765>.
-2. **Firmware:** flash the prebuilt binary from the Release with `esptool` ([docs/en/FIRMWARE.md](docs/en/FIRMWARE.md)) or build it yourself: `pip install platformio`, then with the board plugged in `pio run -t upload`. (Back up the factory firmware first: [docs/en/hardware/ES3C28P.md](docs/en/hardware/ES3C28P.md).)
-3. **Wi-Fi:** on first boot the board opens its own Wi-Fi portal to pick your network.
+2. **Firmware:** on the ES3C28P, flash the prebuilt binary from the Release with `esptool` ([docs/en/FIRMWARE.md](docs/en/FIRMWARE.md)) or build it yourself: `pip install platformio`, then with the board plugged in `pio run -t upload`. For the JC1060P470C use `pio run -e jc1060p470 -t upload`. (Back up the factory firmware first: [ES3C28P](docs/en/hardware/ES3C28P.md), [JC1060P470C](docs/en/hardware/JC1060P470.md).)
+3. **Wi-Fi:** on first boot the board opens its own Wi-Fi portal to pick your network. Until it connects to the app it shows the project logo and "Procurando o computador…" (searching for the computer).
 4. **Pair:** in the app, click **Parear placa** (pair board) and the board gets its access token. Done — configure buttons in the page.
 
 ## Development

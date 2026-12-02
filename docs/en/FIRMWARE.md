@@ -10,7 +10,7 @@ Every Release includes the **ES3C28P** firmware, built by GitHub CI (reproducibl
 | `stream-deck-esp-firmware-es3c28p-<version>-app.bin` | **App only**. Write at `0x10000`. Use to **update** a board that already runs Stream Deck ESP, **keeping** its Wi-Fi and pairing |
 | `SHA256SUMS-firmware.txt` | Checksums to verify the downloaded files |
 
-> Only for the **ES3C28P** (ESP32-S3, 16 MB flash). For another board see [ADAPT-BOARD.md](ADAPT-BOARD.md) and build with PlatformIO.
+> Only for the **ES3C28P** (ESP32-S3, 16 MB flash). For the **JC1060P470C** (ESP32-P4) build with `pio run -e jc1060p470 -t upload` (see [hardware/JC1060P470.md](hardware/JC1060P470.md)); for another board see [ADAPT-BOARD.md](ADAPT-BOARD.md).
 
 ## Before flashing
 1. **Back up the factory firmware** (see [hardware/ES3C28P.md](hardware/ES3C28P.md)): `esptool.py --port <port> read_flash 0 0x1000000 backup_factory.bin`. Keep it **outside the repository**: it contains your Wi-Fi password.

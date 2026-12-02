@@ -1,6 +1,6 @@
 # Stream Deck ESP
 
-**Um deck de macros com tela de toque para placas ESP32-S3, controlado pelo seu próprio computador (macOS, Windows ou Linux).**
+**Um deck de macros com tela de toque para placas ESP32 (S3 e P4), controlado pelo seu próprio computador (macOS, Windows ou Linux).**
 Toque num botão da telinha e o computador abre um app, manda um atalho, muda o volume, chama um webhook, liga uma luz do Home Assistant… sem nuvem e sem conta.
 
 *[Read in English](README.md)*
@@ -9,6 +9,8 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 
 ## O que faz
 - **Botões com imagem e nome**, em grade de 2×2 até 8×6 (o que cabe depende do tamanho da tela, para o dedo acertar). Dá para juntar botões em maiores e usar GIFs animados.
+- **Telas grandes (7", até 48 botões):** barra fixa que aparece em todas as páginas, blocos prontos (relógio, clima, tocando agora, monitor de recursos, mixer de áudio por app), modelos de página e perfis de atalhos para VS Code, Figma, Photoshop, Premiere e Chrome ([detalhes](docs/TELA-GRANDE.md)).
+- **Perfis por placa:** cada tamanho de tela usa o seu perfil (páginas e grade). Ao trocar de placa, o servidor monta uma cópia com os botões reposicionados; se não couberem, avisa ([detalhes](docs/PERFIS.md)). A importação de backup segue a mesma regra.
 - **Páginas e pastas**, com botões próxima/anterior/início/voltar/ir para; a página pode trocar **sozinha conforme o app em foco**.
 - **Ações:** abrir/fechar app, abrir URL, atalho de teclado, digitar texto, teclas de mídia e volume, sequências de ações (em ordem, todas juntas, alternar, sorteio), webhook, Home Assistant, MQTT.
 - **Na placa:** segurar um botão executa uma ação alternativa; deslizar o dedo troca de página; controles deslizantes (volume).
@@ -20,20 +22,20 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 
 ## Como funciona
 ```
- placa ESP32-S3 (firmware, src/)  <--Wi-Fi (mDNS) ou cabo USB-->  app de desktop (Electron + servidor Node, node/ e app/)
+ placa ESP32-S3 ou P4 (firmware, src/)  <--Wi-Fi (mDNS) ou cabo USB-->  app de desktop (Electron + servidor Node, node/ e app/)
    desenha os botões (LVGL), lê o toque                            página de configuração em http://localhost:8765, executa as ações
 ```
 A placa acha o app por mDNS (`_streamdeck._tcp`), baixa as imagens dos botões e avisa os toques. O servidor calcula o layout pelo tamanho/densidade da tela que a placa informa, então a mesma lógica serve a painéis diferentes.
 
 ## Hardware suportado
-- **LCDWiki ES3C28P** (Fikra "Preta"): ESP32-S3, tela 2,8" 320×240 ILI9341 + toque FT6336G, 16 MB de flash, 8 MB de PSRAM — a placa de referência, testada.
-- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — em testes (`pio run -e jc1060p470 -t upload`; [notas](docs/hardware/JC1060P470.md)).
+- **LCDWiki ES3C28P** (Fikra "Preta"): ESP32-S3, tela 2,8" 320×240 ILI9341 + toque FT6336G, 16 MB de flash, 8 MB de PSRAM — a placa de referência, testada. Grade padrão 4×2.
+- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — a "placa grande": grade de até 8×6 (48 botões). Imagem, toque, Wi-Fi, pareamento, cabo USB e a tela grande funcionam; falta só a bateria completa de testes ([notas e armadilhas](docs/hardware/JC1060P470.md)). A Release **não** traz binário dela: compile com `pio run -e jc1060p470 -t upload` (cuidado: grava bootloader e tabela de partições; faça antes o backup da flash). Só uma placa fica conectada por vez; cada tamanho de tela usa o seu [perfil](docs/PERFIS.md).
 - **Outras placas:** o firmware é portável (um `src/board_<nome>.cpp` por placa). Precisa de ESP32-S3 ou ESP32-P4 com PSRAM e tela de toque. Veja [docs/ADAPTAR-PLACA.md](docs/ADAPTAR-PLACA.md).
 
 ## Começando
 1. **App:** baixe o pacote do seu sistema na página de Releases (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`; para o app sem assinatura veja [docs/INSTALAR.md](docs/INSTALAR.md)). Ou rode do código: `cd node && npm ci && npm start` e abra <http://localhost:8765>.
-2. **Firmware:** grave o binário pronto da Release com o `esptool` ([docs/FIRMWARE.md](docs/FIRMWARE.md)) ou compile você mesmo: `pip install platformio` e, com a placa ligada por USB, `pio run -t upload`. (Faça antes o backup do firmware de fábrica: [docs/hardware/ES3C28P.md](docs/hardware/ES3C28P.md).)
-3. **Wi-Fi:** no primeiro boot a placa abre o próprio portal Wi-Fi para escolher a rede.
+2. **Firmware:** na ES3C28P, grave o binário pronto da Release com o `esptool` ([docs/FIRMWARE.md](docs/FIRMWARE.md)) ou compile você mesmo: `pip install platformio` e, com a placa ligada por USB, `pio run -t upload`. Na JC1060P470C use `pio run -e jc1060p470 -t upload`. (Faça antes o backup do firmware de fábrica: [ES3C28P](docs/hardware/ES3C28P.md), [JC1060P470C](docs/hardware/JC1060P470.md).)
+3. **Wi-Fi:** no primeiro boot a placa abre o próprio portal Wi-Fi para escolher a rede. Enquanto não conecta ao app, ela mostra o logo do projeto e "Procurando o computador…".
 4. **Parear:** no app, clique em **Parear placa** e a placa recebe a chave de acesso. Pronto: configure os botões na página.
 
 ## Desenvolvimento
@@ -42,7 +44,7 @@ cd node && npm ci && npm test          # testes do servidor (npm run test:ci = s
 cd app  && npm ci && npm run dev       # app de desktop em desenvolvimento (npm run dist = empacota para o seu sistema)
 pio run                                 # compila o firmware (com -t upload grava)
 ```
-O CI (GitHub Actions) roda os testes do servidor em macOS/Windows/Linux, um teste de mídia real (PulseAudio + MPRIS) no Linux e de PowerShell no Windows, compila o firmware e empacota o app.
+O CI (GitHub Actions) roda os testes do servidor em macOS/Windows/Linux, um teste de mídia real (PulseAudio + MPRIS) no Linux e de PowerShell no Windows, compila o firmware das duas placas e empacota o app.
 
 ## Estado por sistema
 | | macOS | Linux | Windows |
