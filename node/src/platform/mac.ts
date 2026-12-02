@@ -14,7 +14,9 @@ const run = (cmd: string, args: string[], timeout: number) => new Promise<boolea
 const out = (cmd: string, args: string[]) => new Promise<string>((res) => execFile(cmd, args, { timeout: 3000 }, (e, o) => res(e ? '' : String(o))));
 
 /** Só entram no script valores já validados (lista branca): sem injeção. */
+const CHAR_AS_CODE: Record<string, number> = { '=': 24 };   // `keystroke "="` com ⌘ não faz nada nos apps (medido no Chrome, layout Brazilian - Pro); o código da tecla física funciona (Zoom + = ⌘=)
 export function keystrokeScript(mods: string[], key: Key): string {
+  if (key[0] === 'char' && key[1] in CHAR_AS_CODE) key = ['code', CHAR_AS_CODE[key[1]]!];
   const using = mods.length ? ` using {${mods.map((m) => m + ' down').join(', ')}}` : '';
   return 'tell application "System Events" to ' + (key[0] === 'code' ? `key code ${key[1]}` : `keystroke "${key[1]}"`) + using;
 }

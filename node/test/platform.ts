@@ -36,6 +36,8 @@ eq(xdotoolKey(...(hk('pagedown').slice(0, 2) as [string[], any])), 'Next', 'page
 
 console.log('\n== macOS: script igual ao de sempre');
 eq(keystrokeScript(...(hk('cmd+shift+4').slice(0, 2) as [string[], any])), 'tell application "System Events" to keystroke "4" using {command down, shift down}', 'cmd+shift+4');
+eq(keystrokeScript(...(hk('cmd+=').slice(0, 2) as [string[], any])), 'tell application "System Events" to key code 24 using {command down}', 'cmd+= usa o código da tecla (keystroke "=" não funciona com ⌘)');
+eq(keystrokeScript(...(hk('cmd+-').slice(0, 2) as [string[], any])), 'tell application "System Events" to keystroke "-" using {command down}', 'cmd+- continua como caractere');
 
 console.log('\n== Linux: arquivos .desktop');
 const d = parseDesktop('[Desktop Entry]\nType=Application\nName=Firefox\nName[pt_BR]=Navegador\nExec=env MOZ_ENABLE=1 /usr/lib/firefox/firefox %u\nIcon=firefox\nStartupWMClass=firefox\n[Desktop Action new]\nName=Nova janela\nExec=firefox --new-window\n');
