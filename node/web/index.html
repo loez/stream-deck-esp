@@ -45,6 +45,8 @@
   .ptile.on::after { content:""; width:24px; height:2px; border-radius:2px; background:var(--acc); }
   .crumb { display:flex; align-items:center; gap:10px; padding:6px 16px; font-size:13px; color:var(--dim); } .crumb b { color:var(--txt); }
   .crumb button { display:flex; align-items:center; gap:4px; padding:3px 10px 3px 6px; font-size:13px; } .crumb svg { width:14px; height:14px; }
+  .nm { display:flex; flex-direction:column; gap:4px; min-width:260px; } .nm button { text-align:left; } .nm small { color:var(--dim); margin-top:8px; } .nm i { float:right; color:var(--dim); font-style:normal; font-size:12px; }
+  .btn.dock { outline:1px dashed var(--accent, #19d9c8); outline-offset:-2px; cursor:pointer; }
   .tilebar { display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; font-size:13px; color:var(--dim); padding:0 16px 8px; min-height:26px; } .tilebar button { padding:4px 12px; font-size:13px; } .tilebar b { color:var(--txt); }
   .rectsel { grid-column:var(--gc); grid-row:var(--gr); border:2px dashed var(--acc); border-radius:14px; background:rgba(25,217,200,.12); pointer-events:none; z-index:3; }
   .stage { display:flex; justify-content:center; padding:16px 16px 8px; }
@@ -168,6 +170,7 @@
     </header>
     <div class="pages" id="tabs"></div>
     <div class="pop" id="pagemenu" hidden></div>
+    <div class="pop" id="newmenu" hidden></div>
     <div class="crumb" id="crumb" hidden></div>
     <div class="stage"><div class="device"><div class="brand">Stream Deck</div><div class="grid" id="grid"></div></div></div>
     <div class="tilebar" id="tilebar"></div>
@@ -218,8 +221,12 @@ const typeKey = (a) => !a ? 'none' : (a.type === 'page' && a.op === 'goto') ? 'g
 const OPNAME = { up: 'Voltar à página de origem da pasta', next: 'Próxima página', prev: 'Página anterior', home: 'Início (primeira página)', back: 'Voltar (página anterior visitada)', goto: 'Ir para uma página (pasta)…' };
 const MEDIA = { playpause: 'Play / Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
 const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas' };
-const SL_MODES = { volume: 'Volume do sistema', appvolume: 'Volume do Spotify / Apple Music', brightness: 'Brilho da tela', scrub: 'Linha do tempo (passos de tecla)' };
-const SL_APPS = { spotify: 'Spotify', music: 'Apple Music' };
+const SL_MODES = { volume: 'Volume do sistema', appvolume: 'Volume de um app (Spotify, Discord…)', brightness: 'Brilho da tela', scrub: 'Linha do tempo (passos de tecla)' };
+let audioAppsList = [], audioAppsAsked = false;   // apps com som agora (GET /api/audio-apps): sugestões do campo "Aplicativo" do volume por app
+const slApps = () => {
+  if (!audioAppsAsked) { audioAppsAsked = true; api('/api/audio-apps').then(r => { audioAppsList = r.apps || []; const dl = $('sl_apps'); if (dl) dl.innerHTML = slApps().map(x => `<option value="${esc(x)}">`).join(''); }).catch(() => {}); }
+  return [...new Set(['spotify', 'music', 'discord', 'chrome', 'firefox', 'vlc', ...audioAppsList])];
+};
 const SL_AXIS = { auto: 'Automática (pelo formato do botão)', h: 'Horizontal (esquerda → direita)', v: 'Vertical (baixo → cima)' };
 const SL_KEYS = { left: '←', right: '→', up: '↑', down: '↓', 'shift+left': 'Shift + ←', 'shift+right': 'Shift + →', j: 'J', k: 'K', l: 'L', ',': ', (vírgula)', '.': '. (ponto)' };
 const RES = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', all: 'Resumo (CPU, GPU e RAM)' };
@@ -259,13 +266,23 @@ const labelOf = (b) => b.label || '';   // sem título: a placa não mostra nome
 
 async function load() {
   cfg = await api('/api/config'); st = await api('/api/settings'); ver = Date.now();
+  if (!BLK) { try { BLK = await api('/api/blocks'); } catch { /* sem catálogo: só some o menu de modelos */ } }
   if (pg === null || !cfg.pages.some(p => p.id === pg)) pg = topOf(cfg.current);
   live = cfg.current; drawTabs(); drawGridBar(); drawGrid();
 }
 
 // ---------- páginas: faixa de ícones (como o Ulanzi) + menu da página
 const topOf = (id) => { let p = cfg.pages.find(x => x.id === id), n = 0; while (p && p.parent !== undefined && n++ < 20) p = cfg.pages.find(x => x.id === p.parent); return p ? p.id : id; };
-const tops = () => cfg.pages.filter(p => p.parent === undefined);
+const tops = () => cfg.pages.filter(p => p.parent === undefined && !p.dock);
+// ---------- barra fixa: uma linha/coluna da grade que aparece em todas as páginas (a página dela fica oculta; mesma regra do servidor, Store.dockCells)
+const dockPage = () => cfg.dock ? cfg.pages.find(p => p.id === cfg.dock.id) : null;
+const dockHoriz = () => !!cfg.dock && (cfg.dock.pos === 'bottom' || cfg.dock.pos === 'top');
+function dockCells() {
+  if (!cfg.dock || !dockPage()) return [];
+  const g = st.geom, pos = cfg.dock.pos, n = dockHoriz() ? g.cols : g.rows;
+  return Array.from({ length: n }, (_, j) => { const k = pos === 'bottom' ? (g.rows - 1) * g.cols + j : pos === 'top' ? j : pos === 'left' ? j * g.cols : j * g.cols + g.cols - 1; return { j, k, col: k % g.cols, row: Math.floor(k / g.cols), slot: dockHoriz() ? j : j * st.stride }; });
+}
+let BLK = null;   // blocos prontos, modelos de página e perfis de app (GET /api/blocks)
 const initial = (p) => esc([...(p.name || '?')][0].toUpperCase());
 function pageTile(p) {
   const icon = (p.apps && p.apps.length) ? `<img src="/api/page-icon/${p.id}.png?v=${ver}" alt="" onerror="this.outerHTML='<span class=ini>${initial(p)}</span>'">` : `<span class="ini">${initial(p)}</span>`;
@@ -278,10 +295,33 @@ function drawTabs() {
   document.querySelectorAll('.ptile .pi').forEach(el => el.onclick = () => goPage(+el.parentElement.dataset.id));
   document.querySelectorAll('.chev').forEach(el => el.onclick = (e) => { e.stopPropagation(); const id = +el.dataset.menu; if (topOf(pg) !== id) goPage(id); menuFor = menuFor === id ? null : id; drawPageMenu(); });
   $('pl').onclick = () => $('strip').scrollBy({ left: -220, behavior: 'smooth' }); $('pr').onclick = () => $('strip').scrollBy({ left: 220, behavior: 'smooth' });
-  $('addpage').onclick = async () => { const r = await api('/api/page', j('POST', { name: '' })); if (r.erro) return alert(r.erro); pg = r.id; sel = null; await load(); drawPanel(); showOnBoard(r.id); };
+  $('addpage').onclick = (e) => { e.stopPropagation(); openNewMenu(); };
   const on = document.querySelector('.ptile.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   drawPageMenu();
 }
+// "+": página em branco, modelos para tela grande (painel, mixer), perfis de app (atalhos já montados e vinculados ao app) ou uma página para o app que está em foco
+function openNewMenu() {
+  const box = $('newmenu'); if (!box.hidden) { box.hidden = true; return; }
+  const b = BLK || { templates: [], profiles: [] }, btn = $('addpage');
+  box.innerHTML = `<div class="nm"><button data-nm="blank">${t('Página em branco')}</button>
+    ${b.templates.length ? `<small>${t('Modelos para tela grande')}</small>${b.templates.map(x => `<button data-nm="t:${x.id}" title="${esc(x.desc)}">${esc(x.name)}</button>`).join('')}` : ''}
+    ${b.profiles.length ? `<small>${t('Atalhos de um app (a página troca sozinha com o app)')}</small>${b.profiles.map(x => `<button data-nm="p:${x.id}">${esc(x.name)} <i>${x.keys}</i></button>`).join('')}` : ''}
+    <button data-nm="front" title="${t('Clique, troque para o app desejado e espere: a página é criada para ele')}">${t('Do app em foco…')}</button></div>`;
+  box.hidden = false;   // visível antes de medir (oculto, offsetParent é nulo)
+  const r = btn.getBoundingClientRect(), host = box.offsetParent.getBoundingClientRect(); box.style.left = Math.max(8, Math.min(r.left - host.left - 200, host.width - 300)) + 'px'; box.style.top = (r.bottom - host.top + 4) + 'px';
+  box.querySelectorAll('[data-nm]').forEach(el => el.onclick = () => newPageFrom(el.dataset.nm, el));
+}
+async function newPageFrom(kind, el) {
+  let r;
+  if (kind === 'blank') r = await api('/api/page', j('POST', { name: '' }));
+  else if (kind.startsWith('t:')) r = await api('/api/page/template', j('POST', { template: kind.slice(2) }));
+  else if (kind.startsWith('p:')) r = await api('/api/page/template', j('POST', { profile: kind.slice(2) }));
+  else { const f = await captureApp(el); if (!f) return; r = await api('/api/page/template', j('POST', { app: { name: f.name, bundle: f.bundle } })); }
+  $('newmenu').hidden = true; if (r.erro) return alert(r.erro);
+  pg = r.id; sel = null; await load(); drawPanel(); showOnBoard(r.id);
+  if (r.unbound) toast(t('Página criada. O app não foi encontrado neste computador: vincule-o no menu da página.'));
+}
+document.addEventListener('click', (e) => { const m = $('newmenu'); if (m && !m.hidden && !m.contains(e.target) && e.target.id !== 'addpage') m.hidden = true; });
 function drawPageMenu() {
   const box = $('pagemenu'), p = tops().find(x => x.id === menuFor);
   if (!p) { box.hidden = true; return; }
@@ -321,16 +361,18 @@ function drawBind(p) {
   $('bind_in').onkeydown = (e) => { if (e.key === 'Enter' && !picker) $('bind_add').click(); };   // com a lista aberta, Enter escolhe o item da lista
   $('bind_in').addEventListener('apppick', () => $('bind_add').click());   // escolher na lista já vincula o app à página
   $('auto_on').onchange = async () => { await api('/api/autoswitch', j('POST', { enabled: $('auto_on').checked })); };
-  $('bind_detect').onclick = async () => {   // clicar aqui deixa o navegador em foco: espera o usuário trocar para outro app e captura o que ficar na frente por ~1,2 s
-    const btn = $('bind_detect'), start = (await api('/api/status')).front; let stable = null, since = 0; btn.disabled = true;
-    for (let tt = 0; tt < 30; tt++) {
-      btn.textContent = t('Troque para o app… {s} s', { s: Math.ceil((30 - tt) / 2) }); await new Promise(r => setTimeout(r, 500));
-      const f = (await api('/api/status')).front;
-      if (f && (!start || f.bundle !== start.bundle)) { if (stable === f.bundle) { if (Date.now() - since > 1200) { await save([...list, { name: f.name, bundle: f.bundle }]); return; } } else { stable = f.bundle; since = Date.now(); } }
-    }
-    btn.disabled = false; btn.textContent = t('Detectar (5 s)'); alert(t('Nenhum outro app veio para a frente. Tente de novo: clique em Detectar e troque para o app.'));
-  };
+  $('bind_detect').onclick = async () => { const f = await captureApp($('bind_detect')); if (f) await save([...list, { name: f.name, bundle: f.bundle }]); };
   updateFrontInfo();
+}
+// Clicar num botão da página deixa o navegador em foco: espera o usuário trazer outro app para a frente e devolve o que ficar na frente por ~1,2 s ({name, bundle}), ou null
+async function captureApp(btn) {
+  const label = btn.innerHTML, start = (await api('/api/status')).front; let stable = null, since = 0; btn.disabled = true;
+  for (let tt = 0; tt < 30; tt++) {
+    btn.textContent = t('Troque para o app… {s} s', { s: Math.ceil((30 - tt) / 2) }); await new Promise(r => setTimeout(r, 500));
+    const f = (await api('/api/status')).front;
+    if (f && (!start || f.bundle !== start.bundle)) { if (stable === f.bundle) { if (Date.now() - since > 1200) { btn.disabled = false; btn.innerHTML = label; return f; } } else { stable = f.bundle; since = Date.now(); } }
+  }
+  btn.disabled = false; btn.innerHTML = label; alert(t('Nenhum outro app veio para a frente. Tente de novo: clique em Detectar e troque para o app.')); return null;
 }
 function updateFrontInfo() { const el = $('front_info'); if (el) el.textContent = frontNow ? t('· em foco agora: {name}', { name: frontNow.name }) + (autoInfo.on ? ' ' + t('(página automática)') : '') : ''; }
 const emptyPanel = () => { pending = false; $('panel').innerHTML = `<div class="empty">${t('Selecione o botão para configurar a ação, ou arraste uma ação da lista ao lado para um botão.')}</div>`; };
@@ -342,6 +384,8 @@ function drawGridBar() {
     <label>${t('Colunas')} <select id="g_cols">${rng(L.cols[0], L.cols[1], g.cols)}</select></label>
     <label>${t('Linhas')} <select id="g_rows">${rng(L.rows[0], L.rows[1], g.rows)}</select></label>
     <label>${t('Fonte do título')} <select id="g_font">${rng(L.font[0], L.font[1], g.font)}</select> px</label>
+    <label>${t('Barra fixa')} <select id="g_dock" title="${t('Uma linha ou coluna que aparece em todas as páginas (navegação, volume...). Os botões da página nessa área ficam guardados.')}">${Object.entries({ off: 'Desligada', bottom: 'Embaixo', top: 'Em cima', left: 'À esquerda', right: 'À direita' }).map(([k, v]) => `<option value="${k}" ${(cfg.dock ? cfg.dock.pos : 'off') === k ? 'selected' : ''}>${t(v)}</option>`).join('')}</select></label>
+    ${cfg.dock ? `<button id="g_dock_edit">${t('Editar barra fixa')}</button>` : ''}
     <label class="chk" style="margin:0"><input type="checkbox" id="g_status" ${st.status ? 'checked' : ''}> ${t('faixa de status no topo da placa (Mac conectado, nome da página)')}</label>
     <label>${t('Brilho da tela')} <input type="range" id="g_bl" min="10" max="100" step="10" value="100" style="width:130px;padding:0"> <span id="g_blv">100%</span></label>
     <button id="g_off" title="${t('Apaga a tela da placa; qualquer toque acende de novo')}">${t('Apagar tela')}</button>
@@ -354,6 +398,12 @@ function drawGridBar() {
   $('g_bl').onchange = async () => blShow(await api('/api/display', j('POST', { op: 'set', value: +$('g_bl').value })));
   $('g_off').onclick = async () => blShow(await api('/api/display', j('POST', { op: 'off' })));
   $('g_pwr').onclick = async () => { if (!confirm(t('Desligar a placa?\n\nPara ligar de novo, aperte o botão RESET dela.'))) return; await api('/api/display', j('POST', { op: 'poweroff' })); };
+  $('g_dock').onchange = async () => {
+    const r = await api('/api/dock', j('PUT', { pos: $('g_dock').value })); if (r.erro) return alert(r.erro);
+    sel = null; if (cfg.pages.find(x => x.id === pg && x.dock)) pg = topOf(live);   // desligou enquanto editava a barra: volta às páginas
+    await load(); drawPanel(); if ($('g_dock').value !== 'off') toast(t('Barra fixa ligada: clique em um botão dela para configurar.'));
+  };
+  if ($('g_dock_edit')) $('g_dock_edit').onclick = () => { const dp = dockPage(); if (dp) goPage(dp.id); };
   $('g_status').onchange = async () => { const r = await api('/api/settings', j('PUT', { status: $('g_status').checked })); if (r.erro) return alert(r.erro); await load(); };
   for (const k of ['cols', 'rows', 'font']) $('g_' + k).onchange = async () => {
     const r = await api('/api/settings', j('PUT', { [k]: +$('g_' + k).value })); if (r.erro) return alert(r.erro);
@@ -372,6 +422,7 @@ function fitScale() {
 let rsT = null; window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(fitScale, 80); });
 function drawCrumb() {   // dentro de uma subpasta: "‹ página de origem · Subpasta: nome"
   const p = page(), el = $('crumb');
+  if (p.dock) { el.hidden = false; el.innerHTML = `<button id="crumb_back">${IC.left} ${t('Voltar às páginas')}</button><span><b>${t('Barra fixa')}</b> · ${t('aparece em todas as páginas')}</span>`; $('crumb_back').onclick = () => goPage(topOf(live)); return; }
   if (p.parent === undefined) { el.hidden = true; return; }
   const par = cfg.pages.find(x => x.id === p.parent); el.hidden = false;
   el.innerHTML = `<button id="crumb_back">${IC.left} ${esc(par ? par.name : t('Voltar'))}</button><span>${t('Subpasta:')} <b>${esc(p.name)}</b></span>`;
@@ -379,20 +430,35 @@ function drawCrumb() {   // dentro de uma subpasta: "‹ página de origem · Su
 }
 // Botões juntados: um botão pode ocupar c colunas x r linhas (span). Mesma regra do servidor (Store.tiles): só aparece inteiro dentro da grade; se não cabe, fica escondido e as células dele aparecem sozinhas.
 const spanOf = (b) => { const s = b && b.span; return s && s.c >= 1 && s.r >= 1 && (s.c > 1 || s.r > 1) ? { c: s.c, r: s.r } : { c: 1, r: 1 }; };
+function dockTilesOf() {   // os botões da barra fixa (juntados só ao longo dela), como o servidor os desenha
+  const dp = dockPage(), cells = dockCells(), out = []; if (!dp) return out;
+  for (let j = 0; j < cells.length; j++) {
+    const cell = cells[j], sp = spanOf(dp.buttons[cell.slot]), n = Math.min(Math.max(1, dockHoriz() ? sp.c : sp.r), cells.length - j);
+    let free = true; for (let q = 1; q < n; q++) { const b = dp.buttons[cells[j + q].slot]; if (b && (b.action || b.image || b.label || b.color)) free = false; }
+    const len = free ? n : 1;
+    out.push({ slot: cell.slot, col: cell.col, row: cell.row, c: dockHoriz() ? len : 1, r: dockHoriz() ? 1 : len, dock: true });
+    j += len - 1;
+  }
+  return out;
+}
 function tilesOf(p) {
-  const g = st.geom, claimed = new Array(g.count).fill(false), out = [];
+  if (p.dock) return dockTilesOf().map(x => ({ ...x, dock: false }));   // editando a própria barra: os botões dela são os da página
+  const g = st.geom, claimed = new Array(g.count).fill(false), out = [], blocked = new Set(dockCells().map(c => c.k));
+  for (const k of blocked) claimed[k] = true;   // as células da barra fixa: os botões da página nelas ficam guardados
   for (let k = 0; k < g.count; k++) {
     if (claimed[k]) continue;
     const col = k % g.cols, row = Math.floor(k / g.cols), slot = slotAt(k); let { c, r } = spanOf(p.buttons[slot]);
     if (c > 1 || r > 1) {
       if (col + c > g.cols || row + r > g.rows) { claimed[k] = true; continue; }
+      let hit = false; for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) if (blocked.has((row + rr) * g.cols + col + cc)) hit = true;
+      if (hit) { claimed[k] = true; continue; }
       let free = true; for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) if (claimed[(row + rr) * g.cols + col + cc]) free = false;
       if (!free) { c = 1; r = 1; }
     }
     for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) claimed[(row + rr) * g.cols + col + cc] = true;
     out.push({ slot, col, row, c, r });
   }
-  return out;
+  return out.concat(dockTilesOf());
 }
 let lastClick = { i: -1, t: 0};
 let rectSel = null;   // seleção retangular para juntar: { anchor (slot), c, r }
@@ -403,12 +469,13 @@ function drawGrid() {
   $('grid').style.setProperty('--w', g.w); $('grid').style.setProperty('--h', g.h);
   $('grid').style.gridTemplateColumns = `repeat(${g.cols}, calc(${g.w} * var(--k, 0.95) * 1px))`; $('grid').style.gridAutoRows = `calc(${g.h} * var(--k, 0.95) * 1px)`;
   const tiles = tilesOf(p);
-  $('grid').innerHTML = tiles.map((tl) => { const i = tl.slot, b = p.buttons[i], ghost = pending && i === sel && draft && draft.action, big = tl.c > 1 || tl.r > 1;
-    return `<div class="btn ${i === sel ? 'sel' : ''}" data-i="${i}" draggable="true" style="--w:${g.w};--h:${g.h};grid-column:${tl.col + 1} / span ${tl.c};grid-row:${tl.row + 1} / span ${tl.r};${big ? 'width:auto;height:auto' : ''}"><img src="${imgUrl(p, i, b)}" alt="">${b.image && /\.gif$/i.test(b.image) ? '<span class="gifbadge">GIF</span>' : ''}${ghost ? `<div class="ghost">${IC[draft.action.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>`; }).join('')
+  $('grid').innerHTML = tiles.map((tl) => { const i = tl.slot, own = tl.dock ? dockPage() : p, b = own.buttons[i], ghost = !tl.dock && pending && i === sel && draft && draft.action, big = tl.c > 1 || tl.r > 1;
+    return `<div class="btn ${i === sel && !tl.dock ? 'sel' : ''} ${tl.dock ? 'dock' : ''}" data-i="${i}" ${tl.dock ? 'data-dock="1" title="' + esc(t('Barra fixa: clique para editar')) + '"' : ''} draggable="${tl.dock ? 'false' : 'true'}" style="--w:${g.w};--h:${g.h};grid-column:${tl.col + 1} / span ${tl.c};grid-row:${tl.row + 1} / span ${tl.r};${big ? 'width:auto;height:auto' : ''}"><img src="${imgUrl(own, i, b)}" alt="">${b.image && /\.gif$/i.test(b.image) ? '<span class="gifbadge">GIF</span>' : ''}${ghost ? `<div class="ghost">${IC[draft.action.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>`; }).join('')
     + (rectSel ? (() => { const q = posOf(rectSel.anchor); return `<div class="rectsel" style="--gc:${q.col + 1} / span ${rectSel.c};--gr:${q.row + 1} / span ${rectSel.r}"></div>`; })() : '');
   document.querySelectorAll('.btn').forEach(el => {
     el.onclick = (e) => {
       const i = +el.dataset.i, now = Date.now();
+      if (el.dataset.dock) { const dp = dockPage(); if (dp) { goPage(dp.id); selectButton(i); } return; }   // botão da barra fixa: abre a barra para editar
       if (e.shiftKey) return shiftSelect(i);
       const b = page().buttons[i];
       if (lastClick.i === i && now - lastClick.t < 450 && b && b.action && b.action.type === 'folder' && b.action.page != null) { lastClick = { i: -1, t: 0 }; return goPage(+b.action.page); }   // duplo clique numa subpasta: abre a página dela (e a placa vai junto)
@@ -438,6 +505,10 @@ function drawTileBar() {
     const sp = spanOf(p.buttons[sel]);
     bar.innerHTML = `${t('Botão')} <b>${sp.c}x${sp.r}</b> <button id="tb_split">${t('Separar')}</button>`;
     $('tb_split').onclick = async () => { const r = await api(`/api/unmerge/${p.id}/${sel}`, j('POST')); if (r.erro) return toast(r.erro); await load(); selectButton(sel); toast(t('Botão separado.')); };
+  } else if (sel !== null && !p.dock && BLK && BLK.blocks.length && p.buttons[sel] && !(p.buttons[sel].action || p.buttons[sel].image || (p.buttons[sel].label || '').trim() || p.buttons[sel].color)) {   // botão vazio: blocos prontos (botões juntados já configurados)
+    bar.innerHTML = `<span>${t('Dica: Shift+clique em outra célula para juntar botões.')}</span> · ${t('Bloco pronto:')} <select id="tb_block">${BLK.blocks.map(b => `<option value="${b.id}">${esc(b.name)} (${b.c}x${b.r})</option>`).join('')}</select><button id="tb_ins">${t('Inserir')}</button>`;
+    const sh = () => { const b = BLK.blocks.find(x => x.id === $('tb_block').value); $('tb_block').title = b ? b.desc : ''; }; $('tb_block').onchange = sh; sh();
+    $('tb_ins').onclick = async () => { const at = sel, r = await api(`/api/block/${p.id}/${at}`, j('POST', { id: $('tb_block').value })); if (r.erro) return toast(r.erro); await load(); selectButton(at); toast(t('Bloco inserido.')); };
   } else bar.innerHTML = sel !== null ? `<span>${t('Dica: Shift+clique em outra célula para juntar botões.')}</span>` : '';
 }
 
@@ -543,7 +614,7 @@ const LIB = [
     { name: 'Relógio', ic: IC.home, act: () => ({ type: 'widget', kind: 'clock' }), ready: true }, { name: 'Clima', ic: IC.home, act: () => ({ type: 'widget', kind: 'weather' }), ready: true }, { name: 'Tocando agora', ic: IC.media, act: () => ({ type: 'widget', kind: 'nowplaying' }), ready: true }, { name: 'Notificações', ic: IC.home, act: () => ({ type: 'widget', kind: 'notifications' }), ready: true } ] },
   { name: 'Controle deslizante', ic: IC.slider, items: [
     { name: 'Volume do sistema', ic: IC.slider, act: () => ({ type: 'slider', mode: 'volume' }), ready: true }, { name: 'Volume do Spotify', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'spotify' }), ready: true },
-    { name: 'Volume do Apple Music', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'music' }), ready: true }, { name: 'Brilho da tela', ic: IC.slider, act: () => ({ type: 'slider', mode: 'brightness', sens: 24 }), ready: true },
+    { name: 'Volume do Apple Music', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'music' }), ready: true }, { name: 'Volume de outro app (Discord, navegador…)', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'discord' }) }, { name: 'Brilho da tela', ic: IC.slider, act: () => ({ type: 'slider', mode: 'brightness', sens: 24 }), ready: true },
     { name: 'Linha do tempo (← →)', ic: IC.slider, act: () => ({ type: 'slider', mode: 'scrub', sens: 24 }), ready: true } ] },
   { name: 'Ação múltipla', ic: IC.multi, items: Object.entries(MODES).map(([k, v]) => ({ name: v.split(' (')[0], ic: IC.multi, act: () => { const a = DEFAULTS.multi(); a.mode = k; if (k === 'cycle' || k === 'random') a.steps.push(DEFAULTS.app()); return a; } })) },
   { name: 'Página', ic: IC.page, items: [
@@ -578,7 +649,7 @@ function drawLib() {
 let toastT = null;
 function toast(m) { const el = $('toast'); el.textContent = m; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2200); }
 function bindDrop() {
-  const grid = $('grid'), cell = (e) => e.target.closest('.btn');
+  const grid = $('grid'), cell = (e) => { const c = e.target.closest('.btn'); return c && !c.dataset.dock ? c : null; };   // os botões da barra fixa não recebem soltar (abra a barra para editar)
   grid.addEventListener('dragover', (e) => { const c = cell(e); if (!c) return; e.preventDefault(); e.dataTransfer.dropEffect = e.dataTransfer.effectAllowed === 'move' ? 'move' : 'copy'; document.querySelectorAll('.btn.over').forEach(b => b !== c && b.classList.remove('over')); c.classList.add('over'); });
   grid.addEventListener('dragleave', (e) => { const c = cell(e); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
   grid.addEventListener('drop', (e) => { const c = cell(e); if (!c) return; e.preventDefault(); c.classList.remove('over'); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) return /\.zip$/i.test(f.name) ? installZipFromWindow(f) : uploadImage(+c.dataset.i, f); dropOn(+c.dataset.i, e.dataTransfer.getData('text/plain')); });   // arquivo do Finder = imagem/GIF do botão
@@ -603,8 +674,8 @@ async function dropOn(slot, data) {
   pending = true; drawGrid(); drawPanel(); msg(t('Preencha os campos e clique em Salvar.'), '');
 }
 function syncImgs() {   // troca o src só das prévias cuja versão mudou
-  const p = page(); let ok = true;
-  document.querySelectorAll('.btn').forEach(el => { const b = p.buttons[+el.dataset.i]; if (!b) { ok = false; return; } const im = el.querySelector('img'), u = imgUrl(p, +el.dataset.i, b); if (im.getAttribute('src') !== u) im.setAttribute('src', u); });
+  let ok = true;
+  document.querySelectorAll('.btn').forEach(el => { const own = el.dataset.dock ? dockPage() : page(); if (!own) { ok = false; return; } const p = own, b = p.buttons[+el.dataset.i]; if (!b) { ok = false; return; } const im = el.querySelector('img'), u = imgUrl(p, +el.dataset.i, b); if (im.getAttribute('src') !== u) im.setAttribute('src', u); });
   if (!ok) drawGrid();
 }
 function msg(txt, cls) { const m = $('msg'); if (m) { m.textContent = txt; m.className = 'msg ' + (cls || ''); } }
@@ -658,7 +729,7 @@ function fields(a, path) {
     case 'slider': {
       const m = a.mode || 'volume', rel = m === 'brightness' || m === 'scrub';
       return `<label>${t('O que controla')}</label><select ${f('mode')} data-rr>${opts(SL_MODES, m)}</select>`
-        + (m === 'appvolume' ? `<label>${t('Aplicativo')}</label><select ${f('app')} data-rr>${opts(SL_APPS, a.app || 'spotify')}</select><div class="note">${t('O volume de um app qualquer (Discord, navegador) não pode ser controlado de fora no macOS; Spotify e Apple Music têm controle próprio. No Linux só o Spotify (precisa do playerctl); no Windows ainda não.')}</div>` : '')
+        + (m === 'appvolume' ? `<label>${t('Aplicativo')}</label><input type="text" list="sl_apps" autocomplete="off" maxlength="40" ${f('app')} value="${esc(a.app || 'spotify')}" placeholder="spotify"><datalist id="sl_apps">${slApps().map(x => `<option value="${esc(x)}">`).join('')}</datalist><div class="note">${t('No macOS só o Spotify ("spotify") e o Apple Music ("music") têm controle de volume próprio. No Windows e no Linux vale qualquer app que esteja tocando (discord, chrome, firefox, vlc…): digite parte do nome. No Linux precisa do PulseAudio ou PipeWire (pactl).')}</div>` : '')
         + (m === 'scrub' ? `<label>${t('Arrastar para a direita/cima envia')}</label><select ${f('inc')} data-rr>${opts(SL_KEYS, a.inc || 'right')}</select><label>${t('Arrastar para a esquerda/baixo envia')}</label><select ${f('dec')} data-rr>${opts(SL_KEYS, a.dec || 'left')}</select><div class="note">${t('Cada passo envia a tecla ao app que estiver na frente (ex.: ← e → andam um quadro na linha do tempo de um editor de vídeo). Precisa da permissão de Acessibilidade.')}</div>` : '')
         + (rel ? `<label>${t('Passos ao arrastar o botão inteiro')}</label><input type="number" min="4" max="80" step="1" ${f('sens')} data-num value="${a.sens ?? 24}"><div class="note">${t(m === 'brightness' ? 'Cada passo é um toque na tecla de brilho. O macOS não deixa definir o brilho absoluto, por isso o controle é relativo (arrastar para um lado aumenta, para o outro diminui).' : 'Mais passos = mais sensível.')}</div>` : `<div class="note">${t('A posição do dedo é o valor: toque ou arraste no botão. O nível acompanha mudanças feitas por outro lado (teclas de volume etc.).')}</div>`)
         + `<label>${t('Orientação')}</label><select ${f('axis')} data-rr>${opts(SL_AXIS, a.axis || 'auto')}</select><div class="note">${t('Funciona melhor em um botão juntado largo (ex.: 3x1) ou alto (1x3): Shift+clique nas células para juntar. Na placa, arraste o dedo no botão.')}</div>`;
@@ -715,7 +786,7 @@ function drawPanel() {
     <div class="cfg-body">
       <div class="cfg-left">
         <div class="tile" style="width:calc(${st.geom.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${st.geom.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && /\.gif$/i.test(b.image) ? '/api/upload/' + encodeURIComponent(b.image) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
-        <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button>${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}<input type="file" id="f_file" accept="image/*" hidden></div>
+        <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button>${a && a.type === 'url' ? `<button id="b_fav" title="${t('Baixa o ícone direto do site informado (nenhum serviço de terceiros)')}">${t('Ícone do site')}</button>` : ''}${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}<input type="file" id="f_file" accept="image/*" hidden></div>
         <small>${b.image ? (/\.gif$/i.test(b.image) ? t('Usando um GIF animado (a placa mostra a animação; a prévia da grade mostra o 1º quadro).') : t('Usando imagem enviada (ocupa o botão todo).')) : t('Ícone sugerido pela ação (do app, da página ou do plugin).')}</small>
         <label>${t('Cor do fundo')}</label>
         <div class="row"><input type="color" id="f_color" value="${draft.color || '#3a3f55'}"><label class="chk" style="margin:0"><input type="checkbox" id="f_auto" ${draft.color ? '' : 'checked'}> ${t('automática')}</label></div>
@@ -736,6 +807,11 @@ function drawPanel() {
   $('f_label').oninput = () => { draft.label = $('f_label').value; fitCheck(); }; fitCheck();
   $('f_color').oninput = () => { $('f_auto').checked = false; draft.color = $('f_color').value; };
   $('f_auto').onchange = () => { draft.color = $('f_auto').checked ? null : $('f_color').value; };
+  if ($('b_fav')) $('b_fav').onclick = async () => {   // ícone do site: usa o endereço digitado agora (mesmo sem salvar a ação)
+    const btn = $('b_fav'), url = ((draft.action && draft.action.url) || '').trim(); if (!url) return msg(t('Digite o endereço do site primeiro.'), 'bad');
+    btn.disabled = true; const r = await api(`/api/button/${page().id}/${sel}/favicon`, j('POST', { url })); btn.disabled = false;
+    if (r.erro) return msg(r.erro, 'bad'); await load(); drawPanel(); msg(t('Ícone do site aplicado.'), 'ok');
+  };
   $('b_up').onclick = () => $('f_file').click(); $('b_ic').onclick = () => openIconPicker(sel, async () => { await load(); drawPanel(); msg(t('Ícone aplicado.'), 'ok'); });
   $('f_file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -823,11 +899,11 @@ function bindStruct() {
 }
 // Página aberta no app e página da placa andam juntas: navegar aqui mostra a mesma página na placa (showOnBoard) e, quando a placa muda de página, esta janela a acompanha (followBoard).
 let appNav = null;   // navegação feita nesta janela que ainda não chegou à placa: { id, até } (evita que uma leitura antiga do estado "volte" a página)
-function goPage(id) { pg = id; sel = null; pending = false; menuFor = null; drawTabs(); drawGrid(); drawPanel(); showOnBoard(id); }
+function goPage(id) { pg = id; sel = null; pending = false; menuFor = null; drawTabs(); drawGrid(); drawPanel(); if (!(cfg.pages.find(x => x.id === id) || {}).dock) showOnBoard(id); }   // a barra fixa nunca vira a página da placa
 function showOnBoard(id) { if (!cfg || id === live) return; live = cfg.current = id; markLive(); appNav = { id, until: Date.now() + 3000 }; api('/api/current/' + id, j('POST')).catch(() => {}); }
 const draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.color || null, b.action || null, b.alt || null]); };
 function followBoard(id) {   // a placa mudou de página: esta janela vai junto, a menos que haja algo não salvo sendo editado
-  if (pg === id || pending || draftDirty() || !cfg.pages.some(x => x.id === id)) return;
+  if (pg === id || pending || draftDirty() || !cfg.pages.some(x => x.id === id) || (cfg.pages.find(x => x.id === pg) || {}).dock) return;   // editando a barra fixa: não vai junto (ela não é página da placa)
   pg = id; sel = null; menuFor = null; drawTabs(); drawGrid(); drawPanel();
 }
 const openFolder = goPage;
@@ -951,7 +1027,7 @@ async function drawAutoPane() {
   box.innerHTML = `<h3>${t('Modo autônomo')}</h3>
     <div class="note">${t('Quando o app (ou o computador) não está disponível, a placa passa sozinha a mostrar um <b>relógio de mesa</b> (hora, data e clima). Ao tocar, aparecem os botões da página escolhida que ela consegue executar sozinha: Webhook, Home Assistant e MQTT. Quando o app volta, ela volta ao modo normal. Tokens e senhas desses botões ficam guardados na memória da própria placa.')}</div>
     <label class="chk"><input type="checkbox" id="sa_on" ${s.enabled ? 'checked' : ''}> ${t('ativar o modo autônomo')}</label>
-    <label>${t('Página levada para a placa')}</label><select id="sa_page"><option value="">${t('(escolha)')}</option>${cfg.pages.map(p => `<option value="${p.id}" ${s.page === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <label>${t('Página levada para a placa')}</label><select id="sa_page"><option value="">${t('(escolha)')}</option>${cfg.pages.filter(p => !p.dock).map(p => `<option value="${p.id}" ${s.page === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     <div id="sa_report" style="margin:6px 0"></div><div id="sa_sync" class="note"></div>
     <h3 style="margin-top:20px">${t('Relógio')}</h3>
     <label class="chk"><input type="checkbox" id="sa_h24" ${s.clock.h24 ? 'checked' : ''}> ${t('formato de 24 horas')}</label>
@@ -1110,7 +1186,7 @@ async function save(extra) {
 }
 
 // Assinatura do que define a estrutura da tela: páginas (id, nome, pasta-mãe) e o tamanho de cada botão juntado da página aberta. Mudou = redesenha a grade.
-const layoutSig = () => !cfg ? '' : JSON.stringify([cfg.pages.map(x => [x.id, x.name, x.parent ?? null]), ((cfg.pages.find(x => x.id === pg) || { buttons: [] }).buttons).map(b => (b.span ? b.span.c + 'x' + b.span.r : 0))]);
+const layoutSig = () => !cfg ? '' : JSON.stringify([cfg.dock || null, cfg.pages.map(x => [x.id, x.name, x.parent ?? null, x.dock ? 1 : 0]), cfg.dock && cfg.pages.find(x => x.id === cfg.dock.id) ? cfg.pages.find(x => x.id === cfg.dock.id).buttons.map(b => (b.span ? b.span.c + 'x' + b.span.r : 0)) : null, ((cfg.pages.find(x => x.id === pg) || { buttons: [] }).buttons).map(b => (b.span ? b.span.c + 'x' + b.span.r : 0))]);
 // ---------- pareamento e estado da placa
 async function status() {
   try {

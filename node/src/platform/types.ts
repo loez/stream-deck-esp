@@ -34,11 +34,13 @@ export interface Platform {
   unzip(zip: string, dest: string): void;
   /** Leituras do sistema para o Monitor de Recursos: uso da GPU (0-100, null se não der para ler) e RAM em uso (bytes, null = usar o cálculo genérico do Node). */
   resources(): Promise<{ gpu: number | null; ramUsed: number | null }>;
-  /** Controles deslizantes: volume geral do sistema (0-100; null se não deu para ler) e volume do app de música (app = 'spotify' | 'music'; só onde o próprio app permite). */
+  /** Controles deslizantes: volume geral do sistema (0-100; null se não deu para ler) e volume de um app (Mac: só Spotify/Music, que têm controle próprio; Linux/Windows: qualquer app que esteja tocando). */
   volumeGet(): Promise<number | null>;
   volumeSet(pct: number): Promise<boolean>;
   appVolumeGet(app: string): Promise<number | null>;
   appVolumeSet(app: string, pct: number): Promise<Result>;
+  /** Apps com som agora (nomes em minúsculas): sugestões para o mixer de áudio. */
+  audioApps?(): Promise<string[]>;
   /** Faixa em reprodução (ou pausada) no Spotify/Music (Mac) ou em qualquer player MPRIS (Linux, via playerctl). null = nada tocando ou sem suporte (Windows ainda não). */
   nowPlaying?(): Promise<NowPlaying | null>;
   /** Som do sistema mudo? null = não deu para ler (ou sem suporte). */

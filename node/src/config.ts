@@ -22,10 +22,14 @@ export type Action = { type: string; [k: string]: any };
 export type Button = { label: string; action: Action | null; alt?: Action | null;   // alt: ação ao SEGURAR o botão na placa
    color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number } };   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1
 /** Um botão como a placa o desenha: retângulo em pixels e índice da placa (linha*colunas + coluna) do canto superior esquerdo. */
-export type Tile = { slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };
+export type Tile = { pid: number; slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };   // pid: a página dona do botão (a atual, ou a barra fixa)
 export type Page = { id: number; name: string; buttons: Button[]; apps?: { name: string; bundle: string }[];   // apps: a página aparece quando um deles está em foco
-  parent?: number; autoBack?: boolean; tmp?: boolean };   // tmp: página temporária só em memória (histórico de notificações, notify.ts): nunca é gravada   // parent: é uma SUBPASTA (página oculta, criada por um botão "Subpasta" da página parent); autoBack: depois de uma ação nela, volta à página de origem
-export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number };   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
+  parent?: number; autoBack?: boolean; tmp?: boolean; dock?: boolean };   // dock: a BARRA FIXA (página oculta que a placa mostra sobre qualquer página; ver Store.dockCells)   // tmp: página temporária só em memória (histórico de notificações, notify.ts): nunca é gravada   // parent: é uma SUBPASTA (página oculta, criada por um botão "Subpasta" da página parent); autoBack: depois de uma ação nela, volta à página de origem
+export const DOCK_POS = ['bottom', 'top', 'left', 'right'] as const;
+export type DockPos = typeof DOCK_POS[number];
+/** Barra fixa: uma linha (embaixo/em cima) ou coluna (esquerda/direita) da grade que mostra sempre os botões da página `id`, em qualquer página. */
+export type Dock = { id: number; pos: DockPos };
+export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock };   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
 
 export const emptyButton = (): Button => ({ label: '', action: null, color: null, image: null, imgrev: 1 });
 export const newPage = (id: number, name: string, slots: number): Page => ({ id, name, buttons: Array.from({ length: slots }, emptyButton) });
@@ -55,7 +59,9 @@ function loadCfg(file: string, N: number): Config {
       while (pg.buttons.length < N) pg.buttons.push(emptyButton());
       pg.buttons = pg.buttons.slice(0, MAX_SLOTS);
     }
-    if (!c.pages.some((pg: Page) => pg.id === c.current)) c.current = c.pages[0].id;
+    if (!c.pages.some((pg: Page) => pg.id === c.current && !pg.dock)) c.current = (c.pages.find((pg: Page) => !pg.dock) ?? c.pages[0]).id;
+    if (c.dock && !(DOCK_POS as readonly string[]).includes(c.dock.pos)) delete c.dock;
+    if (c.dock && !c.pages.some((pg: Page) => pg.id === c.dock.id && pg.dock)) delete c.dock;   // a página da barra sumiu: barra desligada
     return c as Config;
   } catch {
     return { rev: 1, next_id: 2, current: 1, pages: [newPage(1, 'Principal', N)], ...(DEFAULT_NAMES ? {} : { stride: STRIDE }) };   // config nova já nasce no formato atual (sem isso o próximo carregamento a migraria de novo)
@@ -66,6 +72,7 @@ export class Store {
   cfg: Config;
   onSave: (() => void)[] = [];               // ouvintes: o host de plugins reconcilia atribuições e páginas ativas a cada mudança salva
   history: number[] = [];                    // páginas visitadas (ação "voltar"); só em memória
+  dockRev: number[] = Array(MAX_SLOTS).fill(REV0 + 500_000);   // idem, para os botões da barra fixa: NÃO sobe a cada troca de página (a placa não baixa a barra de novo)
   viewRev: number[] = Array(MAX_SLOTS).fill(REV0);   // por slot: muda quando o que a placa deve mostrar naquele botão muda (troca de página ou edição da página atual)
   readonly file: string;
   settings: Settings; geom: Geom;            // grade e fonte escolhidas (settings.json, ao lado do config.json)
@@ -111,23 +118,81 @@ export class Store {
   tileBox(c: number, r: number): Geom { return tileBox(this.geom, c, r); }
   /** Botões da página como a placa os desenha. Um botão juntado só aparece inteiro dentro da grade visível; se não cabe, fica escondido e as células dele aparecem sozinhas.
    *  `useSpans = false`: cada célula é um botão 1x1 (firmware que não conhece botões juntados). */
-  tiles(pid: number, useSpans = true): Tile[] {
+  tiles(pid: number, useSpans = true, blocked?: Set<number>): Tile[] {
     const pg = this.getPage(pid), g = this.geom, out: Tile[] = [], claimed: boolean[] = new Array(g.count).fill(false);
     if (!pg) return out;
+    if (blocked) for (const k of blocked) claimed[k] = true;   // células tomadas pela barra fixa: os botões da página nelas ficam guardados, escondidos
     for (let k = 0; k < g.count; k++) {
       if (claimed[k]) continue;
       const col = k % g.cols, row = Math.floor(k / g.cols), slot = slotOf(k, g.cols);
       let { c, r } = useSpans ? this.spanOf(pid, slot) : { c: 1, r: 1 };
       if (c > 1 || r > 1) {
         if (col + c > g.cols || row + r > g.rows) { claimed[k] = true; continue; }   // não cabe na grade atual: escondido (guardado)
+        if (blocked) { let hit = false; for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) if (blocked.has((row + rr) * g.cols + col + cc)) hit = true; if (hit) { claimed[k] = true; continue; } }   // invade a barra fixa: escondido
         let free = true; for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) if (claimed[(row + rr) * g.cols + col + cc]) free = false;
         if (!free) { c = 1; r = 1; }   // cruza outro botão juntado (não deveria acontecer): mostra 1x1
       }
       for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) claimed[(row + rr) * g.cols + col + cc] = true;
       const tb = tileBox(g, c, r);
-      out.push({ slot, i: k, c, r, x: MARGIN_X + col * (g.w + GAP), y: g.top + row * (g.h + GAP), w: tb.w, h: tb.h });
+      out.push({ pid, slot, i: k, c, r, x: MARGIN_X + col * (g.w + GAP), y: g.top + row * (g.h + GAP), w: tb.w, h: tb.h });
     }
     return out;
+  }
+  // ---------- barra fixa ----------
+  /** Página da barra fixa, se ela está ligada. */
+  dockPage(): Page | undefined { const d = this.cfg.dock; return d ? this.getPage(d.id) : undefined; }
+  /** Células da barra na grade atual: j = posição na barra, k = índice na placa, slot = onde o botão fica guardado na página da barra (linha 0 se horizontal, coluna 0 se vertical). */
+  dockCells(): { j: number; k: number; slot: number }[] {
+    const d = this.cfg.dock, g = this.geom; if (!d || !this.dockPage()) return [];
+    const horiz = d.pos === 'bottom' || d.pos === 'top', n = horiz ? g.cols : g.rows, out: { j: number; k: number; slot: number }[] = [];
+    for (let j = 0; j < n; j++) {
+      const k = d.pos === 'bottom' ? (g.rows - 1) * g.cols + j : d.pos === 'top' ? j : d.pos === 'left' ? j * g.cols : j * g.cols + g.cols - 1;
+      out.push({ j, k, slot: horiz ? j : j * STRIDE });
+    }
+    return out;
+  }
+  /** Botões da barra como a placa os desenha (juntados só ao longo da barra). */
+  dockTiles(useSpans = true): Tile[] {
+    const d = this.cfg.dock, pg = this.dockPage(), g = this.geom, cells = this.dockCells(), out: Tile[] = [];
+    if (!d || !pg) return out;
+    const horiz = d.pos === 'bottom' || d.pos === 'top';
+    for (let j = 0; j < cells.length; j++) {
+      const cell = cells[j]!, sp = useSpans ? this.spanOf(pg.id, cell.slot) : { c: 1, r: 1 }, along = horiz ? sp.c : sp.r, n = Math.min(Math.max(1, along), cells.length - j);   // não passa do fim da barra
+      let free = true; for (let q = 1; q < n; q++) { const b = pg.buttons[cells[j + q]!.slot]; if (b && (b.action || b.image || b.label || b.color)) free = false; }   // células cobertas por um botão juntado são ignoradas; se alguma tiver conteúdo (grade mudou), mostra 1x1
+      const len = free ? n : 1, c = horiz ? len : 1, r = horiz ? 1 : len, col = cell.k % g.cols, row = Math.floor(cell.k / g.cols), tb = tileBox(g, c, r);
+      out.push({ pid: pg.id, slot: cell.slot, i: cell.k, c, r, x: MARGIN_X + col * (g.w + GAP), y: g.top + row * (g.h + GAP), w: tb.w, h: tb.h });
+      j += len - 1;
+    }
+    return out;
+  }
+  /** Botões que a PLACA mostra com a página `pid`: os da página (menos as células da barra fixa) mais os da barra. Sem barra: o mesmo que tiles(). */
+  boardTiles(pid: number, useSpans = true): Tile[] {
+    const cells = this.dockCells(); if (!cells.length) return this.tiles(pid, useSpans);
+    return [...this.tiles(pid, useSpans, new Set(cells.map((c) => c.k))), ...this.dockTiles(useSpans)];
+  }
+  /** O botão que a placa toca/arrasta no índice `bi` da grade: página e slot de origem (a barra fixa vale em qualquer página). null = não existe ali. */
+  boardSource(bi: number, useSpans = true): { pid: number; slot: number } | null {
+    const t = this.boardTiles(this.cfg.current, useSpans).find((x) => x.i === bi); return t ? { pid: t.pid, slot: t.slot } : null;
+  }
+  /** Versão da imagem de um botão da placa (a barra tem a própria, que não muda a cada página). */
+  revOf(t: Pick<Tile, 'pid' | 'slot'>): number { return t.pid === this.cfg.dock?.id ? this.dockRev[t.slot]! : this.viewRev[t.slot]!; }
+  /** A página está na placa agora (é a atual ou é a barra fixa)? */
+  isShown(pid: number): boolean { return pid === this.cfg.current || pid === this.cfg.dock?.id; }
+  /** Avisa que o botão (pid, slot) mudou: sobe a versão se a placa o mostra. Devolve true se subiu. */
+  bumpSlot(pid: number, slot: number): boolean {
+    let did = false;
+    if (pid === this.cfg.current) { this.viewRev[slot]!++; did = true; }
+    if (pid === this.cfg.dock?.id) { this.dockRev[slot]!++; did = true; }
+    return did;
+  }
+  /** Liga/muda/desliga a barra fixa. Ao ligar pela primeira vez cria a página dela (oculta). */
+  setDock(pos: DockPos | null): void {
+    if (pos === null) { delete this.cfg.dock; this.bumpAll(); this.save(); return; }
+    let pg = this.dockPage();
+    if (!pg) { pg = newPage(this.cfg.next_id++, 'Barra fixa', this.slots); pg.dock = true; this.cfg.pages.push(pg); }
+    this.cfg.dock = { id: pg.id, pos };
+    for (const b of pg.buttons) delete b.span;   // a orientação mudou: os botões juntados antigos não valem mais (o conteúdo fica)
+    this.bumpAll(); this.save();
   }
   /** Retângulo (em slots da grade virtual) ocupado por um botão c x r ancorado em `slot`. */
   rectSlots(slot: number, c: number, r: number): number[] {
@@ -141,6 +206,10 @@ export class Store {
     if (!Number.isInteger(slot) || slot < 0 || slot >= pg.buttons.length) return 'posição inválida';
     if (!Number.isInteger(c) || !Number.isInteger(r) || c < 1 || r < 1 || (c === 1 && r === 1)) return 'tamanho inválido (para voltar a 1x1 use Separar)';
     const col = slot % STRIDE, row = Math.floor(slot / STRIDE);
+    if (pg.dock) {   // barra fixa: só junta ao longo da própria barra
+      const horiz = this.cfg.dock?.pos === 'bottom' || this.cfg.dock?.pos === 'top';
+      if (horiz ? (r !== 1 || row !== 0 || col + c > this.geom.cols) : (c !== 1 || col !== 0 || row + r > this.geom.rows)) return 'na barra fixa só dá para juntar ao longo dela';
+    } else
     if (col + c > this.geom.cols || row + r > this.geom.rows) return 'não cabe na grade';   // a grade VISÍVEL (um botão que passa dela ficaria escondido)
     const mine = new Set(this.rectSlots(slot, c, r));
     for (let i = 0; i < pg.buttons.length; i++) {   // não pode cruzar outro botão juntado
@@ -155,7 +224,7 @@ export class Store {
     const b = this.getButton(pid, slot); if (!b || !b.span) return false; delete b.span; return true;
   }
   /** Páginas que aparecem como abas (as subpastas ficam ocultas). */
-  topPages(): Page[] { return this.cfg.pages.filter((p) => p.parent === undefined); }
+  topPages(): Page[] { return this.cfg.pages.filter((p) => p.parent === undefined && !p.dock); }
   /** A página de topo que contém esta (a própria, se não é subpasta). */
   topOf(pid: number): number { let pg = this.getPage(pid), n = 0; while (pg && pg.parent !== undefined && n++ < 20) pg = this.getPage(pg.parent); return pg ? pg.id : pid; }
   /** Apaga subpastas que nenhum botão "Subpasta" aponta mais (botão limpo, trocado ou página apagada), com as imagens enviadas delas. Retorna true se mudou algo. */
@@ -184,11 +253,11 @@ export class Store {
     for (const pg of c.pages) while (pg.buttons.length < this.slots) pg.buttons.push(emptyButton());
     this.bumpAll(); this.save();
   }
-  bumpAll(): void { for (let k = 0; k < MAX_SLOTS; k++) this.viewRev[k]!++; this.cfg.rev++; }
+  bumpAll(dock = true): void { for (let k = 0; k < MAX_SLOTS; k++) { this.viewRev[k]!++; if (dock) this.dockRev[k]!++; } this.cfg.rev++; }
   /** Muda a página mostrada na placa (guarda o histórico para "voltar"). */
   switchTo(pid: number, push = true): void {
-    if (pid === this.cfg.current || !this.getPage(pid)) return;
+    if (pid === this.cfg.current || !this.getPage(pid) || this.getPage(pid)!.dock) return;
     if (push) { this.history.push(this.cfg.current); this.history.splice(0, Math.max(0, this.history.length - 20)); }
-    this.cfg.current = pid; this.bumpAll(); this.save();
+    this.cfg.current = pid; this.bumpAll(false); this.save();   // a barra fixa não muda com a página: sua versão fica
   }
 }

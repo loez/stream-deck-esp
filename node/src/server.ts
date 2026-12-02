@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { Bonjour } from 'bonjour-service';
 import { PORT, DATA, WEB, UPLOADS, TOKEN_FILE, NOMDNS, DEFAULT_NAMES } from './env.ts';
-import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage } from './config.ts';
+import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage, DOCK_POS } from './config.ts';
+import { BLOCKS, TEMPLATES, PROFILES, templateById, insertBlock, pack, packKeys, buildPage, profileFor } from './blocks.ts';
 import { limitsFor, parseSettings, parseScreen } from './settings.ts';
 import { tr, trBody, getLang, dictFor, LANG_NAMES } from './i18n.ts';
 import { hooks } from './hooks.ts';
@@ -30,6 +31,7 @@ import { renderRaw, renderPreview, processUpload, pageIconFile, invalidateRaw, t
 import { BAT_CURVE, BAT_K, buildProfile, iconCanvas, offlineReport } from './sa-profile.ts';
 import { isGif, decodeGif, animTiles, planLimits, tileAnim, animRev, encodeAnim } from './anim.ts';
 import { listApps, bundleIdOf } from './apps.ts';
+import { fetchSiteIcon, composeIcon, FaviconError } from './favicon.ts';
 import type { PluginHost } from './plugins.ts';
 import type { AutoSwitch } from './focus.ts';
 import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAction, runCmd, toastFor } from './actions.ts';
@@ -138,7 +140,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
       const k = `${pid}:${slot}`, key = resKey(kind, r);
       if (resSeen.get(k) === key) continue;
       resSeen.set(k, key); resVer.set(k, (resVer.get(k) ?? 0) + 1);
-      if (pid === store.cfg.current) { store.viewRev[slot]!++; changed = true; }
+      if (store.bumpSlot(pid, slot)) changed = true;
     }
     if (changed) store.cfg.rev++;
   };
@@ -155,7 +157,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
       const k = `${pid}:${slot}`, key = widgetKey(kind) + '|' + getStandalone().clock.h24 + getStandalone().tz + (getStandalone().weather?.name ?? '');
       if (wdSeen.get(k) === key) continue;
       wdSeen.set(k, key); resVer.set(k, (resVer.get(k) ?? 0) + 1);
-      if (pid === store.cfg.current) { store.viewRev[slot]!++; changed = true; }
+      if (store.bumpSlot(pid, slot)) changed = true;
     }
     if (changed) store.cfg.rev++;
   };
@@ -166,23 +168,25 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
     for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
       if (!(b.action?.type === 'notif' || (b.action?.type === 'widget' && b.action.kind === 'notifications'))) return;
       const k = `${pg.id}:${slot}`; resVer.set(k, (resVer.get(k) ?? 0) + 1);
-      if (pg.id === store.cfg.current) { store.viewRev[slot]!++; changed = true; }
+      if (store.bumpSlot(pg.id, slot)) changed = true;
     });
     if (changed) store.cfg.rev++;
   });
   /** Botões com estado (luz do Home Assistant, mudo): a cada 4 s relê o estado dos botões da página atual e, se mudou, redesenha só esses botões. Também roda ~1 s depois de qualquer toque. */
   const stateTick = async () => {
-    const pg = store.getPage(store.cfg.current); if (!pg) return;
-    const changed = await stateRefresh(pg.buttons.map((b) => b.action).filter((x): x is NonNullable<typeof x> => !!x));
+    const shown = [store.getPage(store.cfg.current), store.dockPage()].filter((x): x is NonNullable<typeof x> => !!x);   // a página atual e a barra fixa
+    const changed = await stateRefresh(shown.flatMap((pg) => pg.buttons.map((b) => b.action)).filter((x): x is NonNullable<typeof x> => !!x));
     if (!changed.size) return;
-    pg.buttons.forEach((b, slot) => { const k = stateKey(b.action); if (k && changed.has(k)) store.viewRev[slot]!++; });
+    for (const pg of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(b.action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
     store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void stateTick(); }, 4000).unref(); setTimeout(() => { void stateTick(); }, 2000).unref(); hooks.stateKick = () => { setTimeout(() => { void stateTick(); }, 900).unref(); }; }
   /** Controles deslizantes absolutos (volume): relê o nível do sistema a cada 3 s enquanto houver um na página atual (a placa e a prévia acompanham mudanças feitas por outro lado). */
   const sliderTick = async () => {
-    const pg = store.getPage(store.cfg.current); if (!pg) return;
-    for (let slot = 0; slot < pg.buttons.length; slot++) { const a = pg.buttons[slot]!.action; if (a?.type !== 'slider' || !isAbsolute(a)) continue; const k = `${pg.id}:${slot}`, before = levelOf(k); await refreshLevel(k, a as unknown as SliderAct); if (levelOf(k) !== before) store.cfg.rev++; }
+    for (const pg of [store.getPage(store.cfg.current), store.dockPage()]) {
+      if (!pg) continue;
+      for (let slot = 0; slot < pg.buttons.length; slot++) { const a = pg.buttons[slot]!.action; if (a?.type !== 'slider' || !isAbsolute(a)) continue; const k = `${pg.id}:${slot}`, before = levelOf(k); await refreshLevel(k, a as unknown as SliderAct); if (levelOf(k) !== before) store.cfg.rev++; }
+    }
   };
   if (!process.env.DECK_NORES) setInterval(() => { void sliderTick(); }, 3000).unref();
   /** Placa por cabo USB (túnel HTTP pela serial, usb.ts). Não roda em instâncias de teste (DECK_NOMDNS sem DECK_USB, DECK_DRYRUN ou DECK_NOUSB): senão uma placa de verdade seria tomada por elas. */
@@ -232,18 +236,18 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           const pg = store.getPage(store.cfg.current)!;
           const g = store.geom, boardIdx = Array.from({ length: g.count }, (_, k) => k);
           if (board.caps.has('tiles')) {   // firmware que desenha botões juntados: lista de botões com retângulo, faixa e texto de cada um (só os visíveis; células cobertas não aparecem)
-            const tiles = store.tiles(pg.id), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
-            for (const at of anims) { try { animBy.set(at.slot, { n: tileAnim(at, lim).n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
+            const tiles = store.boardTiles(pg.id), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
+            for (const at of anims) { try { animBy.set(at.i, { n: tileAnim(at, lim).n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
             return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
-              buttons: tiles.map((t) => { const tb = store.tileBox(t.c, t.r), f = labelFit(pg.buttons[t.slot]!, pageName, tb); const sa = pg.buttons[t.slot]!.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.text, fs: f.fs, img: store.viewRev[t.slot], ...((animBy.get(t.slot)?.n ?? 0) > 1 ? { anim: animBy.get(t.slot) } : {}),
-                ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${pg.id}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
+              buttons: tiles.map((t) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = labelFit(bt, pageName, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.text, fs: f.fs, img: store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
+                ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${t.pid}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
           }
           return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top,   // grade, botão e faixa do nome: a placa monta a tela com isto
-            buttons: boardIdx.map((k) => { const slot = store.slotOfBoard(k)!, f = labelFit(pg.buttons[slot]!, pageName, g); return { label: f.text, fs: f.fs, img: store.viewRev[slot] }; }) });
+            buttons: boardIdx.map((k) => { const t = store.boardTiles(pg.id, false).find((x) => x.i === k)!, f = labelFit(store.getButton(t.pid, t.slot)!, pageName, g); return { label: f.text, fs: f.fs, img: store.revOf(t) }; }) });
         }
         if (p.startsWith('/api/anim/') && p.endsWith('.bin')) {   // placa: quadros do GIF do botão i (u16 n, u16 reservado, n x u16 atraso, n quadros RGB565)
           if (!boardOk(req, res)) return;
-          const i = intOf(p.slice(10, -4)), tiles = store.tiles(store.cfg.current), anims = animTiles(store, store.cfg.current, tiles), at = anims.find((x) => x.i === i);
+          const i = intOf(p.slice(10, -4)), tiles = store.boardTiles(store.cfg.current), anims = animTiles(store, store.cfg.current, tiles), at = anims.find((x) => x.i === i);
           if (!at) return send(res, 404, { erro: 'sem animação' });
           try { return send(res, 200, encodeAnim(tileAnim(at, planLimits(anims, board.fill))), 'application/octet-stream'); } catch { return send(res, 404, { erro: 'GIF inválido' }); }
         }
@@ -266,9 +270,9 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p.startsWith('/api/img/') && p.endsWith('.raw')) {   // placa: botão i da página atual
           if (!boardOk(req, res)) return;
-          const i = intOf(p.slice(9, -4)), slot = i === null ? null : store.slotOfBoard(i), tiles = board.caps.has('tiles');
-          if (slot === null || (tiles && !store.tiles(store.cfg.current).some((t) => t.i === i))) return send(res, 404, { erro: '?' });   // com botões juntados só existem as imagens dos botões visíveis (células cobertas: 404)
-          return send(res, 200, await renderRaw(store, store.cfg.current, slot, tiles), 'application/octet-stream');
+          const i = intOf(p.slice(9, -4)), tiles = board.caps.has('tiles'), src = i === null ? null : store.boardSource(i, tiles);
+          if (!src) return send(res, 404, { erro: '?' });   // com botões juntados só existem as imagens dos botões visíveis (células cobertas: 404)
+          return send(res, 200, await renderRaw(store, src.pid, src.slot, tiles), 'application/octet-stream');
         }
         if (!localOnly(req, res)) return;
         if (p === '/' || p === '/index.html') return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), 'text/html');
@@ -291,6 +295,11 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           return send(res, 200, fs.readFileSync(f), 'image/png');
         }
         if (p === '/api/apps') return send(res, 200, listApps());
+        if (p === '/api/blocks') return send(res, 200, {   // blocos prontos, modelos de página e perfis por app (blocks.ts); os nomes já vêm no idioma escolhido
+          blocks: BLOCKS.map((b) => ({ id: b.id, name: tr(b.name), desc: tr(b.desc), c: b.sizes[0]![0], r: b.sizes[0]![1] })),
+          templates: TEMPLATES.map((t) => ({ id: t.id, name: tr(t.name), desc: tr(t.desc) })),
+          profiles: PROFILES.map((x) => ({ id: x.id, name: x.name, keys: x.keys.length })) });
+        if (p === '/api/audio-apps') return send(res, 200, { apps: await (platform.audioApps?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]) });   // apps com som agora (sugestões do mixer)
         if (p === '/api/standalone') { void ensureLocation().catch(() => {}); const s = getStandalone(); return send(res, 200, { ...s, tzEffective: s.tz || Intl.DateTimeFormat().resolvedOptions().timeZone, rev: saRev(), boardRev: board.saRev ?? null, report: offlineReport(store) }); }   // configurações do modo autônomo / relógio / clima
         if (p === '/api/standalone/geocode') { if (!localOnly(req, res)) return; try { return send(res, 200, await geocode(url.searchParams.get('q') ?? '')); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); } }
         if (p === '/api/usb') return send(res, 200, usb?.status() ?? { enabled: false, state: 'off', port: null, board: null, requests: 0, error: null });   // estado da conexão por cabo
@@ -320,7 +329,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           const k = ids(p, '/api/preview/', '.png'); if (!k) return send(res, 404, { erro: '?' });
           return send(res, 200, await renderPreview(store, k[0], k[1]), 'image/png');
         }
-        if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen), stride: STRIDE });   // grade e fonte atuais + geometria resultante
+        if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen), stride: STRIDE, dock: store.cfg.dock ?? null });   // grade e fonte atuais + geometria resultante
         if (p === '/api/fit') return send(res, 200, fitLabel(slice(url.searchParams.get('text') ?? '', 0, 200), false, store.geom));   // como o texto ficará na placa
         return send(res, 404, { erro: 'não encontrado' });
       }
@@ -335,10 +344,10 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p.startsWith('/api/slide/')) {   // placa: dedo arrastando num botão-controle (v = posição 0-1000 ao longo do botão, p = 0 encostou / 1 arrastando / 2 soltou). Token como no toque
           if (!boardOk(req, res)) return;
-          const bi = intOf(p.slice(11)), i = bi === null ? null : store.slotOfBoard(bi), v = Number(url.searchParams.get('v')), ph = Number(url.searchParams.get('p') ?? 1);
-          const act = i === null ? null : store.getButton(store.cfg.current, i)?.action;
-          if (bi === null || i === null || act?.type !== 'slider' || !Number.isFinite(v) || ![0, 1, 2].includes(ph) || (board.caps.has('tiles') && !store.tiles(store.cfg.current).some((t) => t.i === bi))) return send(res, 404, { erro: '?' });
-          const r = slide(`${store.cfg.current}:${i}`, act as unknown as SliderAct, v, ph);
+          const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles')), v = Number(url.searchParams.get('v')), ph = Number(url.searchParams.get('p') ?? 1);
+          const act = src ? store.getButton(src.pid, src.slot)?.action : null;
+          if (bi === null || !src || act?.type !== 'slider' || !Number.isFinite(v) || ![0, 1, 2].includes(ph)) return send(res, 404, { erro: '?' });
+          const r = slide(`${src.pid}:${src.slot}`, act as unknown as SliderAct, v, ph);
           if (ph === 2 && r.err) console.log(`[slider ${bi}] ${r.err}`);
           return send(res, 200, { ok: !r.err, v: r.level, err: r.err });
         }
@@ -349,9 +358,9 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p.startsWith('/api/press/')) {   // placa (token no X-Deck: também impede disparo por páginas web de outros sites)
           if (!boardOk(req, res)) return;
-          const bi = intOf(p.slice(11)), i = bi === null ? null : store.slotOfBoard(bi);
-          if (bi === null || i === null || (board.caps.has('tiles') && !store.tiles(store.cfg.current).some((t) => t.i === bi))) return send(res, 404, { erro: '?' });
-          const pid = store.cfg.current, kind = store.getButton(pid, i)?.action?.type, quiet = kind === 'page' || kind === 'folder';
+          const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
+          if (bi === null || !src) return send(res, 404, { erro: '?' });
+          const pid = src.pid, i = src.slot, kind = store.getButton(pid, i)?.action?.type, quiet = kind === 'page' || kind === 'folder';
           const [ok, msg] = await runAction(store, pid, i, url.searchParams.get('long') === '1'); board.press = { i: bi, ok, msg, t: now() };   // ?long=1: botão segurado (ação alternativa)
           const here = store.getPage(pid);   // subpasta com "voltar automaticamente": depois de uma ação de verdade, volta à página de origem
           if (ok && here?.autoBack && here.parent !== undefined && store.getPage(here.parent) && kind !== 'page' && kind !== 'folder' && store.cfg.current === pid) store.switchTo(here.parent, false);
@@ -383,7 +392,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
             const slot = Number(um![2]), sp = store.spanOf(pid, slot); if (!store.unmerge(pid, slot)) return send(res, 400, { erro: 'este botão não está juntado' });
             slots = store.rectSlots(slot, sp.c, sp.r);
           }
-          for (const i of slots) { const bt = pgm.buttons[i]; if (bt) { bt.imgrev++; invalidateRaw(pid, i); if (pid === store.cfg.current) store.viewRev[i]!++; } }
+          for (const i of slots) { const bt = pgm.buttons[i]; if (bt) { bt.imgrev++; invalidateRaw(pid, i); store.bumpSlot(pid, i); } }
           store.cfg.rev++; store.save(); return send(res, 200, { ok: true });
         }
         if (p.startsWith('/api/swap/')) {   // arrastar e soltar na grade: troca dois botões de lugar (um deles pode estar vazio = mover)
@@ -405,12 +414,12 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
                 if (store.spanOf(pg.id, s).c > 1 || store.spanOf(pg.id, s).r > 1) return send(res, 400, { erro: 'o destino cruza outro botão juntado' });
               }
               [pg.buttons[a], pg.buttons[b]] = [pg.buttons[b]!, pg.buttons[a]!];
-              for (const i of store.rectSlots(moving.from, moving.sp.c, moving.sp.r).concat(store.rectSlots(moving.to, moving.sp.c, moving.sp.r))) { const bt = pg.buttons[i]; if (bt) { bt.imgrev++; invalidateRaw(pg.id, i); if (pg.id === store.cfg.current) store.viewRev[i]!++; } }
+              for (const i of store.rectSlots(moving.from, moving.sp.c, moving.sp.r).concat(store.rectSlots(moving.to, moving.sp.c, moving.sp.r))) { const bt = pg.buttons[i]; if (bt) { bt.imgrev++; invalidateRaw(pg.id, i); store.bumpSlot(pg.id, i); } }
               store.cfg.rev++; store.save(); return send(res, 200, { ok: true });
             }
           }
           [pg.buttons[a], pg.buttons[b]] = [pg.buttons[b]!, pg.buttons[a]!];
-          for (const i of [a, b]) { pg.buttons[i]!.imgrev++; invalidateRaw(pg.id, i); if (pg.id === store.cfg.current) store.viewRev[i]!++; }
+          for (const i of [a, b]) { pg.buttons[i]!.imgrev++; invalidateRaw(pg.id, i); store.bumpSlot(pg.id, i); }
           store.cfg.rev++; store.save();   // o salvamento também reenvia aos plugins a nova posição ("coluna_linha") dos botões deles
           return send(res, 200, { ok: true });
         }
@@ -432,6 +441,19 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           const sRes = parseSettings({ ...parsed.settings }, store.settings); if (typeof sRes !== 'string') store.setSettings(sRes);   // grade/fonte/idioma do backup (a tela da placa não)
           return send(res, 200, { ok: true, pages: parsed.cfg.pages.length });
         }
+        if (p.startsWith('/api/button/') && p.endsWith('/favicon')) {   // ação "Abrir um site": baixa o ícone do próprio site (favicon.ts) e o usa como imagem do botão
+          const k = ids(p, '/api/button/', '/favicon'); if (!k) return send(res, 404, { erro: '?' });
+          let d: any; try { d = await readJson(req, 2000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const b = store.getButton(k[0], k[1])!, site = typeof d?.url === 'string' && d.url ? d.url : b.action?.type === 'url' ? b.action.url : '';
+          let png: Buffer;
+          try { const sp = store.spanOf(k[0], k[1]), tb = store.tileBox(sp.c, sp.r); png = composeIcon(await fetchSiteIcon(site), tb.w, tb.h, b.label.trim() ? tb.bar : 0); }
+          catch (e) { return send(res, 400, { erro: e instanceof FaviconError ? e.message : 'não encontrei o ícone deste site' }); }
+          fs.mkdirSync(UPLOADS, { recursive: true });
+          const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
+          const old = b.image; b.image = name; b.imgrev++; invalidateRaw(k[0], k[1]); store.cfg.rev++; store.bumpSlot(k[0], k[1]);
+          store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
+          return send(res, 200, { ok: true });
+        }
         if (p.startsWith('/api/button/') && p.endsWith('/icon')) {   // ícone do pacote local -> imagem do botão (PNG em uploads/, como o envio de imagem)
           const k = ids(p, '/api/button/', '/icon'); if (!k) return send(res, 404, { erro: '?' });
           let d: any; try { d = await readJson(req, 10_000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
@@ -441,7 +463,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const b = store.getButton(k[0], k[1])!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
-          if (k[0] === store.cfg.current) store.viewRev[k[1]]!++;
+          store.bumpSlot(k[0], k[1]);
           store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
           return send(res, 200, { ok: true });
         }
@@ -453,7 +475,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
             fs.mkdirSync(UPLOADS, { recursive: true });
             const gname = `p${pid}_b${i}_${Date.now()}.gif`; fs.writeFileSync(path.join(UPLOADS, gname), body);
             const gb = store.getButton(pid, i)!, gold = gb.image; gb.image = gname; gb.imgrev++; invalidateRaw(pid, i); store.cfg.rev++;
-            if (pid === store.cfg.current) store.viewRev[i]!++;
+            store.bumpSlot(pid, i);
             store.save(); if (gold && gold !== gname) fs.rmSync(path.join(UPLOADS, gold), { force: true });   // nunca apaga o arquivo que acabou de gravar
             return send(res, 200, { ok: true, gif: true });
           }
@@ -461,9 +483,39 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${pid}_b${i}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const b = store.getButton(pid, i)!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
-          if (pid === store.cfg.current) store.viewRev[i]!++;
+          store.bumpSlot(pid, i);
           store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
           return send(res, 200, { ok: true });
+        }
+        if (p === '/api/block' || p.startsWith('/api/block/')) {   // bloco pronto (botão juntado já configurado) a partir de um botão vazio
+          const m = /^\/api\/block\/(\d+)\/(\d+)$/.exec(p); let d: any; try { d = await readJson(req, 1000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (!m) return send(res, 400, { erro: 'pedido inválido' });
+          const pid = Number(m[1]), r = insertBlock(store, pid, Number(m[2]), d?.id); if ('erro' in r) return send(res, 400, { erro: r.erro });
+          const pgb = store.getPage(pid)!; for (const i of r.slots) { const bt = pgb.buttons[i]; if (bt) { bt.imgrev++; invalidateRaw(pid, i); store.bumpSlot(pid, i); } }
+          store.cfg.rev++; store.save(); return send(res, 200, { ok: true, slots: r.slots });
+        }
+        if (p === '/api/page/template') {   // página nova a partir de um modelo (painel, mixer) ou de um perfil de app (atalhos do app, vinculada a ele)
+          let d: any; try { d = await readJson(req, 2000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (store.topPages().length >= MAX_PAGES) return send(res, 400, { erro: `máximo de ${MAX_PAGES} páginas` });
+          let name = '', fill: (pg: import('./config.ts').Page) => number = () => 0, apps: { name: string; bundle: string }[] | undefined, unbound = false;
+          const keysOf = (pr: (typeof PROFILES)[number]) => pr.keys.map((k) => ({ label: tr(k.label), keys: k.keys }));
+          if (typeof d.template === 'string') {
+            const t = templateById(d.template); if (!t) return send(res, 400, { erro: 'modelo desconhecido' });
+            name = tr(t.pageName); fill = (pg) => pack(store, pg, t.blocks.map((id) => ({ id })));
+          } else if (typeof d.profile === 'string') {
+            const pr = PROFILES.find((x) => x.id === d.profile); if (!pr) return send(res, 400, { erro: 'perfil desconhecido' });
+            name = pr.name; fill = (pg) => packKeys(store, pg, keysOf(pr));
+            const app = listApps().find((a) => profileFor(a.name)?.id === pr.id);   // o app instalado que combina: o vínculo usa o identificador dele
+            if (app) { const bundle = await bundleIdOf(app.path); apps = [{ name: app.name, bundle }]; } else unbound = true;
+          } else if (d.app && typeof d.app === 'object') {   // o app que estava em foco (a página captura)
+            const an = slice(strip(pyStr(d.app.name ?? '')), 0, 120), ab = slice(strip(pyStr(d.app.bundle ?? '')), 0, 200); if (!an) return send(res, 400, { erro: 'app sem nome' });
+            const pr = profileFor(an) ?? (ab ? profileFor(ab) : undefined);
+            name = slice(an, 0, PAGE_NAME_MAX); apps = [{ name: an, bundle: ab }]; if (pr) fill = (pg) => packKeys(store, pg, keysOf(pr));
+          } else return send(res, 400, { erro: 'pedido inválido' });
+          const { page, placed } = buildPage(store, slice(name, 0, PAGE_NAME_MAX) || tr('Página {n}', { n: store.topPages().length + 1 }), fill);
+          if (apps) page.apps = apps;
+          store.cfg.pages.push(page); store.cfg.rev++; store.save(); if (apps) focus?.refresh();
+          return send(res, 200, { ok: true, id: page.id, placed, bound: !!apps, unbound });
         }
         if (p === '/api/page') {   // nova página; o último botão já vem como "Início" para nunca ficar preso nela
           let name: string;
@@ -575,6 +627,13 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
       // ================= PUT =================
       if (method === 'PUT') {
         if (!localOnly(req, res)) return;
+        if (p === '/api/dock') {   // barra fixa: {pos: 'off' | 'bottom' | 'top' | 'left' | 'right'}
+          let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (d.pos === 'off') store.setDock(null);
+          else if ((DOCK_POS as readonly string[]).includes(d.pos)) store.setDock(d.pos);
+          else return send(res, 400, { erro: 'posição da barra inválida' });
+          return send(res, 200, { ok: true, dock: store.cfg.dock ?? null });
+        }
         if (p === '/api/settings') {   // grade e fonte (a placa relê tudo e refaz a tela sozinha)
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           const r = parseSettings(d, store.settings); if (typeof r === 'string') return send(res, 400, { erro: r });
@@ -635,7 +694,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (pyBool(d.clearImage) && b.image) { fs.rmSync(path.join(UPLOADS, b.image), { force: true }); b.image = null; imgChanged = true; }
         b.label = lbl; b.action = act; b.color = color; if (alt) b.alt = alt; else delete b.alt;
         if (imgChanged) b.imgrev++;
-        if (pid === store.cfg.current && imgChanged) store.viewRev[i]!++;
+        if (imgChanged) store.bumpSlot(pid, i);
         store.gcFolders();   // o botão deixou de ser "Subpasta": a pasta e o que tinha nela são apagados
         store.cfg.rev++; store.save();
         return send(res, 200, { ok: true });
@@ -653,6 +712,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (pid === null || !store.getPage(pid)) return send(res, 404, { erro: '?' });
         const pg = store.getPage(pid)!;
         if (pg.parent !== undefined) return send(res, 400, { erro: 'esta é uma subpasta: limpe o botão "Subpasta" para apagá-la' });
+        if (pg.dock) return send(res, 400, { erro: 'esta é a barra fixa: desligue-a nas configurações da grade' });
         if (store.topPages().length <= 1) return send(res, 400, { erro: 'é preciso manter pelo menos uma página' });
         for (const bb of pg.buttons) if (bb.image) fs.rmSync(path.join(UPLOADS, bb.image), { force: true });
         store.cfg.pages.splice(store.cfg.pages.indexOf(pg), 1); store.history = store.history.filter((h) => h !== pid);

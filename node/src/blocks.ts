@@ -1,0 +1,163 @@
+// Blocos prontos, modelos de página e perfis por aplicativo: o que aproveita uma tela grande (ex.: 8x6 = 48 botões) sem montar tudo à mão.
+//  - BLOCOS: botões JUNTADOS já configurados (relógio 2x2, "Tocando agora" 3x3, controle de volume alto, mixer de áudio...), inseridos a partir de um botão vazio.
+//  - MODELOS de página: "Painel" (dashboard de widgets) e "Mixer de áudio": uma página nova montada pelo empacotador, que usa o que couber na grade e evita a barra fixa.
+//  - PERFIS por app: uma página nova com os atalhos do app (VS Code, Figma, Photoshop, Premiere, Chrome), vinculada ao app para trocar sozinha quando ele vem para a frente.
+// Tudo é só configuração do servidor (nenhum firmware novo): a placa recebe botões juntados e deslizantes como sempre.
+import { newPage, STRIDE } from './config.ts';
+import type { Action, Button, Page, Store } from './config.ts';
+import { platform } from './platform/index.ts';
+import { slotOf } from './settings.ts';
+
+export type Item = { dx: number; dy: number; c: number; r: number; action: Action; label?: string };
+export type BlockDef = { id: string; name: string; desc: string; sizes: [number, number][]; make: (c: number, r: number) => Item[] };
+
+const widget = (kind: string): Action => ({ type: 'widget', kind });
+const one = (action: Action, label = ''): ((c: number, r: number) => Item[]) => (c, r) => [{ dx: 0, dy: 0, c, r, action, ...(label ? { label } : {}) }];
+
+/** Canais do mixer por sistema: o geral e os apps que costumam ter som. No Mac só o Spotify e o Music têm controle de volume próprio. */
+export function mixerChannels(os: string = platform.id): { label: string; action: Action }[] {
+  const app = (label: string, key: string) => ({ label, action: { type: 'slider', mode: 'appvolume', app: key } as Action });
+  const master = { label: 'Geral', action: { type: 'slider', mode: 'volume' } as Action };
+  if (os === 'darwin') return [master, app('Spotify', 'spotify'), app('Música', 'music'), { label: 'Brilho', action: { type: 'slider', mode: 'brightness', sens: 24 } }];
+  return [master, app('Spotify', 'spotify'), app('Discord', 'discord'), app('Chrome', 'chrome'), app('Firefox', 'firefox')];
+}
+
+export const BLOCKS: BlockDef[] = [
+  { id: 'clock', name: 'Relógio', desc: 'Hora e data grandes', sizes: [[2, 2], [2, 1]], make: one(widget('clock')) },
+  { id: 'weather', name: 'Clima', desc: 'Tempo e temperatura', sizes: [[2, 2], [2, 1]], make: one(widget('weather')) },
+  { id: 'nowplaying', name: 'Tocando agora', desc: 'Capa e faixa; tocar = play/pausa', sizes: [[3, 3], [2, 2], [3, 1]], make: one(widget('nowplaying')) },
+  { id: 'resources', name: 'Monitor de recursos', desc: 'CPU, GPU e RAM ao vivo', sizes: [[3, 2], [2, 2], [4, 1]], make: (c, r) => [{ dx: 0, dy: 0, c, r, action: { type: 'resources', res: 'all', ...(r === 1 ? { layout: 'line' } : {}) } }] },
+  { id: 'notifications', name: 'Notificações', desc: 'Notificações do navegador; tocar abre o histórico', sizes: [[2, 2], [2, 1]], make: one(widget('notifications')) },
+  { id: 'volume', name: 'Volume (deslizante alto)', desc: 'Volume geral do sistema', sizes: [[1, 4], [1, 3], [1, 2]], make: one({ type: 'slider', mode: 'volume' }, 'Volume') },
+  { id: 'volume-h', name: 'Volume (deslizante largo)', desc: 'Volume geral do sistema', sizes: [[4, 1], [3, 1], [2, 1]], make: one({ type: 'slider', mode: 'volume', axis: 'h' }, 'Volume') },
+  { id: 'brightness', name: 'Brilho (deslizante alto)', desc: 'Brilho da tela do computador (relativo)', sizes: [[1, 4], [1, 3], [1, 2]], make: one({ type: 'slider', mode: 'brightness', sens: 24 }, 'Brilho') },
+  { id: 'mixer', name: 'Mixer de áudio', desc: 'Um deslizante por app (geral, Spotify...); cada um pode trocar de app depois', sizes: [[5, 4], [4, 4], [3, 3], [3, 2], [2, 2]],
+    make: (c, r) => mixerChannels().slice(0, c).map((ch, k) => ({ dx: k, dy: 0, c: 1, r, action: ch.action, label: ch.label })) },
+];
+export const blockById = (id: unknown): BlockDef | undefined => BLOCKS.find((b) => b.id === id);
+
+// ---------- ocupação da grade ----------
+/** Células da grade visível que a barra fixa toma (na página da própria barra: só as células dela). */
+const dockCells = (store: Store): Set<number> => new Set(store.dockCells().map((c) => c.k));
+const isEmpty = (b: Button | undefined): boolean => !!b && !b.action && !b.image && !(b.label && b.label.trim()) && !b.color;
+
+const spanIn = (b: Button | undefined): { c: number; r: number } => { const s = b?.span; return s && Number.isInteger(s.c) && Number.isInteger(s.r) && s.c >= 1 && s.r >= 1 ? { c: s.c, r: s.r } : { c: 1, r: 1 }; };
+/** Grade de ocupação (índice da placa -> ocupado?) da página: botões com conteúdo, células cobertas por botões juntados e as células da barra fixa (ela fica por cima da página). */
+export function occupancy(store: Store, pg: Page): boolean[] {
+  const g = store.geom, occ: boolean[] = new Array(g.count).fill(false);
+  for (const k of dockCells(store)) occ[k] = true;
+  for (let k = 0; k < g.count; k++) {
+    const slot = slotOf(k, g.cols), b = pg.buttons[slot], sp = spanIn(b);
+    if (!isEmpty(b) || sp.c > 1 || sp.r > 1) {
+      occ[k] = true;
+      for (let rr = 0; rr < sp.r; rr++) for (let cc = 0; cc < sp.c; cc++) { const q = (Math.floor(k / g.cols) + rr) * g.cols + (k % g.cols) + cc; if (q < g.count && k % g.cols + cc < g.cols) occ[q] = true; }
+    }
+  }
+  return occ;
+}
+const fits = (store: Store, occ: boolean[], col: number, row: number, c: number, r: number): boolean => {
+  const g = store.geom; if (col < 0 || row < 0 || col + c > g.cols || row + r > g.rows) return false;
+  for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) if (occ[(row + rr) * g.cols + col + cc]) return false;
+  return true;
+};
+function put(store: Store, pg: Page, occ: boolean[], col: number, row: number, it: Item): void {
+  const g = store.geom, slot = slotOf(row * g.cols + col, g.cols), b = pg.buttons[slot]!;
+  b.action = it.action; b.label = it.label ?? ''; b.imgrev++;
+  if (it.c > 1 || it.r > 1) b.span = { c: it.c, r: it.r }; else delete b.span;
+  for (let rr = 0; rr < it.r; rr++) for (let cc = 0; cc < it.c; cc++) occ[(row + rr) * g.cols + col + cc] = true;
+}
+
+/** Insere um bloco com o canto superior esquerdo em `slot` (o maior tamanho que couber). Devolve o erro (pt-BR) ou os slots mexidos. */
+export function insertBlock(store: Store, pid: number, slot: number, id: unknown): { slots: number[] } | { erro: string } {
+  const def = blockById(id), pg = store.getPage(pid);
+  if (!def) return { erro: 'bloco desconhecido' };
+  if (!pg || !Number.isInteger(slot) || slot < 0 || slot >= pg.buttons.length) return { erro: 'posição inválida' };
+  if (pg.dock) return { erro: 'blocos prontos não valem na barra fixa' };
+  const g = store.geom, col = slot % STRIDE, row = Math.floor(slot / STRIDE);
+  if (col >= g.cols || row >= g.rows) return { erro: 'esta posição está fora da grade' };
+  const occ = occupancy(store, pg);
+  for (const [c, r] of def.sizes) {
+    if (!fits(store, occ, col, row, c, r)) continue;
+    const items = def.make(c, r), slots: number[] = [];
+    if (items.some((it) => !fits(store, occ, col + it.dx, row + it.dy, it.c, it.r))) continue;
+    for (const it of items) { put(store, pg, occ, col + it.dx, row + it.dy, it); slots.push(...store.rectSlots(slotOf((row + it.dy) * g.cols + col + it.dx, g.cols), it.c, it.r)); }
+    return { slots };
+  }
+  return { erro: 'não cabe aqui: escolha um canto com botões vazios (ou limpe os botões da área)' };
+}
+
+// ---------- empacotador (modelos de página) ----------
+/** Coloca os itens na primeira posição livre (linha por linha). Cada item tem tamanhos alternativos (do maior para o menor); o que não couber é pulado. Devolve quantos entraram. */
+export function pack(store: Store, pg: Page, blocks: { id: string }[]): number {
+  const g = store.geom, occ = occupancy(store, pg); let placed = 0;
+  for (const b of blocks) {
+    const def = blockById(b.id); if (!def) continue;
+    let done = false;
+    for (const [c, r] of def.sizes) {
+      if (done) break;
+      for (let k = 0; k < g.count && !done; k++) {
+        const col = k % g.cols, row = Math.floor(k / g.cols), items = def.make(c, r);
+        if (items.every((it) => fits(store, occ, col + it.dx, row + it.dy, it.c, it.r))) { for (const it of items) put(store, pg, occ, col + it.dx, row + it.dy, it); done = true; placed++; }
+      }
+    }
+  }
+  return placed;
+}
+/** Botões 1x1 nas próximas células livres (atalhos de um perfil). Devolve quantos couberam. */
+export function packKeys(store: Store, pg: Page, keys: { label: string; keys: string }[]): number {
+  const g = store.geom, occ = occupancy(store, pg); let n = 0, k = 0;
+  for (const key of keys) {
+    while (k < g.count && occ[k]) k++;
+    if (k >= g.count) break;
+    put(store, pg, occ, k % g.cols, Math.floor(k / g.cols), { dx: 0, dy: 0, c: 1, r: 1, action: { type: 'hotkey', keys: key.keys }, label: key.label }); n++;
+  }
+  return n;
+}
+
+export type Template = { id: string; name: string; desc: string; blocks: string[]; pageName: string };
+/** Modelos de página montados com blocos. O "Painel" usa os widgets grandes; o "Mixer" os deslizantes. A ordem é a prioridade. */
+export const TEMPLATES: Template[] = [
+  { id: 'dashboard', name: 'Painel (dashboard)', desc: 'Tocando agora, relógio, clima, recursos, notificações e volume', pageName: 'Painel', blocks: ['nowplaying', 'clock', 'weather', 'volume', 'resources', 'notifications', 'brightness'] },
+  { id: 'mixer', name: 'Mixer de áudio', desc: 'Um deslizante de volume por app', pageName: 'Mixer', blocks: ['mixer', 'nowplaying', 'clock'] },
+];
+export const templateById = (id: unknown): Template | undefined => TEMPLATES.find((t) => t.id === id);
+
+// ---------- perfis por aplicativo ----------
+// `cmd` vira Ctrl fora do Mac (só atalhos iguais nos dois sistemas). `match`: pedaços do nome do app (minúsculas) para achar o app instalado/em foco.
+export type Profile = { id: string; name: string; match: string[]; keys: { label: string; keys: string }[] };
+export const PROFILES: Profile[] = [
+  { id: 'vscode', name: 'VS Code', match: ['visual studio code', 'code', 'vscodium'], keys: [
+    { label: 'Paleta', keys: 'cmd+shift+p' }, { label: 'Abrir arquivo', keys: 'cmd+p' }, { label: 'Terminal', keys: 'ctrl+`' }, { label: 'Barra lateral', keys: 'cmd+b' },
+    { label: 'Buscar', keys: 'cmd+shift+f' }, { label: 'Comentar', keys: 'cmd+/' }, { label: 'Formatar', keys: 'shift+option+f' }, { label: 'Ir p/ linha', keys: 'ctrl+g' },
+    { label: 'Definição', keys: 'f12' }, { label: 'Renomear', keys: 'f2' }, { label: 'Fechar aba', keys: 'cmd+w' }, { label: 'Desfazer', keys: 'cmd+z' },
+    { label: 'Refazer', keys: 'cmd+shift+z' }, { label: 'Salvar', keys: 'cmd+s' }, { label: 'Linha abaixo', keys: 'shift+option+down' }, { label: 'Mover linha', keys: 'option+down' } ] },
+  { id: 'figma', name: 'Figma', match: ['figma'], keys: [
+    { label: 'Mover', keys: 'v' }, { label: 'Quadro', keys: 'f' }, { label: 'Retângulo', keys: 'r' }, { label: 'Elipse', keys: 'o' }, { label: 'Linha', keys: 'l' }, { label: 'Texto', keys: 't' }, { label: 'Pena', keys: 'p' }, { label: 'Comentar', keys: 'c' },
+    { label: 'Agrupar', keys: 'cmd+g' }, { label: 'Desagrupar', keys: 'cmd+shift+g' }, { label: 'Duplicar', keys: 'cmd+d' }, { label: 'Componente', keys: 'cmd+option+k' },
+    { label: 'Ajustar zoom', keys: 'shift+1' }, { label: 'Zoom 100%', keys: 'shift+0' }, { label: 'Desfazer', keys: 'cmd+z' }, { label: 'Refazer', keys: 'cmd+shift+z' } ] },
+  { id: 'photoshop', name: 'Photoshop', match: ['photoshop'], keys: [
+    { label: 'Mover', keys: 'v' }, { label: 'Pincel', keys: 'b' }, { label: 'Borracha', keys: 'e' }, { label: 'Laço', keys: 'l' }, { label: 'Varinha', keys: 'w' }, { label: 'Cortar', keys: 'c' }, { label: 'Texto', keys: 't' }, { label: 'Conta-gotas', keys: 'i' },
+    { label: 'Desfazer', keys: 'cmd+z' }, { label: 'Refazer', keys: 'cmd+shift+z' }, { label: 'Nova camada', keys: 'cmd+shift+n' }, { label: 'Ajustar tela', keys: 'cmd+0' },
+    { label: 'Zoom +', keys: 'cmd+=' }, { label: 'Zoom -', keys: 'cmd+-' }, { label: 'Salvar', keys: 'cmd+s' }, { label: 'Selec. tudo', keys: 'cmd+a' } ] },
+  { id: 'premiere', name: 'Premiere Pro', match: ['premiere'], keys: [
+    { label: 'Seleção', keys: 'v' }, { label: 'Lâmina', keys: 'c' }, { label: 'Play/Pausa', keys: 'space' }, { label: 'Marcar entrada', keys: 'i' }, { label: 'Marcar saída', keys: 'o' },
+    { label: 'Ripple delete', keys: 'shift+delete' }, { label: 'Desfazer', keys: 'cmd+z' }, { label: 'Refazer', keys: 'cmd+shift+z' }, { label: 'Zoom +', keys: '=' }, { label: 'Zoom -', keys: '-' },
+    { label: 'Quadro ←', keys: 'left' }, { label: 'Quadro →', keys: 'right' }, { label: 'Salvar', keys: 'cmd+s' }, { label: 'Exportar', keys: 'cmd+m' } ] },
+  { id: 'chrome', name: 'Chrome', match: ['chrome', 'chromium', 'brave', 'edge'], keys: [
+    { label: 'Nova aba', keys: 'cmd+t' }, { label: 'Fechar aba', keys: 'cmd+w' }, { label: 'Reabrir aba', keys: 'cmd+shift+t' }, { label: 'Próxima aba', keys: 'ctrl+tab' }, { label: 'Aba anterior', keys: 'ctrl+shift+tab' },
+    { label: 'Recarregar', keys: 'cmd+r' }, { label: 'Endereço', keys: 'cmd+l' }, { label: 'Buscar', keys: 'cmd+f' }, { label: 'Favoritar', keys: 'cmd+d' }, { label: 'Zoom +', keys: 'cmd+=' }, { label: 'Zoom -', keys: 'cmd+-' }, { label: 'Janela anônima', keys: 'cmd+shift+n' } ] },
+];
+/** Perfil que combina com o nome (ou id) de um app, ou undefined. */
+export function profileFor(nameOrBundle: string): Profile | undefined {
+  const n = nameOrBundle.toLowerCase();
+  return PROFILES.find((p) => p.match.some((m) => (m.length <= 4 ? new RegExp(`(^|[^a-z])${m}($|[^a-z])`).test(n) : n.includes(m))));   // "code" curto: só como palavra ("Code", não "Xcode")
+}
+
+/** Cria (e devolve) uma página nova montada pelo modelo ou pelo perfil. */
+export function buildPage(store: Store, name: string, fill: (pg: Page) => number): { page: Page; placed: number } {
+  const page = newPage(store.cfg.next_id++, name, store.slots);
+  const placed = fill(page);
+  const g = store.geom;
+  if (!store.dockPage()) { const home = (g.rows - 1) * STRIDE + g.cols - 1, b = page.buttons[home]; if (b && !occupancy(store, page)[g.count - 1]) b.action = { type: 'page', op: 'home' }; }   // sem barra fixa: o último botão volta ao início (como numa página nova)
+  return { page, placed };
+}

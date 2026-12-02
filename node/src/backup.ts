@@ -5,7 +5,7 @@ import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import { UPLOADS } from './env.ts';
 import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
-import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS } from './config.ts';
+import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, DOCK_POS } from './config.ts';
 import type { Action, Button, Config, Page, Store } from './config.ts';
 
 export const BACKUP_FORMAT = 'streamdeck-esp-backup';
@@ -68,10 +68,12 @@ export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: 
     if (Array.isArray(p.apps)) pg.apps = p.apps.filter((a: any) => a && typeof a.name === 'string' && typeof a.bundle === 'string').slice(0, 10).map((a: any) => ({ name: a.name.slice(0, 100), bundle: a.bundle.slice(0, 200) }));
     if (Number.isInteger(p.parent)) pg.parent = p.parent;
     if (p.autoBack === true) pg.autoBack = true;
+    if (p.dock === true) pg.dock = true;   // a página da barra fixa
     pages.push(pg);
   }
   for (const pg of pages) if (pg.parent !== undefined && !ids.has(pg.parent)) delete pg.parent;
-  const cur = ids.has(c.current) ? c.current : pages.find((p) => p.parent === undefined)?.id ?? pages[0]!.id;
+  const cur = ids.has(c.current) && !pages.find((p) => p.id === c.current)?.dock ? c.current : pages.find((p) => p.parent === undefined && !p.dock)?.id ?? pages[0]!.id;
   const cfg: Config = { rev: 1, next_id: Math.max(Number(c.next_id) || 0, ...pages.map((p) => p.id + 1)), current: cur, pages, ...(c.autoswitch === false ? { autoswitch: false } : {}), stride: STRIDE };
+  if (c.dock && typeof c.dock === 'object' && (DOCK_POS as readonly string[]).includes(c.dock.pos) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
   return { cfg, files, settings: d.settings && typeof d.settings === 'object' ? d.settings : {} };
 }

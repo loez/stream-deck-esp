@@ -6,7 +6,7 @@ import { effectiveLabel, MEDIA_KEYS, sanitizeGlyphs } from './fit.ts';
 import { hooks } from './hooks.ts';
 import { tr } from './i18n.ts';
 import { RES_KINDS, readResources } from './resources.ts';
-import { SLIDER_MODES, SLIDER_APPS } from './slider.ts';
+import { SLIDER_MODES, cleanApp } from './slider.ts';
 import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts';
 import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
 import { notifPress, openHistory } from './notify.ts';
@@ -216,7 +216,7 @@ export function cleanAction(act: unknown, nested = false): Action | null {
     if (nested) throw new ValueError('o controle deslizante não pode ser um passo de sequência');
     if (!SLIDER_MODES.includes(A.mode)) throw new ValueError('escolha o que o controle deslizante controla');
     out.mode = A.mode;
-    if (A.mode === 'appvolume') out.app = SLIDER_APPS.includes(A.app) ? A.app : 'spotify';
+    if (A.mode === 'appvolume') out.app = cleanApp(A.app);
     if (A.axis === 'h' || A.axis === 'v') out.axis = A.axis;   // 'auto' (padrão) não é guardado
     if (A.mode === 'scrub') { out.dec = parseHotkey('dec' in A && A.dec ? A.dec : 'left')[2]; out.inc = parseHotkey('inc' in A && A.inc ? A.inc : 'right')[2]; }
     if (A.mode === 'brightness' || A.mode === 'scrub') { const n = pyInt('sens' in A ? A.sens : 24); out.sens = Math.max(4, Math.min(80, n ?? 24)); }

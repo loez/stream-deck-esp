@@ -104,6 +104,11 @@ const mac: Platform = {
     const [rc, o, e] = await runCmd(['osascript', '-e', `if application "${name}" is running then\ntell application "${name}" to set sound volume to ${Math.round(Math.max(0, Math.min(100, pct)))}\nreturn "ok"\nelse\nreturn "fechado"\nend if`]);
     return rc !== 0 ? [false, axError(e)] : strip(o) === 'fechado' ? [false, 'app fechado'] : [true, 'ok'];
   },
+  async audioApps() {   // só os que têm controle de volume próprio (Spotify, Music) e estão abertos
+    const out: string[] = [];
+    for (const [k, name] of Object.entries(MAC_MUSIC)) { const [rc, o] = await runCmd(['osascript', '-e', `application "${name}" is running`]); if (rc === 0 && strip(o) === 'true') out.push(k); }
+    return out;
+  },
   isAppPath: isDir,
   listApps() {
     const seen = new Set<string>(); const res: AppInfo[] = [];

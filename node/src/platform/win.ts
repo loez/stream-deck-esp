@@ -33,6 +33,7 @@ export function sendKeysString(mods: string[], key: Key): string {
   return (m.has('control') ? '^' : '') + (m.has('option') ? '%' : '') + (m.has('shift') ? '+' : '') + body;
 }
 // Volume geral do Windows pela API Core Audio (COM) em C# compilado na hora pelo PowerShell: W.Vol.Get() devolve 0-1, W.Vol.Set(x) define.
+const winApp = (app: string): string => app.toLowerCase().replace(/[^a-z0-9 ._-]/g, '');   // vai entre aspas simples no PowerShell: só caracteres seguros
 const AUDIO = `Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 namespace W {
@@ -45,6 +46,31 @@ namespace W {
     public static float Get() { float f; V().GetMasterVolumeLevelScalar(out f); return f; }
     public static bool Muted() { bool m; V().GetMute(out m); return m; }
     public static void Set(float x) { Guid g = Guid.Empty; V().SetMasterVolumeLevelScalar(x, ref g); }
+  }
+}
+'@;`;
+// Volume por aplicativo: as sessões de áudio do Core Audio (IAudioSessionManager2), as mesmas do "Mixer de volume" do Windows. Casa o app pelo nome do processo (ex.: "discord" -> Discord.exe).
+// Sai "-1" se o app não tem som tocando; "name=pct" por linha na listagem. Sem programas extras (C# compilado pelo PowerShell, como o AUDIO).
+const SESSIONS = `Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices;
+namespace WA {
+  [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISimpleAudioVolume { int SetMasterVolume(float l, ref Guid c); int GetMasterVolume(out float l); int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid c); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
+  [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAudioSessionControl2 { int _0(); int _1(); int _2(); int _3(); int _4(); int _5(); int _6(); int _7(); int _8(); int _9(); int _10(); int GetProcessId(out uint pid); }
+  [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAudioSessionEnumerator { int GetCount(out int n); int GetSession(int i, out IAudioSessionControl2 s); }
+  [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAudioSessionManager2 { int _0(); int _1(); int GetSessionEnumerator(out IAudioSessionEnumerator e); }
+  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDevice { int Activate(ref Guid id, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDeviceEnumerator { int _0(); int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d); }
+  [ComImport, Guid("BCDE0395-E52F-4F03-9F8A-9D5D3AF4B5E9")] class Enumerator { }
+  public static class Mix {
+    static IAudioSessionEnumerator E() { IMMDevice d; ((IMMDeviceEnumerator)(new Enumerator())).GetDefaultAudioEndpoint(0, 1, out d); Guid g = typeof(IAudioSessionManager2).GUID; object o; d.Activate(ref g, 23, IntPtr.Zero, out o); IAudioSessionEnumerator e; ((IAudioSessionManager2)o).GetSessionEnumerator(out e); return e; }
+    static List<KeyValuePair<string, ISimpleAudioVolume>> All() {
+      var r = new List<KeyValuePair<string, ISimpleAudioVolume>>(); IAudioSessionEnumerator e = E(); int n; e.GetCount(out n);
+      for (int i = 0; i < n; i++) { IAudioSessionControl2 c; e.GetSession(i, out c); uint pid; c.GetProcessId(out pid); if (pid == 0) continue; string name; try { name = Process.GetProcessById((int)pid).ProcessName.ToLower(); } catch { continue; } r.Add(new KeyValuePair<string, ISimpleAudioVolume>(name, (ISimpleAudioVolume)c)); }
+      return r;
+    }
+    public static int Get(string app) { foreach (var s in All()) if (s.Key.Contains(app)) { float f; s.Value.GetMasterVolume(out f); return (int)Math.Round(f * 100); } return -1; }
+    public static int Set(string app, float x) { int k = 0; Guid g = Guid.Empty; foreach (var s in All()) if (s.Key.Contains(app)) { s.Value.SetMasterVolume(x, ref g); k++; } return k; }
+    public static string List() { var seen = new HashSet<string>(); foreach (var s in All()) seen.Add(s.Key); return string.Join(",", seen); }
   }
 }
 '@;`;
@@ -159,8 +185,9 @@ const win: Platform = {
     if (key !== artKey) { artVal = parseNowPlaying((await ps(`$want = 1; ${SMTC}`, false, 15_000))[1])?.art; artKey = key; }
     return artVal ? { ...np, art: artVal } : np;
   },
-  async appVolumeGet() { return null; },   // o Windows tem volume por app (sessões de áudio), mas ainda não está implementado aqui
-  async appVolumeSet() { return [false, 'não suportado neste sistema']; },
+  async appVolumeGet(app) { const [rc, o] = await ps(`${SESSIONS} [WA.Mix]::Get('${winApp(app)}')`, false, 8000); const v = Number(o.trim()); return rc === 0 && Number.isFinite(v) && v >= 0 ? Math.min(100, v) : null; },   // só do app que está com som (sessão de áudio)
+  async appVolumeSet(app, pct) { const [rc, o] = await ps(`${SESSIONS} [WA.Mix]::Set('${winApp(app)}', ${(Math.max(0, Math.min(100, pct)) / 100).toFixed(2)})`, false, 8000); return rc !== 0 ? [false, 'erro ao ajustar o volume'] : Number(o.trim()) > 0 ? [true, 'ok'] : [false, 'app sem som tocando']; },
+  async audioApps() { const [rc, o] = await ps(`${SESSIONS} [WA.Mix]::List()`, false, 8000); return rc === 0 ? o.trim().split(',').filter(Boolean) : []; },
   async front() { startWatcher(); return latest; },
   isAppPath: (p) => { try { return fs.statSync(p).isFile() || fs.statSync(p).isDirectory(); } catch { return false; } },
   listApps() {

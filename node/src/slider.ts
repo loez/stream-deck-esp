@@ -9,13 +9,20 @@ import { parseHotkey } from './actions.ts';
 
 export const SLIDER_MODES = ['volume', 'appvolume', 'brightness', 'scrub'] as const;
 export type SliderMode = typeof SLIDER_MODES[number];
-export const SLIDER_APPS = ['spotify', 'music'] as const;
+export const SLIDER_APPS = ['spotify', 'music'] as const;   // os que o macOS controla; no Windows/Linux vale qualquer app que esteja tocando (APP_KEY)
+/** Nome de app aceito no "volume do app": minúsculas, sem aspas nem barras (vai para um script do sistema). */
+export const APP_KEY = /^[a-z0-9][a-z0-9 ._-]{0,39}$/;
+export const cleanApp = (v: unknown): string => { const k = typeof v === 'string' ? v.trim().toLowerCase() : ''; return APP_KEY.test(k) ? k : 'spotify'; };
+const APP_COLORS: Record<string, number> = { spotify: 0x1db954, music: 0xfa2d48, discord: 0x5865f2, chrome: 0xfbbc04, firefox: 0xff7139, vlc: 0xff8800, teams: 0x6264a7, zoom: 0x2d8cff, obs: 0x9aa0ff, steam: 0x66c0f4 };
+const APP_PALETTE = [0x38bdf8, 0xf472b6, 0xfb923c, 0x34d399, 0xc084fc, 0xf87171, 0xa3e635];
+/** Cor do app: a conhecida, ou uma da paleta escolhida pelo nome (sempre a mesma para o mesmo app). */
+const appColor = (app: string): number => APP_COLORS[app] ?? APP_PALETTE[[...app].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % APP_PALETTE.length]!;
 export type SliderAct = { mode: SliderMode; app?: string; axis?: string; dec?: string; inc?: string; sens?: number };
 export type Sys = Pick<Platform, 'volumeGet' | 'volumeSet' | 'appVolumeGet' | 'appVolumeSet' | 'media' | 'hotkey'>;
 
 export const isAbsolute = (a: object): boolean => { const m = (a as { mode?: unknown }).mode; return m === 'volume' || m === 'appvolume'; };
 /** Cor do preenchimento/indicador (RGB 0xRRGGBB): igual na prévia e na placa. */
-export function sliderColor(a: SliderAct): number { return a.mode === 'volume' ? 0x19d9c8 : a.mode === 'appvolume' ? (a.app === 'music' ? 0xfa2d48 : 0x1db954) : a.mode === 'brightness' ? 0xfbbf24 : 0xa78bfa; }
+export function sliderColor(a: SliderAct): number { return a.mode === 'volume' ? 0x19d9c8 : a.mode === 'appvolume' ? appColor(a.app || 'spotify') : a.mode === 'brightness' ? 0xfbbf24 : 0xa78bfa; }
 /** Orientação: 'h' (esquerda→direita) ou 'v' (baixo→cima); no automático, pelo formato do botão (mais largo que alto = horizontal). */
 export function sliderAxis(a: object, c: number, r: number): 'h' | 'v' { const x = (a as { axis?: unknown }).axis; return x === 'h' || x === 'v' ? x : c >= r ? 'h' : 'v'; }
 

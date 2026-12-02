@@ -226,7 +226,7 @@ export class PluginHost {
       const b = this.store.getPage(pid)!.buttons[slot]!;
       if (b.image) fs.rmSync(path.join(UPLOADS, b.image), { force: true });
       const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); b.imgrev++; if (span) b.span = span;
-      invalidateRaw(pid, slot); if (pid === this.store.cfg.current) this.store.viewRev[slot]!++;
+      invalidateRaw(pid, slot); this.store.bumpSlot(pid, slot);
     }
     for (const [aid, a] of [...this.want.entries()]) if (a.plugin === uuid) { this.want.delete(aid); this.icons.delete(a.actionid); }
     this.stopPlugin(p);
@@ -386,7 +386,7 @@ export class PluginHost {
       const a = b.action;
       if (a?.type === 'plugin' && a.plugin && a.action && a.actionid) {
         const key = keyOf(slot), ctx = `${a.action}___${key}___${a.actionid}`;
-        out.set(ctx, { ctx, pid: pg.id, slot, plugin: String(a.plugin), action: String(a.action), actionid: String(a.actionid), key, settings: (a.settings ?? {}) as Record<string, any>, active: pg.id === this.store.cfg.current });
+        out.set(ctx, { ctx, pid: pg.id, slot, plugin: String(a.plugin), action: String(a.action), actionid: String(a.actionid), key, settings: (a.settings ?? {}) as Record<string, any>, active: this.store.isShown(pg.id) });
       }
     });
     return out;
@@ -401,7 +401,7 @@ export class PluginHost {
     if (!p.supported) throw new Error(`plugin não suportado: ${p.why}`);
     const actionid = crypto.randomUUID();
     b.action = { type: 'plugin', plugin: p.m.id, action: act.id, actionid, settings: {} }; b.imgrev++;
-    if (pid === this.store.cfg.current) this.store.viewRev[i]!++;
+    this.store.bumpSlot(pid, i);
     this.store.cfg.rev++; p.failed = false; p.restarts = [];
     this.store.save();   // dispara o sync
     return { actionid };
@@ -596,7 +596,7 @@ export class PluginHost {
     const text = textRaw, prev = this.icons.get(a.actionid);
     if (prev && prev.sig === sig + '|' + text) return;   // plugins reenviam o mesmo ícone: não muda nada
     this.icons.set(a.actionid, { raster, text, ver: ++this.verCounter, sig: sig + '|' + text, anim });
-    if (a.pid === this.store.cfg.current) { this.store.viewRev[a.slot]!++; this.store.cfg.rev++; }
+    if (this.store.bumpSlot(a.pid, a.slot)) this.store.cfg.rev++;
   }
   private dataBuffer(data: string): Buffer { const m = /^data:[^;,]*(?:;[^,]*)?;base64,(.*)$/s.exec(data); return Buffer.from(m ? m[1]! : data, 'base64'); }
   /** GIF animado do ícone (null se não é GIF, tem 1 quadro ou passa dos limites): vira animação do botão. */
@@ -618,7 +618,7 @@ export class PluginHost {
         // o ícone padrão da ação chegou depois da 1ª imagem do botão (que saiu com "..."): refaz a imagem de cada botão que usa essa ação e avisa a placa
         for (const a of this.collect().values()) if (a.plugin === p.m.id && a.action === b.action?.action) {
           const bt = this.store.getButton(a.pid, a.slot); if (!bt) continue;
-          if (!this.icons.has(a.actionid)) { bt.imgrev++; invalidateRaw(a.pid, a.slot); if (a.pid === this.store.cfg.current) this.store.viewRev[a.slot]!++; }
+          if (!this.icons.has(a.actionid)) { bt.imgrev++; invalidateRaw(a.pid, a.slot); this.store.bumpSlot(a.pid, a.slot); }
         }
         this.store.cfg.rev++;
       }).catch(() => {});

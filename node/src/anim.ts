@@ -111,9 +111,9 @@ export const MAX_ANIM_TILES = 8, PAGE_ANIM_BYTES = 3_000_000, DEFAULT_FILL = 1_0
 export type AnimTile = { slot: number; i: number; w: number; h: number; key: string; mtime: number; src: GifFrames | (() => Buffer); mode: 'cover' | 'contain' | 'fit' };   // key + mtime (ou versão do plugin) identificam a origem para o cache; src = GIF já decodificado (plugin) ou leitura do arquivo
 /** Botões animados da página (entre os botões visíveis): GIF enviado pelo usuário ou GIF de plugin (estados tipo 3/4), limitados a MAX_ANIM_TILES. */
 export function animTiles(store: Store, pid: number, tiles: Tile[]): AnimTile[] {
-  const out: AnimTile[] = [], pg = store.getPage(pid);
+  const out: AnimTile[] = [];
   for (const t of tiles) {
-    const b = pg?.buttons[t.slot]; if (!b) continue;
+    const b = store.getButton(t.pid, t.slot); if (!b) continue;
     if (b.image) {
       if (!/\.gif$/i.test(b.image)) continue;   // imagem estática enviada: sem animação (e ela vale mais que o ícone do plugin)
       const file = path.join(UPLOADS, b.image); let st: fs.Stats; try { st = fs.statSync(file); } catch { continue; }

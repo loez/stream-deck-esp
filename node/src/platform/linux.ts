@@ -26,6 +26,22 @@ export function xdotoolKey(mods: string[], key: Key): string {
   const sym = XSPECIAL[k] ?? (/^f([1-9]|1[0-2])$/.test(k) ? k.toUpperCase() : XPUNCT[k] ?? k);
   return [m.has('control') ? 'ctrl' : '', m.has('option') ? 'alt' : '', m.has('shift') ? 'shift' : '', sym].filter(Boolean).join('+');
 }
+// ---------- volume por aplicativo (PulseAudio/PipeWire: "sink inputs") ----------
+export type SinkInput = { index: number; name: string; bin: string; key: string; pct: number };
+/** Lê a saída de `pactl list sink-inputs` (texto): um bloco por app que está tocando, com o nome, o executável e o volume (%). */
+export function parseSinkInputs(text: string): SinkInput[] {
+  const out: SinkInput[] = [];
+  for (const blk of text.split(/^Sink Input #/m).slice(1)) {
+    const index = Number(/^(\d+)/.exec(blk)?.[1]), name = /application\.name = "([^"]*)"/.exec(blk)?.[1] ?? '', bin = /application\.process\.binary = "([^"]*)"/.exec(blk)?.[1] ?? '', pct = Number(/Volume:[^\n]*?(\d+)%/.exec(blk)?.[1]);
+    if (!Number.isInteger(index) || !Number.isFinite(pct)) continue;
+    out.push({ index, name, bin, key: (bin || name).toLowerCase().replace(/[^a-z0-9 ._-]/g, ''), pct: Math.min(100, pct) });
+  }
+  return out;
+}
+/** Os sink inputs cujo nome ou executável contém o app pedido (minúsculas). */
+export const matchSinkInputs = (list: SinkInput[], app: string): SinkInput[] => { const k = app.toLowerCase(); return k ? list.filter((i) => i.name.toLowerCase().includes(k) || i.bin.toLowerCase().includes(k)) : []; };
+const sinkInputs = async (): Promise<SinkInput[]> => { const [rc, o] = await runCmd(['pactl', 'list', 'sink-inputs'], undefined, 3000); return rc === 0 ? parseSinkInputs(o) : []; };
+
 const wayland = () => (process.env.XDG_SESSION_TYPE || '').toLowerCase() === 'wayland';
 const NOX = 'xdotool (X11/XWayland; no Wayland puro use wtype)';
 
@@ -179,16 +195,21 @@ const linux: Platform = {
     const [rc] = await runCmd(['pactl', 'set-sink-volume', '@DEFAULT_SINK@', `${p}%`], undefined, 3000);
     return rc === 0 || (await runCmd(['amixer', '-q', 'sset', 'Master', `${p}%`], undefined, 3000))[0] === 0;
   },
-  async appVolumeGet(app) {   // playerctl (MPRIS): só o Spotify
+  async appVolumeGet(app) {   // PulseAudio/PipeWire: o volume do app que está tocando (qualquer um); o Spotify também pelo MPRIS (playerctl)
+    const ins = matchSinkInputs(await sinkInputs(), app);
+    if (ins.length) return ins[0]!.pct;
     if (app !== 'spotify') return null;
     const [rc, o] = await runCmd(['playerctl', '-p', 'spotify', 'volume'], undefined, 3000); const v = Number(o.trim());
     return rc === 0 && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v * 100))) : null;
   },
   async appVolumeSet(app, pct) {
-    if (app !== 'spotify') return [false, 'app sem controle de volume'];
+    const p = Math.round(Math.max(0, Math.min(100, pct))), ins = matchSinkInputs(await sinkInputs(), app);
+    if (ins.length) { let ok = false; for (const i of ins) ok = (await runCmd(['pactl', 'set-sink-input-volume', String(i.index), `${p}%`], undefined, 3000))[0] === 0 || ok; return ok ? [true, 'ok'] : [false, 'erro ao ajustar o volume']; }
+    if (app !== 'spotify') return [false, 'app sem som tocando'];
     const [rc, , e] = await runCmd(['playerctl', '-p', 'spotify', 'volume', String(Math.max(0, Math.min(1, pct / 100)).toFixed(2))], undefined, 3000);
     return rc === 0 ? [true, 'ok'] : [false, rc === 127 ? 'instale o playerctl' : 'Spotify fechado'];
   },
+  async audioApps() { return [...new Set((await sinkInputs()).map((i) => i.key))]; },
   async appId(appPath) {   // WM_CLASS (StartupWMClass) ou o nome do executável: casa com a classe da janela em foco
     const d = readDesktop(appPath); if (!d) return '';
     return (d.wmClass || execName(d.exec) || path.basename(appPath, '.desktop')).toLowerCase();
