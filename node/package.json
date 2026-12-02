@@ -10,12 +10,13 @@
     "test:sdk": "node test/sdk.ts",
     "test:deck": "node test/deck-plugins.ts",
     "test:i18n": "node test/i18n.ts",
-    "test": "node test/plugins.ts && node test/sdk.ts && node test/deck-plugins.ts && node test/i18n.ts && node test/focus.ts && node test/settings.ts && node test/env.ts && node test/stride.ts && node test/tiles.ts && node test/anim.ts && node test/platform.ts && node test/usb.ts && node test/plugin-install.ts && node test/slider.ts && node test/netactions.ts && node test/widgets.ts && node test/notify.ts && node test/standalone.ts && node test/backup.ts && node test/nowplaying.ts && node test/state.ts && node test/hold.ts && node --env-file=test/darwin.env test/blocks.ts && node --env-file=test/darwin.env test/favicon.ts && node --env-file=test/darwin.env test/rev.ts",
+    "test": "node test/plugins.ts && node test/sdk.ts && node test/deck-plugins.ts && node test/i18n.ts && node test/focus.ts && node test/settings.ts && node test/env.ts && node test/stride.ts && node test/tiles.ts && node test/anim.ts && node test/platform.ts && node test/usb.ts && node test/plugin-install.ts && node test/slider.ts && node test/netactions.ts && node test/widgets.ts && node test/notify.ts && node test/standalone.ts && node test/backup.ts && node test/nowplaying.ts && node test/state.ts && node test/hold.ts && node --env-file=test/darwin.env test/blocks.ts && node --env-file=test/darwin.env test/favicon.ts && node --env-file=test/darwin.env test/rev.ts && node test/profiles.ts && node test/profiles-http.ts",
     "test:settings": "node test/settings.ts",
     "test:stride": "node test/stride.ts",
     "test:tiles": "node test/tiles.ts",
     "test:anim": "node test/anim.ts",
     "test:focus": "node test/focus.ts",
+    "test:profiles": "node test/profiles.ts && node test/profiles-http.ts",
     "test:platform": "node test/platform.ts",
     "test:usb": "node test/usb.ts",
     "test:install": "node test/plugin-install.ts",
@@ -32,7 +33,7 @@
     "test:favicon": "node --env-file=test/darwin.env test/favicon.ts && node --env-file=test/darwin.env test/rev.ts",
     "test:rev": "node --env-file=test/darwin.env test/rev.ts",
     "test:linux-media": "bash test/linux/rodar-docker.sh",
-    "test:ci": "node --env-file=test/darwin.env test/plugins.ts && node test/sdk.ts && node test/deck-plugins.ts && node test/i18n.ts && node --env-file=test/darwin.env test/focus.ts && node --env-file=test/darwin.env test/settings.ts && node --env-file=test/darwin.env test/env.ts && node --env-file=test/darwin.env test/stride.ts && node --env-file=test/darwin.env test/tiles.ts && node --env-file=test/darwin.env test/anim.ts && node test/platform.ts && node test/usb.ts && node test/plugin-install.ts && node test/slider.ts && node test/netactions.ts && node test/widgets.ts && node test/notify.ts && node test/standalone.ts && node test/backup.ts && node test/nowplaying.ts && node test/state.ts && node test/hold.ts && node --env-file=test/darwin.env test/blocks.ts && node --env-file=test/darwin.env test/favicon.ts && node --env-file=test/darwin.env test/rev.ts"
+    "test:ci": "node --env-file=test/darwin.env test/plugins.ts && node test/sdk.ts && node test/deck-plugins.ts && node test/i18n.ts && node --env-file=test/darwin.env test/focus.ts && node --env-file=test/darwin.env test/settings.ts && node --env-file=test/darwin.env test/env.ts && node --env-file=test/darwin.env test/stride.ts && node --env-file=test/darwin.env test/tiles.ts && node --env-file=test/darwin.env test/anim.ts && node test/platform.ts && node test/usb.ts && node test/plugin-install.ts && node test/slider.ts && node test/netactions.ts && node test/widgets.ts && node test/notify.ts && node test/standalone.ts && node test/backup.ts && node test/nowplaying.ts && node test/state.ts && node test/hold.ts && node --env-file=test/darwin.env test/blocks.ts && node --env-file=test/darwin.env test/favicon.ts && node --env-file=test/darwin.env test/rev.ts && node test/profiles.ts && node test/profiles-http.ts"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.0",

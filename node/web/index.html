@@ -182,15 +182,17 @@
   </aside>
 </div>
 <datalist id="apps"></datalist>
+<div id="profnote" hidden style="position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:60;max-width:640px;background:#3a1d1d;border:1px solid #a33;border-radius:8px;padding:10px 14px;font-size:13px;display:none;gap:10px;align-items:center;box-shadow:0 4px 18px #0008"></div>
 <div class="modal-back" id="settings" hidden>
   <div class="modal" role="dialog" aria-label="Configurações">
     <div class="modal-head"><span data-i18n>Configurações</span><button class="iconbtn" id="set_close" title="Fechar"><span id="set_closeic"></span></button></div>
-    <div class="tabs2"><button class="tab2 on" data-tab="board" data-i18n>Placa e tela</button><button class="tab2" data-tab="auto" data-i18n>Modo autônomo</button><button class="tab2" data-tab="plugins" data-i18n>Plugins de Terceiros</button><button class="tab2" data-tab="notif" data-i18n>Notificações</button><button class="tab2" data-tab="backup" data-i18n>Backup</button></div>
+    <div class="tabs2"><button class="tab2 on" data-tab="board" data-i18n>Placa e tela</button><button class="tab2" data-tab="auto" data-i18n>Modo autônomo</button><button class="tab2" data-tab="plugins" data-i18n>Plugins de Terceiros</button><button class="tab2" data-tab="notif" data-i18n>Notificações</button><button class="tab2" data-tab="profiles" data-i18n>Perfis</button><button class="tab2" data-tab="backup" data-i18n>Backup</button></div>
     <div class="modal-body">
       <div id="set_board"><div class="gridbar" id="gridbar"></div></div>
       <div id="set_auto" hidden></div>
       <div id="set_plugins" hidden></div>
       <div id="set_notif" hidden></div>
+      <div id="set_profiles" hidden></div>
       <div id="set_backup" hidden></div>
     </div>
   </div>
@@ -972,10 +974,11 @@ function openSettings(tab) { $('settings').hidden = false; setTab(tab || 'board'
 function closeSettings() { $('settings').hidden = true; }
 function setTab(t) {
   document.querySelectorAll('.tab2').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif';
+  $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif'; $('set_profiles').hidden = t !== 'profiles';
   if (t === 'notif') drawNotifPane();
   if (t === 'plugins') drawPluginsPane();
   if (t === 'backup') drawBackupPane();
+  if (t === 'profiles') drawProfilesPane();
   if (t === 'auto') drawAutoPane();
 }
 // ---------- Notificações do navegador: token da extensão do Chrome e lista dos avisos recebidos
@@ -989,6 +992,24 @@ async function drawNotifPane() {
   $('nt_reset').onclick = async () => { await api('/api/notify/token/reset', j('POST', {})); drawNotifPane(); };
   $('nt_clear').onclick = async () => { await api('/api/notifications/clear', j('POST', {})); drawNotifPane(); };
   box.querySelectorAll('[data-nd]').forEach(b => b.onclick = async () => { await api('/api/notifications/dismiss', j('POST', { id: Number(b.dataset.nd) })); drawNotifPane(); });
+}
+// ---------- Perfis: um conjunto de páginas e a grade para cada tamanho de placa. A placa que se conecta usa o perfil do tamanho dela; um perfil de outro tamanho vira uma cópia compactada (ou avisa que não cabe).
+const noFitText = (items) => (items || []).map(x => t('«{page}»: {need} botões, cabem {have}', { page: esc(x.page), need: x.need, have: x.have })).join('; ');
+async function drawProfilesPane() {
+  const box = $('set_profiles'), r = await api('/api/profiles');
+  const note = r.notice ? `<div class="msg bad" style="margin:0 0 12px">${t('O perfil «{from}» não cabe na placa {board} ({items}). Foi criado o perfil vazio «{created}» para ela: monte os botões nele.', { from: esc(r.notice.from), board: esc(r.notice.board), items: noFitText(r.notice.items), created: esc(r.notice.created) })} <button type="button" id="pf_dismiss">${t('Entendi')}</button></div>` : '';
+  const rows = r.profiles.map(p => `<div class="saitem" style="align-items:center;gap:8px"><i class="${p.active ? 'ok' : ''}"></i><input data-pn="${esc(p.id)}" value="${esc(p.name)}" style="flex:1;min-width:0"> <small>${esc(p.screen)} · ${esc(p.grid)} · ${t('{n} página(s)', { n: p.pages })}</small>${p.active ? `<b>${t('em uso')}</b>` : `<button type="button" data-pu="${esc(p.id)}">${t('Usar nesta placa')}</button><button type="button" class="danger" data-pd="${esc(p.id)}">×</button>`}</div>`).join('');
+  box.innerHTML = `<h3>${t('Perfis')}</h3><div class="note">${t('Cada tamanho de placa usa um perfil (páginas e grade). Ao conectar uma placa de outro tamanho, o servidor monta uma cópia do perfil atual com os botões reposicionados; se eles não couberem, a placa recebe um perfil vazio e você é avisado. Placa conectada agora: <b>{board}</b>.', { board: esc(r.board) })}</div>${note}${rows}
+    <h3 style="margin-top:20px">${t('Novo perfil')}</h3>
+    <div class="row"><input id="pf_name" type="text" placeholder="${t('Nome do perfil')}" style="flex:1"><select id="pf_from"><option value="">${t('Vazio')}</option>${r.profiles.map(p => `<option value="${esc(p.id)}">${t('Cópia de {n}', { n: esc(p.name) })}</option>`).join('')}</select><button id="pf_new" class="primary" type="button">${t('Criar e usar nesta placa')}</button></div>
+    <div class="msg" id="pf_msg"></div>`;
+  const msg = (txt, bad) => { const m = $('pf_msg'); m.className = 'msg' + (bad ? ' bad' : ' ok'); m.innerHTML = txt; };
+  const done = async () => { await load(); drawProfilesPane(); };
+  if ($('pf_dismiss')) $('pf_dismiss').onclick = async () => { await api('/api/profiles/dismiss', j('POST', {})); status(); drawProfilesPane(); };
+  box.querySelectorAll('[data-pn]').forEach(i => i.onchange = async () => { const x = await api('/api/profiles/' + encodeURIComponent(i.dataset.pn), j('PUT', { name: i.value })); if (x.erro) msg(esc(x.erro), true); drawProfilesPane(); });
+  box.querySelectorAll('[data-pu]').forEach(b => b.onclick = async () => { const x = await api('/api/profiles/use', j('POST', { id: b.dataset.pu })); if (x.erro) return msg(esc(x.erro) + (x.nofit ? ': ' + noFitText(x.nofit) : ''), true); done(); });
+  box.querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => { if (!confirm(t('Apagar este perfil e as páginas dele?'))) return; const x = await api('/api/profiles/' + encodeURIComponent(b.dataset.pd), { method: 'DELETE' }); if (x.erro) return msg(esc(x.erro), true); drawProfilesPane(); });
+  $('pf_new').onclick = async () => { const x = await api('/api/profiles/create', j('POST', { name: $('pf_name').value, copyFrom: $('pf_from').value || undefined })); if (x.erro) return msg(esc(x.erro) + (x.nofit ? ': ' + noFitText(x.nofit) : ''), true); done(); };
 }
 // ---------- Backup: exporta/importa botões, páginas, imagens e a grade num único arquivo
 function drawBackupPane() {
@@ -1188,6 +1209,14 @@ async function save(extra) {
 // Assinatura do que define a estrutura da tela: páginas (id, nome, pasta-mãe) e o tamanho de cada botão juntado da página aberta. Mudou = redesenha a grade.
 const layoutSig = () => !cfg ? '' : JSON.stringify([cfg.dock || null, cfg.pages.map(x => [x.id, x.name, x.parent ?? null, x.dock ? 1 : 0]), cfg.dock && cfg.pages.find(x => x.id === cfg.dock.id) ? cfg.pages.find(x => x.id === cfg.dock.id).buttons.map(b => (b.span ? b.span.c + 'x' + b.span.r : 0)) : null, ((cfg.pages.find(x => x.id === pg) || { buttons: [] }).buttons).map(b => (b.span ? b.span.c + 'x' + b.span.r : 0))]);
 // ---------- pareamento e estado da placa
+let profNoteKey = '';
+function profNote(p) {   // aviso fixo quando o perfil não coube na placa que se conectou
+  const n = p && p.notice, el = $('profnote'); if (!el) return;
+  const key = n ? n.board + '|' + n.created : ''; if (key === profNoteKey) return; profNoteKey = key;
+  el.hidden = !n; el.style.display = n ? 'flex' : 'none'; if (!n) return;
+  el.innerHTML = `<span>${t('O perfil «{from}» não cabe na placa {board}: {items}. Foi criado o perfil vazio «{created}» para ela.', { from: esc(n.from), board: esc(n.board), items: noFitText(n.items), created: esc(n.created) })}</span> <button type="button" id="pn_see">${t('Ver perfis')}</button><button type="button" id="pn_x">${t('Entendi')}</button>`;
+  $('pn_see').onclick = () => openSettings('profiles'); $('pn_x').onclick = async () => { await api('/api/profiles/dismiss', j('POST', {})); profNote({ notice: null }); };
+}
 async function status() {
   try {
     const s = await api('/api/status');
@@ -1196,6 +1225,7 @@ async function status() {
     pairLeft = s.pairing; $('pairbtn').textContent = s.pairing > 0 ? t('Pareando… {s} s (cancelar)', { s: s.pairing }) : t('Parear placa'); $('pairbtn').classList.toggle('primary', s.pairing > 0 || (!!s.unpaired_ip && !s.connected));
     frontNow = s.front || null; autoInfo = { enabled: s.enabled !== false, on: !!s.on }; updateFrontInfo(); if ($('auto_on') && document.activeElement !== $('auto_on')) $('auto_on').checked = autoInfo.enabled;
     pv = s.pv || {};
+    profNote(s.profile);
     if (cfg && s.rev !== undefined) {   // ícones de plugins mudam sozinhos: atualiza só a prévia que mudou (sem redesenhar a grade)
       if (lastRev !== null && s.rev !== lastRev) {
         const oldSt = JSON.stringify(st), oldLay = layoutSig(); cfg = await api('/api/config'); st = await api('/api/settings');

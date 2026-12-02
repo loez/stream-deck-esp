@@ -1,0 +1,24 @@
+# Perfis por placa
+
+*[English](en/PROFILES.md)*
+
+Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e fonte). Cada **tamanho de tela de placa** usa um perfil: a ES3C28P (320x240) e a Guition de 7" (1024x600), por exemplo, podem ter cada uma o seu. Só uma placa fica conectada por vez; quando você troca de placa, o servidor troca de perfil sozinho.
+
+## Como funciona
+- **Primeira vez:** a configuração que você já tinha vira o perfil **Principal** e fica ligada à placa que a usava.
+- **Placa de outro tamanho conecta:** o servidor monta uma **cópia** do perfil em uso para a grade dela. O original não muda.
+  - O que já cabe na grade fica onde está. Nas páginas em que algo não cabe, os botões com conteúdo são **reposicionados em ordem**, nos primeiros espaços livres (botões juntados grandes são reduzidos ao que a grade comporta).
+  - O servidor tenta a grade confortável (4x2 na ES3C28P) e, se não bastar, a maior que o tamanho mínimo de dedo permite (por exemplo 4x4).
+- **Não coube mesmo assim:** a placa recebe um **perfil vazio** do tamanho dela e a página mostra um aviso com a página, quantos botões ela tem e quantos cabem. Monte os botões nesse perfil (ou apague botões do original e use "Usar nesta placa" de novo).
+- **Voltar a uma placa já conhecida** usa o mesmo perfil de antes (não cria outro).
+
+## Gerenciar (Configurações → Perfis)
+- **Usar nesta placa:** liga um perfil existente à placa conectada. Se ele é de outro tamanho de tela, vira uma cópia compactada; se não couber, o erro pede para criar um perfil novo.
+- **Novo perfil:** vazio, ou cópia de outro (compactada para a placa conectada).
+- **Renomear** (edite o nome) e **apagar** (não dá para apagar o perfil em uso nem o último que sobrou).
+- Máximo de 12 perfis.
+
+## Detalhes
+- Os arquivos: o perfil Principal continua em `config.json` e `settings.json`; os outros ficam em `profiles/<id>/`; a ligação placa→perfil e o perfil ativo ficam em `profiles.json` (tudo na pasta de dados).
+- O idioma é do app, não do perfil. Plugins, modo autônomo, tokens e backup são do app inteiro; o **backup exporta e importa só o perfil em uso**.
+- Cópias de perfil copiam as imagens enviadas (cada perfil tem os próprios arquivos).

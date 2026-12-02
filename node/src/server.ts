@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { Bonjour } from 'bonjour-service';
 import { PORT, DATA, WEB, UPLOADS, TOKEN_FILE, NOMDNS, DEFAULT_NAMES } from './env.ts';
 import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage, DOCK_POS } from './config.ts';
+import { Profiles, boardKey } from './profiles.ts';
 import { BLOCKS, TEMPLATES, PROFILES, templateById, insertBlock, pack, packKeys, buildPage, profileFor, appForProfile } from './blocks.ts';
 import { limitsFor, parseSettings, parseScreen } from './settings.ts';
 import { tr, trBody, getLang, dictFor, LANG_NAMES } from './i18n.ts';
@@ -102,7 +103,7 @@ function deflated(raw: Buffer): Buffer {
   return z;
 }
 
-export function createServer(store: Store, host: PluginHost | null = null, focus: AutoSwitch | null = null): http.Server {
+export function createServer(store: Store, host: PluginHost | null = null, focus: AutoSwitch | null = null, profiles: Profiles = new Profiles(store)): http.Server {
   const send = (res: http.ServerResponse, code: number, body: unknown = '', ctype = 'application/json') => {
     const buf = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(trBody(body)));   // trBody: mensagens (erro, msg, why, toast) no idioma escolhido
     res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', Connection: 'close' });
@@ -202,7 +203,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
   const usb: UsbBridge | null = process.env.DECK_NOUSB || process.env.DECK_DRYRUN || (NOMDNS && !process.env.DECK_USB) ? null : startUsbBridge({ port: PORT, token: () => token, dataDir: DATA });
   /** Revisão do perfil autônomo (memoizada pela revisão da configuração + as configurações do modo autônomo): "0" = sem perfil. */
   let saMemo: { key: string; rev: string } | null = null;
-  const saRev = (): string => { const key = store.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + store.geom.cols + 'x' + store.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(store)?.rev ?? '0' }; return saMemo.rev; };
+  const saRev = (): string => { const key = profiles.reg.active + '|' + store.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + store.geom.cols + 'x' + store.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(store)?.rev ?? '0' }; return saMemo.rev; };
   /** Chamadas da placa exigem o token no cabeçalho X-Deck (sem ele: 401; uma placa ainda não pareada aparece como "aguardando pareamento"). */
   const boardOk = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
     if (safeEq(String(req.headers['x-deck'] || ''), token)) {
@@ -237,7 +238,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (p === '/api/deck') {   // placa: sempre a página atual
           if (!boardOk(req, res)) return;
           const sc = parseScreen(url.searchParams.get('w'), url.searchParams.get('h'), url.searchParams.get('ppi'));   // a placa informa a tela (firmware antigo não informa: fica a última conhecida)
-          if (sc && store.setScreen(sc)) console.log(`[placa] tela ${sc.w}x${sc.h} (${sc.ppi} ppi): grade recalculada`);
+          if (sc && profiles.onScreen(sc)) console.log(`[placa] tela ${sc.w}x${sc.h} (${sc.ppi} ppi): perfil "${profiles.active.name}", grade recalculada`);
           const via = req.headers['x-deck-via'] === 'usb' ? 'USB' : remote(req);   // pedido repetido pela ponte do cabo (usb.ts)
           if (board.ip !== via) console.log(`[placa] conectada: ${via}`);
           board.ip = via; board.ts = now(); hooks.lanPeer = () => (now() - board.ts < 120 ? board.ip ?? undefined : undefined);
@@ -318,7 +319,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
           return send(res, 200, { board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: board.press, ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
-            notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
+            profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
         if (p === '/api/notify/token') { if (!localOnly(req, res)) return; return send(res, 200, { token: notifyToken, port: PORT }); }   // mostrado na página para colar nas opções da extensão
@@ -340,6 +341,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           const k = ids(p, '/api/preview/', '.png'); if (!k) return send(res, 404, { erro: '?' });
           return send(res, 200, await renderPreview(store, k[0], k[1]), 'image/png');
         }
+        if (p === '/api/profiles') return send(res, 200, { active: profiles.active.id, board: boardKey(store.settings.screen), profiles: profiles.list(), notice: profiles.notice });
         if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen), stride: STRIDE, dock: store.cfg.dock ?? null });   // grade e fonte atuais + geometria resultante
         if (p === '/api/fit') return send(res, 200, fitLabel(slice(url.searchParams.get('text') ?? '', 0, 200), false, store.geom));   // como o texto ficará na placa
         return send(res, 404, { erro: 'não encontrado' });
@@ -446,8 +448,8 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           fs.writeFileSync(path.join(dir, `antes-da-importacao-${Date.now()}.json`), JSON.stringify(exportBackup(store, true)));   // rede de segurança (com segredos, só no disco do usuário como o config.json)
           fs.mkdirSync(UPLOADS, { recursive: true });
           for (const [n, buf] of Object.entries(parsed.files)) fs.writeFileSync(path.join(UPLOADS, n), buf);
-          const used = new Set(parsed.cfg.pages.flatMap((pg) => pg.buttons.map((b) => b.image)));
           store.replaceConfig(parsed.cfg);
+          const used = profiles.usedImages();   // imagens de TODOS os perfis (a limpeza de sobras não apaga as dos outros)
           try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }
           const sRes = parseSettings({ ...parsed.settings }, store.settings); if (typeof sRes !== 'string') store.setSettings(sRes);   // grade/fonte/idioma do backup (a tela da placa não)
           return send(res, 200, { ok: true, pages: parsed.cfg.pages.length });
@@ -621,6 +623,20 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           if (d.enabled === false) store.cfg.autoswitch = false; else delete store.cfg.autoswitch;
           store.cfg.rev++; store.save(); focus?.refresh(); return send(res, 200, { ok: true, enabled: d.enabled !== false });
         }
+        if (p === '/api/profiles/create' || p === '/api/profiles/use' || p === '/api/profiles/dismiss') {   // perfis: criar (vazio ou cópia), usar nesta placa, dispensar o aviso
+          let d: any; try { d = await readJson(req, 2000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const sc = store.settings.screen;
+          if (p === '/api/profiles/dismiss') { profiles.notice = null; return send(res, 200, { ok: true }); }
+          if (p === '/api/profiles/use') { const r = profiles.use(String(d.id ?? ''), sc); if ('erro' in r) return send(res, 400, r); profiles.notice = null; return send(res, 200, { ok: true, id: r.id }); }
+          const name = slice(strip(pyStr(d.name ?? '')), 0, 40) || tr('Perfil {n}', { n: profiles.reg.profiles.length + 1 });
+          if (profiles.reg.profiles.length >= 12) return send(res, 400, { erro: 'máximo de 12 perfis' });
+          if (d.copyFrom) {   // cópia de um perfil existente, compactada para a placa conectada (ou erro se não couber)
+            if (!profiles.get(String(d.copyFrom))) return send(res, 400, { erro: 'perfil inexistente' });
+            const r = profiles.copyFor(String(d.copyFrom), sc, name); if ('nofit' in r) return send(res, 400, { erro: 'não cabe nesta placa: crie um perfil vazio e monte os botões', nofit: r.nofit });
+            profiles.bind(sc, r.id); profiles.activate(r.id); profiles.notice = null; return send(res, 200, { ok: true, id: r.id });
+          }
+          const id = profiles.createEmpty(name, sc); profiles.bind(sc, id); profiles.activate(id); profiles.notice = null; return send(res, 200, { ok: true, id });
+        }
         if (p === '/api/pairing/start') { pairing.until = now() + 90; return send(res, 200, { ok: true, seconds: 90 }); }   // abre a janela de pareamento (90 s)
         if (p === '/api/pairing/stop') { pairing.until = 0; return send(res, 200, { ok: true }); }
         if (p === '/api/token/reset') {   // revoga o token: a placa deixa de ter acesso até ser pareada de novo
@@ -638,6 +654,11 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
       // ================= PUT =================
       if (method === 'PUT') {
         if (!localOnly(req, res)) return;
+        if (p.startsWith('/api/profiles/')) {   // renomear um perfil
+          let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const name = slice(strip(pyStr(d.name ?? '')), 0, 40);
+          return profiles.rename(decodeURIComponent(p.slice(14)), name) ? send(res, 200, { ok: true }) : send(res, 400, { erro: 'perfil inexistente ou nome vazio' });
+        }
         if (p === '/api/dock') {   // barra fixa: {pos: 'off' | 'bottom' | 'top' | 'left' | 'right'}
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           if (d.pos === 'off') store.setDock(null);
@@ -718,6 +739,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           if (!host) return send(res, 400, { erro: 'plugins desativados' });
           try { return send(res, 200, { ok: true, ...await host.removePlugin(decodeURIComponent(p.slice(13))) }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
         }
+        if (p.startsWith('/api/profiles/')) { const e = profiles.remove(decodeURIComponent(p.slice(14))); return e ? send(res, 400, { erro: e }) : send(res, 200, { ok: true }); }
         if (!p.startsWith('/api/page/')) return send(res, 404, { erro: 'não encontrado' });
         const pid = intOf(p.slice(10));
         if (pid === null || !store.getPage(pid)) return send(res, 404, { erro: '?' });

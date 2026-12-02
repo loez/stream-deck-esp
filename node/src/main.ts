@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { PORT, DATA, UPLOADS, CACHE } from './env.ts';
 import { Store } from './config.ts';
+import { Profiles } from './profiles.ts';
 import { NOPLUGINS, NOFOCUS } from './env.ts';
 import { AutoSwitch } from './focus.ts';
 import { PluginHost } from './plugins.ts';
@@ -14,11 +15,12 @@ process.on('uncaughtException', (e: NodeJS.ErrnoException) => {
 });
 fs.mkdirSync(UPLOADS, { recursive: true }); fs.mkdirSync(CACHE, { recursive: true });
 const store = new Store();
+const profiles = new Profiles(store);   // perfil por tamanho de tela de placa (profiles.json); volta ao perfil que estava ativo
 let host: PluginHost | null = NOPLUGINS ? null : new PluginHost(store);
 if (host && !(await host.start())) host = null;   // porta dos plugins ocupada: segue sem plugins
 const focus = NOFOCUS ? null : new AutoSwitch(store);
 focus?.start();
-const server = createServer(store, host, focus);
+const server = createServer(store, host, focus, profiles);
 // Rodando dentro do app (Electron): se o app morrer sem avisar, o servidor não fica órfão segurando a porta
 const parent = Number(process.env.DECK_PARENT_PID || 0);
 if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { console.log('app encerrado: servidor saindo'); process.exit(0); } }, 4000).unref();

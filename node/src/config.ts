@@ -41,7 +41,7 @@ export function restride(buttons: Button[], from: number, to: number): Button[] 
   return out;
 }
 
-function loadCfg(file: string, N: number): Config {
+export function loadCfg(file: string, N: number): Config {
   try {
     let c: any = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!('pages' in c)) {   // formato antigo (uma página só): vira a página "Principal"
@@ -74,7 +74,7 @@ export class Store {
   history: number[] = [];                    // páginas visitadas (ação "voltar"); só em memória
   dockRev: number[] = Array(MAX_SLOTS).fill(REV0 + 500_000);   // idem, para os botões da barra fixa: NÃO sobe a cada troca de página (a placa não baixa a barra de novo)
   viewRev: number[] = Array(MAX_SLOTS).fill(REV0);   // por slot: muda quando o que a placa deve mostrar naquele botão muda (troca de página ou edição da página atual)
-  readonly file: string;
+  file: string;                              // arquivo do perfil carregado (muda em loadFrom)
   settings: Settings; geom: Geom;            // grade e fonte escolhidas (settings.json, ao lado do config.json)
   constructor(file: string = CFG_FILE, settingsFile?: string) {
     this.file = file; this.settingsFile = settingsFile;
@@ -84,6 +84,15 @@ export class Store {
     if (!DEFAULT_NAMES && before !== STRIDE && fs.existsSync(file)) this.save();   // grava a configuração já migrada
   }
   private settingsFile?: string;
+  /** Troca o perfil carregado: guarda o atual e carrega a configuração e a grade de outros arquivos (o idioma é do app, não do perfil). Quem ouve onSave reconcilia plugins e páginas. */
+  loadFrom(file: string, settingsFile: string): void {
+    this.save();
+    const lang = this.settings.lang;
+    this.file = file; this.settingsFile = settingsFile;
+    this.settings = { ...loadSettings(settingsFile), ...(lang ? { lang } : {}) }; this.geom = geometry(this.settings);
+    this.cfg = loadCfg(file, slotCount(this.settings)); this.history = [];
+    this.bumpAll(); this.save();
+  }
   /** Slots guardados por página (4 x linhas). */
   get slots(): number { return slotCount(this.settings); }
   /** Índice do botão na placa (linha*colunas + coluna) -> slot da página; null se fora da grade. */

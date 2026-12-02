@@ -1,0 +1,177 @@
+// Perfis: cada perfil é um conjunto de páginas com a sua grade (config.json + settings.json). Cada MODELO de placa (tamanho da tela, ex. "320x240") usa um perfil;
+// ao conectar uma placa de outro tamanho, o servidor monta uma CÓPIA do perfil atual compactada para a grade dela. Se os botões não couberem, avisa e cria um perfil vazio.
+// O perfil "main" continua nos arquivos de sempre (data/config.json e data/settings.json); os outros ficam em data/profiles/<id>/.
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes, randomInt } from 'node:crypto';
+import { DATA, UPLOADS } from './env.ts';
+import { Store, emptyButton, newPage, loadCfg, STRIDE } from './config.ts';
+import type { Config, Page, Button } from './config.ts';
+import { DEFAULT_SETTINGS, DEFAULT_SCREEN, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
+import type { Settings, Screen } from './settings.ts';
+
+const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color);
+export type NoFit = { page: string; need: number; have: number };
+export type Adapted = { cfg: Config; moved: number } | { nofit: NoFit[] };
+
+/** Monta a configuração para a grade `tgt`: páginas cujos botões já cabem ficam como estão; nas outras, os botões com conteúdo são reposicionados em ordem,
+ *  ocupando o primeiro espaço livre (botões juntados são reduzidos se preciso). Não altera `cfg`. Se algum botão não couber, devolve onde faltou lugar. */
+export function adaptConfig(cfg: Config, tgt: Settings): Adapted {
+  const out: Config = structuredClone(cfg), cols = tgt.cols, rows = tgt.rows, slots = Math.max(slotCount(tgt), STRIDE * rows), nofit: NoFit[] = [];
+  const dk = out.dock, blocked = new Set<number>();   // células da grade tomadas pela barra fixa (índice linha*cols+coluna)
+  if (dk) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if ((dk.pos === 'bottom' && r === rows - 1) || (dk.pos === 'top' && r === 0) || (dk.pos === 'left' && c === 0) || (dk.pos === 'right' && c === cols - 1)) blocked.add(r * cols + c);
+  const grow = (pg: Page) => { while (pg.buttons.length < slots) pg.buttons.push(emptyButton()); };
+  let moved = 0;
+  for (const pg of out.pages) {
+    const items = pg.buttons.map((b, slot) => ({ b, slot })).filter((x) => used(x.b));
+    if (pg.dock) {   // a barra fixa guarda os botões numa linha (ou coluna) da página dela
+      const horiz = dk?.pos === 'bottom' || dk?.pos === 'top', n = horiz ? cols : rows, pos = (slot: number) => (horiz ? slot : slot / STRIDE);
+      const ok = items.every((x) => Number.isInteger(pos(x.slot)) && pos(x.slot) < n);
+      if (ok) { grow(pg); continue; }
+      if (items.length > n) { nofit.push({ page: pg.name, need: items.length, have: n }); continue; }
+      pg.buttons = Array.from({ length: slots }, emptyButton);
+      items.forEach((x, j) => { const b = x.b; delete b.span; pg.buttons[horiz ? j : j * STRIDE] = b; moved++; });
+      continue;
+    }
+    const fits = items.every(({ b, slot }) => { const c = slot % STRIDE, r = Math.floor(slot / STRIDE), s = b.span ?? { c: 1, r: 1 }; return c + s.c <= cols && r + s.r <= rows && !blocked.has(r * cols + c); });
+    if (fits) { grow(pg); continue; }
+    const taken = new Set<number>(blocked), place = (c: number, r: number): { col: number; row: number } | null => {
+      for (let row = 0; row + r <= rows; row++) for (let col = 0; col + c <= cols; col++) {
+        let free = true; for (let rr = 0; rr < r && free; rr++) for (let cc = 0; cc < c; cc++) if (taken.has((row + rr) * cols + col + cc)) { free = false; break; }
+        if (free) return { col, row };
+      }
+      return null;
+    };
+    const buttons: Button[] = Array.from({ length: slots }, emptyButton); let fail = false;
+    for (const { b } of items) {
+      let c = Math.min(b.span?.c ?? 1, cols), r = Math.min(b.span?.r ?? 1, rows), at = place(c, r);
+      if (!at && (c > 1 || r > 1)) { c = 1; r = 1; at = place(1, 1); }   // não coube juntado: tenta como botão simples
+      if (!at) { fail = true; break; }
+      for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) taken.add((at.row + rr) * cols + at.col + cc);
+      if (c > 1 || r > 1) b.span = { c, r }; else delete b.span;
+      buttons[at.row * STRIDE + at.col] = b; moved++;
+    }
+    if (fail) { nofit.push({ page: pg.name, need: items.length, have: cols * rows - blocked.size }); continue; }
+    pg.buttons = buttons;
+  }
+  return nofit.length ? { nofit } : { cfg: out, moved };
+}
+
+type Meta = { id: string; name: string };
+type Registry = { profiles: Meta[]; active: string; boards: Record<string, string> };   // boards: "320x240" -> id do perfil
+export type Notice = { kind: 'nofit'; from: string; board: string; created: string; items: NoFit[] };
+export const boardKey = (sc: Screen): string => `${sc.w}x${sc.h}`;
+
+/** Grade inicial de uma tela: telas bem maiores que a da ES3C28P usam o máximo que cabe; as pequenas, a grade padrão (4x2). */
+function defaultGrid(sc: Screen): { cols: number; rows: number } {
+  const lim = limitsFor(sc), big = sc.w * sc.h > 2 * DEFAULT_SCREEN.w * DEFAULT_SCREEN.h;
+  return big ? { cols: lim.cols[1], rows: lim.rows[1] } : { cols: Math.min(DEFAULT_SETTINGS.cols, lim.cols[1]), rows: Math.min(DEFAULT_SETTINGS.rows, lim.rows[1]) };
+}
+const slug = () => randomBytes(4).toString('hex');
+
+export class Profiles {
+  reg: Registry; notice: Notice | null = null;
+  private regFile: string;
+  readonly store: Store; readonly dir: string;
+  constructor(store: Store, dir: string = DATA) {
+    this.store = store; this.dir = dir;
+    this.regFile = path.join(dir, 'profiles.json');
+    let r: Registry | null = null;
+    try { const j = JSON.parse(fs.readFileSync(this.regFile, 'utf8')); if (Array.isArray(j.profiles) && j.profiles.length && typeof j.boards === 'object') r = j; } catch { /* sem registro: perfil único */ }
+    this.reg = r ?? { profiles: [{ id: 'main', name: 'Principal' }], active: 'main', boards: {} };
+    if (!r && fs.existsSync(this.files('main').settings)) this.reg.boards[boardKey(store.settings.screen)] = 'main';   // quem já usava o app: o perfil Principal pertence à placa da última grade salva
+    if (!this.reg.profiles.some((p) => p.id === this.reg.active)) this.reg.active = this.reg.profiles[0]!.id;
+    for (const [k, id] of Object.entries(this.reg.boards)) if (!this.reg.profiles.some((p) => p.id === id)) delete this.reg.boards[k];
+    const act = this.reg.active; if (act !== 'main' && this.files(act).cfg !== store.file) store.loadFrom(this.files(act).cfg, this.files(act).settings);   // reinício: volta ao perfil que estava ativo
+  }
+  files(id: string): { cfg: string; settings: string } { const d = id === 'main' ? this.dir : path.join(this.dir, 'profiles', id); return { cfg: path.join(d, 'config.json'), settings: path.join(d, 'settings.json') }; }
+  private saveReg(): void { const tmp = this.regFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.reg, null, 2)); fs.renameSync(tmp, this.regFile); }
+  get active(): Meta { return this.reg.profiles.find((p) => p.id === this.reg.active)!; }
+  get(id: string): Meta | undefined { return this.reg.profiles.find((p) => p.id === id); }
+  /** Dados de um perfil (o ativo vem da memória, os outros do disco). */
+  read(id: string): { cfg: Config; settings: Settings } {
+    if (id === this.reg.active) return { cfg: this.store.cfg, settings: this.store.settings };
+    const f = this.files(id), settings = { ...loadSettings(f.settings), ...(this.store.settings.lang ? { lang: this.store.settings.lang } : {}) };
+    return { cfg: loadCfg(f.cfg, slotCount(settings)), settings };
+  }
+  list() {
+    return this.reg.profiles.map((p) => { const d = this.read(p.id); return { id: p.id, name: p.name, active: p.id === this.reg.active, screen: boardKey(d.settings.screen), grid: `${d.settings.cols}x${d.settings.rows}`, pages: d.cfg.pages.filter((x) => !x.dock && x.parent === undefined).length, boards: Object.entries(this.reg.boards).filter(([, id]) => id === p.id).map(([k]) => k) }; });
+  }
+  /** Todos os arquivos de imagem usados por perfis (para a limpeza de sobras não apagar imagens de outro perfil). */
+  usedImages(): Set<string> { const s = new Set<string>(); for (const p of this.reg.profiles) for (const pg of this.read(p.id).cfg.pages) for (const b of pg.buttons) if (b.image) s.add(b.image); return s; }
+
+  private uniqueName(base: string): string { let n = base, i = 2; while (this.reg.profiles.some((p) => p.name === n)) n = `${base} ${i++}`; return n; }
+  /** Grava um perfil novo e devolve o id. As imagens enviadas são copiadas (cada perfil tem os próprios arquivos). */
+  private write(name: string, cfg: Config, settings: Settings): string {
+    const id = slug(), f = this.files(id); fs.mkdirSync(path.dirname(f.cfg), { recursive: true });
+    let seq = 0;
+    for (const pg of cfg.pages) pg.buttons.forEach((b, slot) => {
+      if (!b.image) return; const ext = path.extname(b.image) || '.png', nn = `p${pg.id}_b${slot}_${Date.now()}${seq++}${ext}`;
+      try { fs.copyFileSync(path.join(UPLOADS, b.image), path.join(UPLOADS, nn)); b.image = nn; b.imgrev = randomInt(1, 2 ** 30); } catch { b.image = null; }
+    });
+    fs.writeFileSync(f.cfg, JSON.stringify(cfg, null, 2)); saveSettings(settings, f.settings);
+    this.reg.profiles.push({ id, name: this.uniqueName(name) }); this.saveReg(); return id;
+  }
+  /** Grades candidatas para a tela `sc`, da mais confortável à maior que o tamanho mínimo do dedo permite (telas bem maiores que a de origem usam só a maior). */
+  private candidates(base: Settings, sc: Screen): Settings[] {
+    const lim = limitsFor(sc), font = Math.min(Math.max(base.font, lim.font[0]), lim.font[1]), mk = (cols: number, rows: number): Settings => ({ ...base, screen: sc, cols, rows, font });
+    if (sc.w * sc.h > base.screen.w * base.screen.h) return [mk(lim.cols[1], lim.rows[1])];
+    const cmf = mk(Math.min(base.cols, defaultGrid(sc).cols), Math.min(base.rows, defaultGrid(sc).rows)), max = mk(Math.min(base.cols, lim.cols[1]), Math.min(base.rows, lim.rows[1]));
+    return cmf.cols === max.cols && cmf.rows === max.rows ? [max] : [cmf, max];
+  }
+  /** Perfil vazio já no tamanho da tela. */
+  createEmpty(name: string, sc: Screen): string {
+    const { cols, rows } = defaultGrid(sc), settings: Settings = { ...DEFAULT_SETTINGS, lang: this.store.settings.lang, screen: sc, cols, rows, font: Math.min(Math.max(DEFAULT_SETTINGS.font, limitsFor(sc).font[0]), limitsFor(sc).font[1]) };
+    return this.write(name, { rev: 1, next_id: 2, current: 1, pages: [newPage(1, 'Principal', slotCount(settings))], stride: STRIDE }, settings);
+  }
+  /** Cópia do perfil `srcId` compactada para a tela `sc`. Devolve o id novo ou onde faltou lugar. */
+  copyFor(srcId: string, sc: Screen, name: string): { id: string; moved: number } | { nofit: NoFit[] } {
+    const src = this.read(srcId); let last: NoFit[] = [];
+    for (const tgt of this.candidates(src.settings, sc)) {   // tenta a grade confortável e, se não couber, a maior permitida
+      const r = adaptConfig(src.cfg, tgt);
+      if (!('nofit' in r)) return { id: this.write(name, r.cfg, tgt), moved: r.moved };
+      last = r.nofit;
+    }
+    return { nofit: last };
+  }
+  activate(id: string): void {
+    if (id === this.reg.active || !this.get(id)) return;
+    const f = this.files(id); this.store.loadFrom(f.cfg, f.settings); this.reg.active = id; this.saveReg();
+  }
+  bind(sc: Screen, id: string): void { this.reg.boards[boardKey(sc)] = id; this.saveReg(); }
+
+  /** Uma placa se apresentou com a tela `sc`: escolhe (ou cria) o perfil dela e o ativa. Devolve true se algo mudou. */
+  onScreen(sc: Screen): boolean {
+    const key = boardKey(sc), bound = this.reg.boards[key];
+    if (bound && this.get(bound)) { const sw = bound !== this.reg.active; this.activate(bound); return this.store.setScreen(sc) || sw; }
+    const cur = this.store.settings.screen;
+    if ((cur.w === sc.w && cur.h === sc.h) || !Object.values(this.reg.boards).includes(this.reg.active)) { this.bind(sc, this.reg.active); return this.store.setScreen(sc); }   // tela igual à do perfil ativo, ou perfil que ainda não é de nenhuma placa (instalação nova): a placa o adota
+    const from = this.active, r = this.copyFor(from.id, sc, `${from.name} (${key})`);
+    if ('nofit' in r) {   // não coube: a placa ganha um perfil vazio e o usuário é avisado
+      const nid = this.createEmpty(`${from.name} (${key})`, sc); this.bind(sc, nid); this.activate(nid);
+      this.notice = { kind: 'nofit', from: from.name, board: key, created: this.get(nid)!.name, items: r.nofit }; return true;
+    }
+    this.bind(sc, r.id); this.activate(r.id); this.notice = null; return true;
+  }
+  /** Usa o perfil `id` na placa de tela `sc`: se o perfil é de outro tamanho de tela, monta uma cópia compactada (ou devolve o erro). */
+  use(id: string, sc: Screen): { ok: true; id: string } | { erro: string; nofit?: NoFit[] } {
+    const p = this.get(id); if (!p) return { erro: 'perfil inexistente' };
+    const d = this.read(id);
+    if (d.settings.screen.w === sc.w && d.settings.screen.h === sc.h) { this.bind(sc, id); this.activate(id); this.store.setScreen(sc); return { ok: true, id }; }
+    const r = this.copyFor(id, sc, `${p.name} (${boardKey(sc)})`);
+    if ('nofit' in r) return { erro: `o perfil "${p.name}" não cabe nesta placa: crie um perfil novo`, nofit: r.nofit };
+    this.bind(sc, r.id); this.activate(r.id); return { ok: true, id: r.id };
+  }
+  rename(id: string, name: string): boolean { const p = this.get(id); if (!p || !name) return false; p.name = name; this.saveReg(); return true; }
+  remove(id: string): string | null {
+    const p = this.get(id); if (!p) return 'perfil inexistente';
+    if (id === this.reg.active) return 'não dá para apagar o perfil em uso: ative outro antes';
+    if (this.reg.profiles.length <= 1) return 'precisa existir ao menos um perfil';
+    const imgs = new Set(this.read(id).cfg.pages.flatMap((pg) => pg.buttons.map((b) => b.image).filter(Boolean) as string[]));
+    this.reg.profiles = this.reg.profiles.filter((x) => x.id !== id); for (const [k, v] of Object.entries(this.reg.boards)) if (v === id) delete this.reg.boards[k];
+    this.saveReg();
+    if (id !== 'main') fs.rmSync(path.dirname(this.files(id).cfg), { recursive: true, force: true }); else { fs.rmSync(this.files('main').cfg, { force: true }); }
+    const still = this.usedImages(); for (const f of imgs) if (!still.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true });
+    return null;
+  }
+}
