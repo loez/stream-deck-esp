@@ -28,6 +28,7 @@ extern "C" void *__wrap_esp_mbedtls_mem_calloc(size_t n, size_t s) {
 #include "usblink.h"
 #include "miniz.h"   // inflate da ROM (tinfl)
 #include "standalone.h"
+#include "logo.h"
 #include <time.h>
 #include "portal.h"   // tudo que é da placa (pinos, painel, toque, backlight) vive em src/board_<nome>.cpp
 #include "apps.h"     // lançador de apps opcional (partição factory): puxar da borda de cima volta para ele
@@ -144,7 +145,7 @@ static lv_font_t *fontAny(int px) {   // qualquer tamanho (relógio, telas grand
 // Telas desenhadas pela própria placa (portal de Wi-Fi, relógio do modo autônomo): medidas pensadas para 240 px de altura, escaladas pela altura da tela (ES3C28P: 1x; 600 px: 2,5x)
 static int uiS(int v) { return BOARD.h > 240 ? v * BOARD.h / 240 : v; }
 static bool g_demo = true;   // nomes de demonstração só até a primeira grade vinda do servidor
-static lv_image_dsc_t g_dsc[MAXBTN];
+static lv_image_dsc_t g_dsc[MAXBTN], g_logoDsc; static lv_obj_t *g_splash, *g_splashLbl;   // g_splash: logo da tela de espera (some quando chega a primeira grade)
 static lv_obj_t *g_btn[MAXBTN], *g_imgObj[MAXBTN], *g_overlay[MAXBTN], *g_lbl[MAXBTN], *g_bar[MAXBTN], *g_statusDot, *g_statusLbl, *g_pageLbl;
 static const char *DEMO_LABELS[8] = {"Mutar", "Câmera", "Música", "Terminal", "Luzes", "Gravar", "Chat", "Notas"};   // até o Mac mandar os reais
 
@@ -242,12 +243,21 @@ static void buildButton(int i) {
 static void buildUi() {
   lv_obj_t *scr = lv_screen_active();
   lv_obj_set_style_bg_color(scr, lv_color_hex(0x0B0B0D), 0); lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0); lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-  for (int i = 0; i < g_ui.n; i++) buildButton(i);
+  if (g_demo) {   // tela de espera: logo no centro, sem botões (ainda não há imagem nem ação)
+    g_logoDsc = {}; g_logoDsc.header.magic = LV_IMAGE_HEADER_MAGIC; g_logoDsc.header.cf = LV_COLOR_FORMAT_RGB565; g_logoDsc.header.w = LOGO_W; g_logoDsc.header.h = LOGO_H;
+    g_logoDsc.header.stride = LOGO_W * 2; g_logoDsc.data_size = sizeof logo_img; g_logoDsc.data = logo_img;
+    g_splash = lv_image_create(scr); lv_image_set_src(g_splash, &g_logoDsc); lv_image_set_scale(g_splash, BOARD.h > 240 ? 512 : 224);
+    lv_obj_remove_flag(g_splash, LV_OBJ_FLAG_CLICKABLE);
+    const int lh = LOGO_H * (BOARD.h > 240 ? 512 : 224) / 256, fs = uiS(16), off = GRID_Y / 2 - (fs + uiS(8)) / 2;   // logo + nome embaixo, os dois juntos centralizados na área livre
+    lv_obj_align(g_splash, LV_ALIGN_CENTER, 0, off);
+    g_splashLbl = lv_label_create(scr); lv_obj_set_style_text_font(g_splashLbl, fontAny(fs), 0); lv_obj_set_style_text_color(g_splashLbl, lv_color_hex(0xD8D8E0), 0);
+    lv_label_set_text(g_splashLbl, "Stream Deck ESP"); lv_obj_align(g_splashLbl, LV_ALIGN_CENTER, 0, off + lh / 2 + uiS(8) + fs / 2);
+  } else for (int i = 0; i < g_ui.n; i++) buildButton(i);
   g_statusDot = lv_obj_create(scr); lv_obj_set_size(g_statusDot, 9, 9); lv_obj_set_pos(g_statusDot, 10, 14);   // faixa de status: amarelo procurando, verde Mac ok, vermelho sem Mac
   lv_obj_set_style_radius(g_statusDot, LV_RADIUS_CIRCLE, 0); lv_obj_set_style_border_width(g_statusDot, 0, 0); lv_obj_set_style_bg_opa(g_statusDot, LV_OPA_COVER, 0);
   lv_obj_remove_flag(g_statusDot, LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(g_statusDot, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_style_bg_color(g_statusDot, lv_color_hex(0xFFB300), 0);
   g_statusLbl = lv_label_create(scr); lv_obj_set_style_text_font(g_statusLbl, fontFor(12), 0); lv_obj_set_style_text_color(g_statusLbl, lv_color_hex(0x9A9AA6), 0);
-  lv_label_set_text(g_statusLbl, "Procurando o Mac..."); lv_obj_set_pos(g_statusLbl, 26, 10);
+  lv_label_set_text(g_statusLbl, "Procurando o computador..."); lv_obj_set_pos(g_statusLbl, 26, 10);
   g_pageLbl = lv_label_create(scr); lv_obj_set_style_text_font(g_pageLbl, fontFor(12), 0); lv_obj_set_style_text_color(g_pageLbl, lv_color_hex(0xD8D8E0), 0);   // página atual (vem do servidor)
   lv_obj_set_width(g_pageLbl, 150); lv_obj_set_style_text_align(g_pageLbl, LV_TEXT_ALIGN_RIGHT, 0); lv_label_set_long_mode(g_pageLbl, LV_LABEL_LONG_CLIP); lv_label_set_text(g_pageLbl, ""); lv_obj_set_pos(g_pageLbl, SW - 10 - 150, 10);
 }
@@ -258,7 +268,7 @@ static void rebuildGrid(const Geom &ng, bool imgChg, uint32_t gen) {
   for (int i = 0; i < MAXBTN; i++) { animFree(i); if (g_animCmd[i] == 1 && g_animPend[i]) { g_animUsed -= g_animPendBytes[i]; heap_caps_free(g_animPend[i]); g_animPend[i] = nullptr; } g_animCmd[i] = 0; }   // animações da lista antiga não valem mais
   for (int i = 0; i < g_ui.n; i++) { lv_image_cache_drop(&g_dsc[i]); if (g_btn[i]) { lv_obj_delete(g_btn[i]); g_btn[i] = nullptr; g_bar[i] = nullptr; g_sf[i] = nullptr; g_wl[i] = nullptr; } g_slDrag[i] = false; g_slv[i] = 0; }
   if (imgChg) allocImages(ng);   // botões/tamanhos novos: novos buffers (fundo escuro até chegarem as imagens)
-  g_ui = ng; g_demo = false;
+  g_ui = ng; g_demo = false; if (g_splash) { lv_obj_delete(g_splash); lv_obj_delete(g_splashLbl); g_splash = g_splashLbl = nullptr; }
   for (lv_obj_t *o : {g_statusDot, g_statusLbl, g_pageLbl}) if (o) { if (ng.top >= GRID_Y) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }   // sem a faixa de status: esconde o ponto, o texto de conexão e o nome da página
   for (int i = 0; i < g_ui.n; i++) buildButton(i);
   g_uiGen = gen;   // a rede já pode baixar imagens para esta lista
@@ -286,6 +296,7 @@ static void applyPending() {
   if (g_geomReady) { uint32_t gen = g_pendGen; Geom ng = g_pendGeom; bool ic = g_geomImgChg; g_geomImgChg = false; g_geomReady = false; rebuildGrid(ng, ic, gen); }   // gen lido ANTES da geometria: se mudar de novo no meio, a rede espera a próxima refeita
   const int n = g_ui.n;
   for (int i = 0; i < n; i++) {
+    if (!g_btn[i]) { g_pendReady[i] = false; g_labelReady[i] = false; g_slReady[i] = false; g_flashReq[i] = 0; g_animCmd[i] = 0; continue; }   // tela de espera: ainda sem botões
     const size_t imgBytes = tileBytes(g_ui.t[i]);
     if (g_pendReady[i]) { if (g_img[i] && g_pend[i] && g_imgBytes[i] == imgBytes) memcpy(g_img[i], g_pend[i], imgBytes); g_pendReady[i] = false; lv_image_cache_drop(&g_dsc[i]); lv_obj_invalidate(g_imgObj[i]); }
     if (g_labelReady[i]) {
@@ -310,7 +321,7 @@ static void applyPending() {
   int st = g_status + (g_usbMode ? 10 : 0) + (g_saMode ? 20 : 0);
   if (st != lastSt) {
     lastSt = st; st = g_status; lv_obj_set_style_bg_color(g_statusDot, lv_color_hex(g_saMode ? 0x4FC3F7 : st == ST_OK ? 0x35D07F : st == ST_OFF ? 0xFF5C5C : st == ST_UNPAIRED ? 0xB388FF : 0xFFB300), 0);
-    lv_label_set_text(g_statusLbl, g_saMode ? g_saUi.tAuto : st == ST_OK ? (g_usbMode ? "Mac conectado (USB)" : "Mac conectado") : st == ST_OFF ? "Mac nao encontrado" : st == ST_UNPAIRED ? "Nao pareado: clique em Parear no Mac" : "Procurando o Mac...");
+    lv_label_set_text(g_statusLbl, g_saMode ? g_saUi.tAuto : st == ST_OK ? (g_usbMode ? "Conectado (USB)" : "Conectado") : st == ST_OFF ? "Computador nao encontrado" : st == ST_UNPAIRED ? "Nao pareado: clique em Parear no computador" : "Procurando o computador...");
   }
 }
 
@@ -553,10 +564,10 @@ static void sendPress(int pc) {   // pc = código da pressQ (ver PRESS_LONG)
   if (resp.length() && !deserializeJson(rd, resp)) { tt = rd["toast"] | ""; quiet = rd["quiet"] | false; }   // quiet: navegação (a tela inteira muda): sem aviso nem borda
   int ti = -1; for (int k = 0; k < g_net.n; k++) if (g_net.t[k].i == i) ti = k;   // posição do botão na lista
   char nm[64]; strlcpy(nm, ti >= 0 ? g_labelCur[ti] : "", sizeof nm); for (char *c = nm; *c; c++) if (*c == '\n') *c = ' ';   // nome em uma linha só
-  if (code == 401) { goUnpaired(); strlcpy(g_toastPend, "Placa nao pareada: clique em Parear no Mac", sizeof g_toastPend); g_toastReady = 2; }
+  if (code == 401) { goUnpaired(); strlcpy(g_toastPend, "Placa nao pareada: clique em Parear no computador", sizeof g_toastPend); g_toastReady = 2; }
   else if (code == 200 && quiet) { g_fail = 0; }
   else if (code == 200) { g_fail = 0; if (ti >= 0) g_flashReq[ti] = 1; if (tt[0]) strlcpy(g_toastPend, tt, sizeof g_toastPend); else snprintf(g_toastPend, sizeof g_toastPend, "%s: ok", nm); g_toastReady = 1; }
-  else { if (ti >= 0) g_flashReq[ti] = 2; if (tt[0]) strlcpy(g_toastPend, tt, sizeof g_toastPend); else snprintf(g_toastPend, sizeof g_toastPend, code <= 0 ? "%s: Mac nao respondeu" : "%s: falhou", nm); g_toastReady = 2; if (code <= 0) netFail(); }
+  else { if (ti >= 0) g_flashReq[ti] = 2; if (tt[0]) strlcpy(g_toastPend, tt, sizeof g_toastPend); else snprintf(g_toastPend, sizeof g_toastPend, code <= 0 ? "%s: computador nao respondeu" : "%s: falhou", nm); g_toastReady = 2; if (code <= 0) netFail(); }
   Serial.printf("[rede] toque %d -> http %d\n", i, code);
 }
 // Pareamento: o Mac só entrega a chave enquanto a janela "Parear placa" (90 s) estiver aberta na página de configuração.
@@ -693,7 +704,7 @@ static void netTask(void *) {
     if (!g_host.length()) { if (!discover()) { nap(2500); continue; } }
     if (!g_tok.length()) g_status = ST_UNPAIRED;
     if (g_status == ST_UNPAIRED) {   // tenta o pareamento a cada 2,5 s; toques não fazem nada até parear
-      int d; while (xQueueReceive(pressQ, &d, 0) == pdTRUE) { strlcpy(g_toastPend, "Placa nao pareada: clique em Parear no Mac", sizeof g_toastPend); g_toastReady = 2; }
+      int d; while (xQueueReceive(pressQ, &d, 0) == pdTRUE) { strlcpy(g_toastPend, "Placa nao pareada: clique em Parear no computador", sizeof g_toastPend); g_toastReady = 2; }
       tryPair(); if (g_status == ST_UNPAIRED) nap(2500); lastPoll = 0; continue;
     }
     { SlideEv se; while (xQueueReceive(slideQ, &se, 0) == pdTRUE) if (g_host.length()) sendSlide(se); }
