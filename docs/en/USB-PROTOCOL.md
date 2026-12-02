@@ -37,3 +37,8 @@ The board's **text logs** leave through the same port; the server ignores everyt
 - Test instances (`DECK_NOMDNS` without `DECK_USB`, `DECK_DRYRUN` or `DECK_NOUSB`) **do not open the USB port**: otherwise they would grab the real board. The Mac app starts the server with `DECK_NOMDNS=1` and therefore passes `DECK_USB=1`.
 - Without the `serialport` module (or without permission), the app carries on normally over Wi-Fi (`state: unavailable`).
 - Windows: the Windows 10/11 USB-Serial/JTAG driver usually works on its own; not validated on a real machine.
+
+## Images: content version and compression
+- The `img` field of each button in `/api/deck` is a **hash of the image content** (not a counter): identical buttons (empty ones, a repeated "Home") share the same version, so switching pages only downloads what really changed, and going back to a page already seen downloads nothing.
+- `GET /api/img/N.z` returns the same RGB565 as **raw deflate** (the board inflates it with the ROM's `tinfl`). If compression does not help, plain RGB565 is sent: a size equal to `width x height x 2` means "plain". A 21 KB empty button becomes ~160 B; an icon, ~2 KB. `/api/img/N.raw` still exists (old firmware, and the board falls back to it by itself if the server does not know `.z`).
+- The firmware shows each button **as soon as it arrives** (image and name together) instead of waiting for the whole page.

@@ -6,6 +6,7 @@ import { isAbsolute, levelOf, sliderAxis, sliderColor } from './slider.ts';
 import { widgetCanvas } from './widgets.ts';
 import { stateOf, stateTag } from './state.ts';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { createCanvas, loadImage, GlobalFonts, ImageData } from '@napi-rs/canvas';
 import { PNG } from 'pngjs';
@@ -340,6 +341,15 @@ export async function renderRaw(store: Store, pid: number, i: number, useSpan = 
   const buf = toRgb565(await renderButton(store, pid, i, useSpan));
   for (const k of [...rawCache.keys()]) if (k.startsWith(`${pid}:${i}:`)) rawCache.delete(k);
   rawCache.set(key, buf); return buf;
+}
+
+const revMemo = new WeakMap<Buffer, number>();
+/** Versão da imagem do botão pelo CONTEÚDO (hash dos pixels + tamanho): a placa só baixa de novo quando a imagem de verdade muda. Botões iguais (os vazios, o "Início" repetido) têm a mesma versão,
+ *  então trocar de página não rebaixa o que já está na tela; uma imagem que muda e volta ao que era também reaproveita. Nunca 0 (a placa usa 0 como "ainda não tenho"). */
+export async function rawRev(store: Store, pid: number, i: number, useSpan = true): Promise<number> {
+  const buf = await renderRaw(store, pid, i, useSpan); let v = revMemo.get(buf);
+  if (v === undefined) { v = (crypto.createHash('sha1').update(buf).digest().readUInt32BE(0) & 0x7fffffff) || 1; revMemo.set(buf, v); }
+  return v;
 }
 
 /** Como o botão aparece na placa (imagem + faixa do nome), em 2x (PNG). */

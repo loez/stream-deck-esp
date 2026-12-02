@@ -88,7 +88,7 @@ Sink Input #70
   r = await req('POST', '/api/page', { name: 'Outra' }); const p2 = r.json.id;
   await req('POST', `/api/current/${p2}`); d = await deck();
   check(d.buttons.find((b: any) => b.i === 40).img === rev0, 'trocar de página NÃO muda a versão da imagem da barra (a placa não baixa de novo)');
-  check(d.buttons.find((b: any) => b.i === 0).img !== pageRev0, 'a versão dos botões da página muda (outra página)');
+  check(d.buttons.find((b: any) => b.i === 0).img === pageRev0, 'botão vazio igual nas duas páginas mantém a versão (versão por conteúdo: nada a baixar)');
   check((await req('GET', '/api/img/40.raw', undefined, BOARD)).status === 200, 'a imagem do botão da barra é servida');
   r = await req('POST', '/api/press/41', undefined, BOARD);
   check(r.status === 200 && (await req('GET', '/api/config')).json.current !== p2, 'tocar no botão da barra executa a ação dele em qualquer página (Próxima)', JSON.stringify(r.json));

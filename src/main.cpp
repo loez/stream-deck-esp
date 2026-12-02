@@ -26,6 +26,7 @@ extern "C" void *__wrap_esp_mbedtls_mem_calloc(size_t n, size_t s) {
 
 #include "board.h"
 #include "usblink.h"
+#include "miniz.h"   // inflate da ROM (tinfl)
 #include "standalone.h"
 #include <time.h>
 #include "portal.h"   // tudo que é da placa (pinos, painel, toque, backlight) vive em src/board_<nome>.cpp
@@ -344,27 +345,52 @@ static void goUnpaired() {   // 401: o Mac não reconhece a chave (placa nova, o
   if (g_status != ST_UNPAIRED) Serial.println("[pareamento] o Mac recusou a chave: aguardando pareamento");
   g_status = ST_UNPAIRED; g_pendPage[0] = 0; g_pageCur[0] = 0; g_pageReady = true;
 }
+// Imagens compactadas (/api/img/N.z = RGB565 em deflate bruto; tamanho == w*h*2 significa "veio cru, sem ganho"): ícones sobre fundo liso encolhem 10-100x,
+// e o que limita o desenho é a vazão do cabo/Wi-Fi. O inflate é o tinfl da ROM do chip; o estado dele (~11 KB) fica no heap interno, fora da pilha da tarefa de rede.
+static uint8_t *g_zbuf = nullptr; static size_t g_zcap = 0;   // recebe a imagem compactada (PSRAM)
+static tinfl_decompressor *g_inf = nullptr;
+static bool g_noZ = false;   // servidor antigo (sem .z): usa .raw
+static bool zEnsure(size_t cap) {
+  if (g_zcap >= cap) return true;
+  heap_caps_free(g_zbuf); g_zbuf = (uint8_t *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM); g_zcap = g_zbuf ? cap : 0; return g_zbuf != nullptr;
+}
+static bool inflateTo(uint8_t *dst, size_t bytes, const uint8_t *src, size_t n) {
+  if (!g_inf) g_inf = (tinfl_decompressor *)heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!g_inf) return false;
+  tinfl_init(g_inf); size_t in = n, out = bytes;
+  const tinfl_status st = tinfl_decompress(g_inf, src, &in, dst, dst, &out, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+  return st == TINFL_STATUS_DONE && out == bytes;
+}
+static int imgGet(int t, const char *ext, uint8_t *dst, size_t cap, size_t *n) {   // GET /api/img/<i>.<ext> pelo cabo ou Wi-Fi: devolve o código HTTP (200 = *n bytes em dst)
+  *n = 0; char path[40]; snprintf(path, sizeof path, "/api/img/%d.%s", g_net.t[t].i, ext);
+  if (g_usbMode) return usbRequest(1, path, nullptr, 0, dst, cap, n, 3000);
+  HTTPClient http; http.setConnectTimeout(1500); http.setTimeout(3000); http.setUserAgent("StreamDeckESP/1");
+  http.begin(url(path)); http.addHeader("X-Deck", g_tok);   // addHeader DEPOIS do begin: begin() limpa os cabeçalhos
+  int code = http.GET(); REPLIED(code);
+  if (code == 200) { const int sz = http.getSize(); if (sz > 0 && (size_t)sz <= cap && http.getStream().readBytes((char *)dst, sz) == (size_t)sz) *n = sz; else code = -2; }
+  http.end(); return code;
+}
 static bool fetchImg(int t) {
   while (g_pendReady[t]) delay(10);   // espera o Core 1 consumir a anterior
   for (int w = 0; g_uiGen != g_netGen && w < 300; w++) delay(10);   // lista nova: espera o Core 1 refazer os buffers (até 3 s)
   if (g_uiGen != g_netGen) return false;
   if (xSemaphoreTake(g_imgMux, pdMS_TO_TICKS(1000)) != pdTRUE) return false;
-  const size_t bytes = tileBytes(g_net.t[t]); bool ok = false;
-  if (g_pend[t] && g_imgBytes[t] == bytes && g_usbMode) {   // pelo cabo
-    char path[40]; snprintf(path, sizeof path, "/api/img/%d.raw", g_net.t[t].i); size_t n = 0;
-    int code = usbRequest(1, path, nullptr, 0, g_pend[t], bytes, &n, 3000); ok = code == 200 && n == bytes;
-  } else if (g_pend[t] && g_imgBytes[t] == bytes) {
-    HTTPClient http; http.setConnectTimeout(1500); http.setTimeout(3000); http.setUserAgent("StreamDeckESP/1");
-    http.begin(url(("/api/img/" + String(g_net.t[t].i) + ".raw").c_str())); http.addHeader("X-Deck", g_tok);   // addHeader DEPOIS do begin: begin() limpa os cabeçalhos
-    int code = http.GET(); REPLIED(code);
-    if (code == 401) { http.end(); xSemaphoreGive(g_imgMux); goUnpaired(); return false; }
-    if (code == 200 && http.getSize() == bytes) ok = http.getStream().readBytes((char *)g_pend[t], bytes) == bytes;
-    http.end();
+  const size_t bytes = tileBytes(g_net.t[t]); bool ok = false; int code = 0; size_t n = 0;
+  if (g_pend[t] && g_imgBytes[t] == bytes) {
+    int zc = 0;
+    if (!g_noZ && zEnsure(bytes + 1024)) {
+      zc = code = imgGet(t, "z", g_zbuf, g_zcap, &n);
+      if (zc == 200) ok = n == bytes ? (memcpy(g_pend[t], g_zbuf, bytes), true) : inflateTo(g_pend[t], bytes, g_zbuf, n);
+    }
+    if (!ok && code != 401) {   // sem .z (servidor antigo), ou a descompactação falhou: o RGB565 cru
+      code = imgGet(t, "raw", g_pend[t], bytes, &n); ok = code == 200 && n == bytes;
+      if (ok && zc == 404) { g_noZ = true; Serial.println("[rede] servidor sem imagens compactadas: usando .raw"); }
+    }
   }
   xSemaphoreGive(g_imgMux);
-  return ok;   // o poll() libera todas as imagens/rótulos juntos para o Core 1 (troca de página sem "piscar" botão a botão)
+  if (code == 401) { goUnpaired(); return false; }
+  return ok;   // o poll() entrega cada botão ao Core 1 assim que chega (aparece conforme baixa)
 }
-// Baixa os quadros da animação do botão t (best-effort: se não couber no orçamento ou falhar, o botão fica estático)
 static bool fetchAnim(int t, int n) {
   if (n < 2 || n > ANIM_MAXF) return false;
   for (int w = 0; g_uiGen != g_netGen && w < 300; w++) delay(10);   // lista nova: espera o Core 1 refazer a tela
@@ -479,11 +505,15 @@ static void poll() {
   }
   const int nb = g_net.n;
   for (int i = 0; i < nb && i < (int)bs.size(); i++) if (g_net.t[i].sl && !g_net.t[i].slr) { g_slPend[i] = constrain((int)(bs[i]["sl"]["v"] | 0), 0, 1000); g_slReady[i] = true; }   // nível do servidor (volume atual): o Core 1 aplica, menos durante o arrasto
-  bool imgChg[MAXBTN] = {}, lblChg[MAXBTN] = {}; int newRev[MAXBTN] = {};
+  bool lblChg[MAXBTN] = {}; int nimg = 0;
   for (int i = 0; i < nb && i < (int)bs.size(); i++) {
-    const char *lb = bs[i]["label"] | ""; int rev = bs[i]["img"] | 0, fs = bs[i]["fs"] | 12; newRev[i] = rev;
+    const char *lb = bs[i]["label"] | ""; int rev = bs[i]["img"] | 0, fs = bs[i]["fs"] | 12;
     if (fs != g_fsCur[i] || strncmp(lb, g_labelCur[i], sizeof g_labelCur[i]) != 0) { strlcpy(g_pendLabel[i], lb, sizeof g_pendLabel[i]); g_pendFs[i] = fs; lblChg[i] = true; }
-    if (rev != g_imgRev[i]) { if (!fetchImg(i)) { if (g_status != ST_UNPAIRED) netFail(); return; } imgChg[i] = true; }   // falhou: nada é aplicado e tenta de novo na próxima consulta
+    if (rev != g_imgRev[i]) {
+      if (!fetchImg(i)) { if (g_status != ST_UNPAIRED) netFail(); return; }   // falhou: o que já chegou ficou aplicado (a versão foi guardada); o resto tenta de novo na próxima consulta
+      if (lblChg[i]) { strlcpy(g_labelCur[i], g_pendLabel[i], sizeof g_labelCur[i]); g_fsCur[i] = g_pendFs[i]; g_labelReady[i] = true; lblChg[i] = false; }   // imagem e nome do botão aparecem juntos, assim que chegam
+      g_imgRev[i] = rev; g_pendReady[i] = true; nimg++;
+    }
   }
   for (int i = 0; i < nb && i < (int)bs.size(); i++) {   // animações (GIF): best-effort, depois das imagens estáticas
     const int an = bs[i]["anim"]["n"] | 0, ar = bs[i]["anim"]["rev"] | 0;
@@ -492,11 +522,8 @@ static void poll() {
   }
   const char *pgName = doc["page"] | "";  bool pgChg = strncmp(pgName, g_pageCur, sizeof g_pageCur) != 0;
   if (pgChg) { strlcpy(g_pageCur, pgName, sizeof g_pageCur); strlcpy(g_pendPage, pgName, sizeof g_pendPage); g_pageReady = true; }
-  int nimg = 0;
-  for (int i = 0; i < nb; i++) {   // tudo baixado: libera junto
+  for (int i = 0; i < nb; i++)   // nomes que mudaram sem imagem nova (os com imagem já foram entregues acima)
     if (lblChg[i]) { strlcpy(g_labelCur[i], g_pendLabel[i], sizeof g_labelCur[i]); g_fsCur[i] = g_pendFs[i]; g_labelReady[i] = true; }
-    if (imgChg[i]) { g_imgRev[i] = newRev[i]; g_pendReady[i] = true; nimg++; }
-  }
   if (nimg) Serial.printf("[rede] %d imagem(ns) atualizada(s), pagina \"%s\"\n", nimg, g_pageCur);
   { const uint32_t srvT = doc["t"] | 0; if (srvT) saTimeFromServer(srvT); const char *want = doc["sa"] | ""; if (want[0]) saSync(want); }   // hora do servidor (sem internet) e perfil autônomo
 }

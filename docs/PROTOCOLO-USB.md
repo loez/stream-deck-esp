@@ -37,3 +37,8 @@ Os **logs de texto** da placa saem pela mesma porta; o servidor ignora tudo que 
 - Instâncias de teste (`DECK_NOMDNS` sem `DECK_USB`, `DECK_DRYRUN` ou `DECK_NOUSB`) **não abrem porta USB**: senão tomariam a placa de verdade. O app do Mac sobe o servidor com `DECK_NOMDNS=1` e por isso passa `DECK_USB=1`.
 - Sem o módulo `serialport` (ou sem permissão), o app segue normal pelo Wi-Fi (`state: unavailable`).
 - Windows: o driver USB-Serial/JTAG do Windows 10/11 costuma funcionar sozinho; não foi validado em máquina real.
+
+## Imagens: versão por conteúdo e compressão
+- O campo `img` de cada botão em `/api/deck` é um **hash do conteúdo** da imagem (não um contador): botões iguais (os vazios, o "Início" repetido) têm a mesma versão, então trocar de página só baixa o que mudou de verdade, e voltar a uma página já vista não baixa nada.
+- `GET /api/img/N.z` devolve o mesmo RGB565 em **deflate bruto** (a placa descompacta com o `tinfl` da ROM). Se a compressão não ajudar, vai o RGB565 cru: tamanho igual a `largura x altura x 2` significa "cru". Um botão vazio de 21 KB vira ~160 B; um ícone, ~2 KB. `/api/img/N.raw` continua existindo (firmware antigo, e a placa volta a ele sozinha se o servidor não conhecer `.z`).
+- O firmware mostra cada botão **assim que chega** (imagem e nome juntos), em vez de esperar a página inteira.
