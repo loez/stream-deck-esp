@@ -29,7 +29,7 @@ The board finds the app by mDNS (`_streamdeck._tcp`), downloads button images, a
 
 ## Supported hardware
 - **LCDWiki ES3C28P** (a.k.a. Fikra "Preta"): ESP32-S3, 2.8" 320×240 ILI9341 + FT6336G touch, 16 MB flash, 8 MB PSRAM — the reference board, tested. Default grid 4×2.
-- **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (JD9165) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — the "big board": grids up to 8×6 (48 buttons). Image, touch, Wi-Fi, pairing, USB cable and the large screen work; only the full test battery is pending ([notes and pitfalls](docs/en/hardware/JC1060P470.md)). The Release does **not** ship a binary for it: build with `pio run -e jc1060p470 -t upload` (careful: it writes the bootloader and partition table; back up the flash first). Only one board is connected at a time; each screen size uses its own [profile](docs/en/PROFILES.md).
+- **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (JD9165) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — the "big board": grids up to 8×6 (48 buttons). Image, touch, Wi-Fi, pairing, USB cable and the large screen: tested ([notes and pitfalls](docs/en/hardware/JC1060P470.md)). The Release does **not** ship a binary for it: build with `pio run -e jc1060p470 -t upload` (careful: it writes the bootloader and partition table; back up the flash first). Only one board is connected at a time; each screen size uses its own [profile](docs/en/PROFILES.md).
 - **Other boards:** the firmware is portable (one `src/board_<name>.cpp` per board). Needs an ESP32-S3 or ESP32-P4 with PSRAM and a touch screen. See [docs/en/ADAPT-BOARD.md](docs/en/ADAPT-BOARD.md).
 
 ## Quick start

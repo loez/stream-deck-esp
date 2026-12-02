@@ -29,7 +29,7 @@ A placa acha o app por mDNS (`_streamdeck._tcp`), baixa as imagens dos botões e
 
 ## Hardware suportado
 - **LCDWiki ES3C28P** (Fikra "Preta"): ESP32-S3, tela 2,8" 320×240 ILI9341 + toque FT6336G, 16 MB de flash, 8 MB de PSRAM — a placa de referência, testada. Grade padrão 4×2.
-- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — a "placa grande": grade de até 8×6 (48 botões). Imagem, toque, Wi-Fi, pareamento, cabo USB e a tela grande funcionam; falta só a bateria completa de testes ([notas e armadilhas](docs/hardware/JC1060P470.md)). A Release **não** traz binário dela: compile com `pio run -e jc1060p470 -t upload` (cuidado: grava bootloader e tabela de partições; faça antes o backup da flash). Só uma placa fica conectada por vez; cada tamanho de tela usa o seu [perfil](docs/PERFIS.md).
+- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — a "placa grande": grade de até 8×6 (48 botões). Imagem, toque, Wi-Fi, pareamento, cabo USB e a tela grande: testada ([notas e armadilhas](docs/hardware/JC1060P470.md)). A Release **não** traz binário dela: compile com `pio run -e jc1060p470 -t upload` (cuidado: grava bootloader e tabela de partições; faça antes o backup da flash). Só uma placa fica conectada por vez; cada tamanho de tela usa o seu [perfil](docs/PERFIS.md).
 - **Outras placas:** o firmware é portável (um `src/board_<nome>.cpp` por placa). Precisa de ESP32-S3 ou ESP32-P4 com PSRAM e tela de toque. Veja [docs/ADAPTAR-PLACA.md](docs/ADAPTAR-PLACA.md).
 
 ## Começando
