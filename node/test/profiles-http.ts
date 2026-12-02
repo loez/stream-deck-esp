@@ -47,6 +47,22 @@ async function main() {
   lst = (await req('GET', '/api/profiles')).json; check(lst.profiles.length === 2 && lst.active === 'main', 'sem perfil novo: volta ao Principal');
   d = await deck(320, 240, 143); lst = (await req('GET', '/api/profiles')).json; check(lst.profiles.length === 2 && lst.active !== 'main', 'e a pequena volta ao dela');
 
+  console.log('\n== backup e importação com perfis');
+  await deck(1024, 600, 160);
+  const bk = (await req('GET', '/api/backup')).json;
+  check(bk.profile?.name === 'Principal' && bk.profile.board === '1024x600', 'o backup diz de qual perfil e de qual tela veio', JSON.stringify(bk.profile));
+  d = await deck(320, 240, 143); const smallId = (await req('GET', '/api/profiles')).json.active;
+  const imp = (mode: string, body: unknown) => req('POST', '/api/backup' + (mode ? '?mode=' + mode : ''), body, { 'Content-Type': 'application/json' });
+  let r = await imp('', bk);
+  check(r.status === 200 && r.json.moved > 0 && r.json.grid === '4x2' && r.json.mode === 'replace', 'backup da placa grande na pequena: botões reposicionados para caber', JSON.stringify(r.json));
+  d = await deck(320, 240, 143); check(d.buttons.filter((b: any) => b.label).map((b: any) => b.label).join('') === 'ABC', 'e os 3 botões ficam visíveis na placa pequena', JSON.stringify(d.buttons.map((b: any) => b.label)));
+  lst = (await req('GET', '/api/profiles')).json; check(lst.profiles.length === 2 && lst.active === smallId, 'substituir mexeu só no perfil em uso (continuam 2 perfis)');
+  const mainCfg = (await req('GET', '/api/config')).json; void mainCfg;
+  r = await imp('new', bk); lst = (await req('GET', '/api/profiles')).json;
+  check(r.status === 200 && r.json.mode === 'new' && lst.profiles.length === 3 && lst.active !== smallId && lst.profiles.some((p: any) => p.name.startsWith('Principal')), 'importar como perfil novo: cria um terceiro perfil e o usa', JSON.stringify(r.json));
+  await deck(1024, 600, 160); check((await req('GET', '/api/config')).json.pages[0].buttons[30].label === 'C', 'o perfil Principal da placa grande continua intacto (botão na posição 30)');
+  await deck(320, 240, 143); await req('POST', '/api/profiles/use', { id: smallId });
+
   console.log('\n== não cabe');
   await deck(1024, 600, 160);
   for (let i = 0; i < 24; i++) await setBtn(pid, i * 2 + 1, 'x' + i);
@@ -58,6 +74,12 @@ async function main() {
   check(d.buttons.every((b: any) => !b.label), 'a placa pequena recebe um perfil vazio');
   const use = await req('POST', '/api/profiles/use', { id: 'main' });
   check(use.status === 400 && /crie um perfil novo/.test(use.json.erro) && use.json.nofit.length > 0, 'usar o Principal na placa pequena: erro pedindo perfil novo', JSON.stringify(use.json));
+  await deck(1024, 600, 160); const bigBk = (await req('GET', '/api/backup')).json; d = await deck(320, 240, 143);
+  const before = JSON.stringify((await req('GET', '/api/config')).json.pages.map((x: any) => x.buttons.map((y: any) => y.label))), nProf = (await req('GET', '/api/profiles')).json.profiles.length;
+  r = await imp('', bigBk);
+  check(r.status === 400 && /não cabe/.test(r.json.erro) && r.json.nofit.length > 0 && r.json.from.name === 'Principal', 'backup grande demais para a placa: recusado com a lista do que não coube', JSON.stringify(r.json).slice(0, 200));
+  check(JSON.stringify((await req('GET', '/api/config')).json.pages.map((x: any) => x.buttons.map((y: any) => y.label))) === before && (await req('GET', '/api/profiles')).json.profiles.length === nProf, 'e nada foi alterado (nem perfil novo)');
+  r = await imp('new', bigBk); check(r.status === 400, 'como perfil novo também é recusado quando não cabe');
   check((await req('POST', '/api/profiles/dismiss', {})).status === 200 && (await req('GET', '/api/status')).json.profile.notice === null, 'o aviso pode ser dispensado');
 
   console.log('\n== criar, renomear e reiniciar');

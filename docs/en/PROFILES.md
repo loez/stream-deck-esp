@@ -18,7 +18,13 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 - **Rename** (edit the name) and **delete** (you cannot delete the profile in use or the last one left).
 - At most 12 profiles.
 
+## Backup and import
+- **Export** saves only the profile in use (buttons, pages, images and grid) and records which profile and which screen it came from. Other profiles, plugins and standalone mode are not included.
+- **Import** fits the backup to the connected board's grid with the same rule as profiles: what fits stays where it is, the rest is repositioned in order. If it **does not fit**, the import is **refused** (nothing changes) and the page lists which pages did not fit and how many buttons they have; import again with the original-size board connected.
+- Two modes: **Replace the profile in use** (a copy of it is saved in `backups/` first) or **Import as a new profile** (creates a profile named after the backup and uses it on this board).
+- Backups made before profiles still work (they just carry no profile name).
+
 ## Details
 - Files: the Principal profile stays in `config.json` and `settings.json`; the others live in `profiles/<id>/`; the board→profile links and the active profile are in `profiles.json` (all in the data folder).
-- The language belongs to the app, not the profile. Plugins, standalone mode, tokens and backup are app-wide; **backup exports and imports only the profile in use**.
+- The language belongs to the app, not the profile. Plugins, standalone mode and tokens are app-wide.
 - Copying a profile copies the uploaded images (each profile has its own files).

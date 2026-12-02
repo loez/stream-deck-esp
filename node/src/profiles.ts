@@ -119,6 +119,17 @@ export class Profiles {
     const cmf = mk(Math.min(base.cols, defaultGrid(sc).cols), Math.min(base.rows, defaultGrid(sc).rows)), max = mk(Math.min(base.cols, lim.cols[1]), Math.min(base.rows, lim.rows[1]));
     return cmf.cols === max.cols && cmf.rows === max.rows ? [max] : [cmf, max];
   }
+  /** Encaixa uma configuração (importada) na grade da placa `sc`: usa a grade do próprio `base` se a tela comporta; senão tenta a confortável e a maior permitida. Não grava nada. */
+  fit(cfg: Config, base: Settings, sc: Screen): { cfg: Config; settings: Settings; moved: number } | { nofit: NoFit[] } {
+    const lim = limitsFor(sc), own: Settings = { ...base, screen: sc, font: Math.min(Math.max(base.font, lim.font[0]), lim.font[1]) };
+    const list = base.cols <= lim.cols[1] && base.rows <= lim.rows[1] ? [own] : this.candidates(own, sc); let last: NoFit[] = [];
+    for (const s of list) { const r = adaptConfig(cfg, s); if (!('nofit' in r)) return { cfg: r.cfg, settings: s, moved: r.moved }; last = r.nofit; }
+    return { nofit: last };
+  }
+  /** Cria um perfil a partir de uma configuração importada (já encaixada por fit), liga à placa e o ativa. As imagens precisam já estar em uploads/. */
+  addImported(name: string, fitted: { cfg: Config; settings: Settings }, sc: Screen): string {
+    const id = this.write(name, fitted.cfg, fitted.settings); this.bind(sc, id); this.activate(id); this.notice = null; return id;
+  }
   /** Perfil vazio já no tamanho da tela. */
   createEmpty(name: string, sc: Screen): string {
     const { cols, rows } = defaultGrid(sc), settings: Settings = { ...DEFAULT_SETTINGS, lang: this.store.settings.lang, screen: sc, cols, rows, font: Math.min(Math.max(DEFAULT_SETTINGS.font, limitsFor(sc).font[0]), limitsFor(sc).font[1]) };

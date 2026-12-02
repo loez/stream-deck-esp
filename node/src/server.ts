@@ -324,7 +324,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
         if (p === '/api/notify/token') { if (!localOnly(req, res)) return; return send(res, 200, { token: notifyToken, port: PORT }); }   // mostrado na página para colar nas opções da extensão
         if (p === '/api/backup') {   // exporta a configuração (botões, páginas, imagens, grade) num arquivo; ?secrets=1 inclui tokens e senhas
-          const body = Buffer.from(JSON.stringify(exportBackup(store, url.searchParams.get('secrets') === '1'))), stamp = new Date().toISOString().slice(0, 10);
+          const body = Buffer.from(JSON.stringify(exportBackup(store, url.searchParams.get('secrets') === '1', { name: profiles.active.name, board: boardKey(store.settings.screen) }))), stamp = new Date().toISOString().slice(0, 10);
           res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="stream-deck-esp-backup-${stamp}.json"`, 'Cache-Control': 'no-store', Connection: 'close' }); return res.end(body);
         }
         if (p === '/api/icones') return send(res, 200, iconIndex());   // pacote local de ícones: índice de busca/categorias (nada vem da internet)
@@ -440,19 +440,27 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           const k = ids(p, '/api/test/'); if (!k) return send(res, 404, { erro: '?' });
           const [ok, msg] = await runAction(store, k[0], k[1]); return send(res, 200, { ok, msg });
         }
-        if (p === '/api/backup') {   // importa um backup: guarda uma cópia da configuração atual em backups/, troca tudo e a placa relê
+        if (p === '/api/backup') {   // importa um backup (?mode=new: como perfil novo; senão substitui o perfil em uso). O backup é encaixado na grade da placa conectada; se não couber, recusa sem mudar nada
           if (!needType(req, res, /application\/json/i)) return;
           let parsed: ReturnType<typeof parseBackup>;
           try { parsed = parseBackup(await readJson(req, 300 * 1024 * 1024), store.slots); } catch (e) { return send(res, 400, { erro: e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'arquivo de backup inválido' }); }
+          const asNew = url.searchParams.get('mode') === 'new', sc = store.settings.screen, bs = parsed.settings as Record<string, unknown>;
+          const okFields = parseSettings({ font: bs.font, status: bs.status, ...(bs.lang !== undefined ? { lang: bs.lang } : {}) }, store.settings), grid = (v: unknown, cur: number) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 12 ? (v as number) : cur);
+          const base = { ...(typeof okFields === 'string' ? store.settings : okFields), cols: grid(bs.cols, store.settings.cols), rows: grid(bs.rows, store.settings.rows) };
+          const fitted = profiles.fit(parsed.cfg, base, sc);
+          if ('nofit' in fitted) return send(res, 400, { erro: 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
           const dir = path.join(DATA, 'backups'); fs.mkdirSync(dir, { recursive: true });
-          fs.writeFileSync(path.join(dir, `antes-da-importacao-${Date.now()}.json`), JSON.stringify(exportBackup(store, true)));   // rede de segurança (com segredos, só no disco do usuário como o config.json)
+          fs.writeFileSync(path.join(dir, `antes-da-importacao-${Date.now()}.json`), JSON.stringify(exportBackup(store, true, { name: profiles.active.name, board: boardKey(sc) })));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
           fs.mkdirSync(UPLOADS, { recursive: true });
           for (const [n, buf] of Object.entries(parsed.files)) fs.writeFileSync(path.join(UPLOADS, n), buf);
-          store.replaceConfig(parsed.cfg);
+          let name = profiles.active.name;
+          if (asNew) {
+            if (profiles.reg.profiles.length >= 12) return send(res, 400, { erro: 'máximo de 12 perfis' });
+            name = parsed.profile.name ?? tr('Importado'); profiles.addImported(name, fitted, sc);
+          } else { store.replaceConfig(fitted.cfg); store.setSettings({ ...fitted.settings, screen: sc }); }
           const used = profiles.usedImages();   // imagens de TODOS os perfis (a limpeza de sobras não apaga as dos outros)
           try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }
-          const sRes = parseSettings({ ...parsed.settings }, store.settings); if (typeof sRes !== 'string') store.setSettings(sRes);   // grade/fonte/idioma do backup (a tela da placa não)
-          return send(res, 200, { ok: true, pages: parsed.cfg.pages.length });
+          return send(res, 200, { ok: true, pages: fitted.cfg.pages.length, moved: fitted.moved, grid: `${fitted.settings.cols}x${fitted.settings.rows}`, profile: profiles.active.name, mode: asNew ? 'new' : 'replace', from: parsed.profile });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/favicon')) {   // ação "Abrir um site": baixa o ícone do próprio site (favicon.ts) e o usa como imagem do botão
           const k = ids(p, '/api/button/', '/favicon'); if (!k) return send(res, 404, { erro: '?' });

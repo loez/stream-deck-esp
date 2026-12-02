@@ -18,7 +18,13 @@ Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e font
 - **Renomear** (edite o nome) e **apagar** (não dá para apagar o perfil em uso nem o último que sobrou).
 - Máximo de 12 perfis.
 
+## Backup e importação
+- **Exportar** salva só o perfil em uso (botões, páginas, imagens e grade) e registra de qual perfil e de qual tela ele veio. Os outros perfis, plugins e o modo autônomo não entram.
+- **Importar** encaixa o backup na grade da placa conectada, com a mesma regra dos perfis: o que cabe fica onde está, o resto é reposicionado em ordem. Se **não couber**, a importação é **recusada** (nada muda) e a página mostra quais páginas não couberam e quantos botões elas têm; importe então com a placa do tamanho original conectada.
+- Dois modos: **Substituir o perfil em uso** (guarda antes uma cópia dele em `backups/`) ou **Importar como perfil novo** (cria um perfil com o nome do backup e o usa nesta placa).
+- Backups feitos antes dos perfis continuam funcionando (só não trazem o nome do perfil).
+
 ## Detalhes
 - Os arquivos: o perfil Principal continua em `config.json` e `settings.json`; os outros ficam em `profiles/<id>/`; a ligação placa→perfil e o perfil ativo ficam em `profiles.json` (tudo na pasta de dados).
-- O idioma é do app, não do perfil. Plugins, modo autônomo, tokens e backup são do app inteiro; o **backup exporta e importa só o perfil em uso**.
+- O idioma é do app, não do perfil. Plugins, modo autônomo e tokens são do app inteiro.
 - Cópias de perfil copiam as imagens enviadas (cada perfil tem os próprios arquivos).

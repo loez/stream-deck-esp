@@ -24,7 +24,8 @@ function stripSecrets(a: any): any {
   return o;
 }
 
-export function exportBackup(store: Store, secrets: boolean): Record<string, unknown> {
+export type BackupProfile = { name: string; board: string };   // de qual perfil e de qual tamanho de tela é o backup
+export function exportBackup(store: Store, secrets: boolean, profile?: BackupProfile): Record<string, unknown> {
   const cfg: Config = JSON.parse(JSON.stringify(store.cfg));
   const files: Record<string, string> = {};
   for (const pg of cfg.pages) for (const b of pg.buttons) {
@@ -33,11 +34,11 @@ export function exportBackup(store: Store, secrets: boolean): Record<string, unk
     if (b.image && IMG.test(b.image)) { try { files[b.image] = fs.readFileSync(path.join(UPLOADS, b.image)).toString('base64'); } catch { b.image = null; } }
   }
   const { screen: _screen, ...settings } = store.settings;   // a tela é da placa conectada, não do backup
-  return { format: BACKUP_FORMAT, version: 1, created: new Date().toISOString(), secrets, settings, config: cfg, files };
+  return { format: BACKUP_FORMAT, version: 1, created: new Date().toISOString(), secrets, ...(profile ? { profile } : {}), settings, config: cfg, files };
 }
 
 /** Confere o arquivo e devolve a configuração limpa + as imagens; lança Error com a razão (em português). */
-export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: Record<string, Buffer>; settings: Record<string, unknown> } {
+export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: Record<string, Buffer>; settings: Record<string, unknown>; profile: Partial<BackupProfile> } {
   const d = raw as any;
   if (!d || typeof d !== 'object' || d.format !== BACKUP_FORMAT) throw new Error('este arquivo não é um backup do Stream Deck ESP');
   if (d.version !== 1) throw new Error('versão de backup não suportada');
@@ -75,5 +76,6 @@ export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: 
   const cur = ids.has(c.current) && !pages.find((p) => p.id === c.current)?.dock ? c.current : pages.find((p) => p.parent === undefined && !p.dock)?.id ?? pages[0]!.id;
   const cfg: Config = { rev: 1, next_id: Math.max(Number(c.next_id) || 0, ...pages.map((p) => p.id + 1)), current: cur, pages, ...(c.autoswitch === false ? { autoswitch: false } : {}), stride: STRIDE };
   if (c.dock && typeof c.dock === 'object' && (DOCK_POS as readonly string[]).includes(c.dock.pos) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
-  return { cfg, files, settings: d.settings && typeof d.settings === 'object' ? d.settings : {} };
+  const pr = d.profile && typeof d.profile === 'object' ? d.profile : {};
+  return { cfg, files, settings: d.settings && typeof d.settings === 'object' ? d.settings : {}, profile: { ...(typeof pr.name === 'string' && pr.name.trim() ? { name: pr.name.trim().slice(0, 40) } : {}), ...(typeof pr.board === 'string' && /^\d{3,4}x\d{3,4}$/.test(pr.board) ? { board: pr.board } : {}) } };
 }

@@ -1012,25 +1012,28 @@ async function drawProfilesPane() {
   $('pf_new').onclick = async () => { const x = await api('/api/profiles/create', j('POST', { name: $('pf_name').value, copyFrom: $('pf_from').value || undefined })); if (x.erro) return msg(esc(x.erro) + (x.nofit ? ': ' + noFitText(x.nofit) : ''), true); done(); };
 }
 // ---------- Backup: exporta/importa botões, páginas, imagens e a grade num único arquivo
-function drawBackupPane() {
-  const box = $('set_backup');
-  box.innerHTML = `<h3>${t('Exportar')}</h3><div class="note">${t('Salva os botões, as páginas, as imagens enviadas e a grade num arquivo. Plugins e o modo autônomo não entram.')}</div>
+async function drawBackupPane() {
+  const box = $('set_backup'), pr = await api('/api/profiles'), cur = pr.profiles.find(p => p.id === pr.active);
+  box.innerHTML = `<h3>${t('Exportar')}</h3><div class="note">${t('Salva os botões, as páginas, as imagens enviadas e a grade do perfil em uso («{p}», placa {b}) num arquivo. Os outros perfis, os plugins e o modo autônomo não entram.', { p: esc(cur.name), b: esc(pr.board) })}</div>
     <label class="chk"><input type="checkbox" id="bk_sec"> ${t('Incluir tokens e senhas (Home Assistant, MQTT)')}</label><div class="note">${t('Sem esta opção os tokens e senhas ficam de fora: depois de importar, é preciso digitá-los de novo. Guarde o arquivo com cuidado se incluí-los.')}</div>
     <div class="row" style="margin:10px 0 18px"><a id="bk_dl" href="/api/backup?secrets=0" download><button class="primary">${t('Exportar backup')}</button></a></div>
-    <h3>${t('Importar')}</h3><div class="note">${t('Substitui TODOS os botões e páginas atuais pelos do arquivo. Uma cópia da configuração atual é guardada na pasta backups/ antes de trocar.')}</div>
+    <h3>${t('Importar')}</h3><div class="note">${t('O backup é encaixado na grade da placa conectada ({b}): se os botões não couberem, a importação é recusada e nada muda. Você pode substituir o perfil em uso («{p}») ou importar como um perfil novo. Antes de substituir, uma cópia do perfil em uso é guardada na pasta backups/.', { p: esc(cur.name), b: esc(pr.board) })}</div>
     <div class="row"><button id="bk_pick">${t('Escolher arquivo de backup…')}</button><input type="file" id="bk_file" accept=".json,application/json" hidden></div><div id="bk_ask"></div><div class="msg" id="bk_msg"></div>`;
   $('bk_sec').onchange = (e) => { $('bk_dl').href = '/api/backup?secrets=' + (e.target.checked ? 1 : 0); };
   $('bk_pick').onclick = () => $('bk_file').click();
-  $('bk_file').onchange = (e) => {
+  $('bk_file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    $('bk_ask').innerHTML = `<div class="row" style="margin-top:12px;align-items:center"><span style="font-size:13px">${t('Substituir a configuração atual por "{n}"?', { n: esc(f.name) })}</span><button class="danger" id="bk_yes">${t('Substituir')}</button><button id="bk_no">${t('Cancelar')}</button></div>`;
+    let from = ''; try { const bk = JSON.parse(await f.text()); if (bk.profile) from = ' ' + t('(perfil «{p}», placa {b})', { p: esc(bk.profile.name || '?'), b: esc(bk.profile.board || '?') }); } catch { /* o servidor avisa se não for um backup */ }
+    $('bk_ask').innerHTML = `<div style="margin-top:12px;font-size:13px">${t('Importar "{n}"?', { n: esc(f.name) })}${from}</div><div class="row" style="margin-top:8px;align-items:center"><button class="danger" id="bk_yes">${t('Substituir o perfil em uso')}</button><button id="bk_new">${t('Importar como perfil novo')}</button><button id="bk_no">${t('Cancelar')}</button></div>`;
     $('bk_no').onclick = () => { $('bk_ask').innerHTML = ''; $('bk_file').value = ''; };
-    $('bk_yes').onclick = async () => {
+    const go = (mode) => async () => {
       $('bk_ask').innerHTML = ''; const m = $('bk_msg'); m.className = 'msg'; m.textContent = t('Importando...');
-      const r = await api('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
-      $('bk_file').value = ''; if (r.erro) { m.className = 'msg bad'; m.textContent = r.erro; return; }
-      await load(); m.className = 'msg ok'; m.textContent = t('Backup importado: {n} página(s).', { n: r.pages });
+      const r = await api('/api/backup' + (mode === 'new' ? '?mode=new' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
+      $('bk_file').value = ''; if (r.erro) { m.className = 'msg bad'; m.innerHTML = esc(r.erro) + (r.nofit ? ': ' + noFitText(r.nofit) : ''); return; }
+      await load(); m.className = 'msg ok'; m.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '');
+      drawBackupPane();
     };
+    $('bk_yes').onclick = go('replace'); $('bk_new').onclick = go('new');
   };
 }
 // ---------- Modo autônomo: o que a placa faz sozinha quando o app/PC não está disponível (relógio de mesa + botões de casa inteligente que ela executa)
