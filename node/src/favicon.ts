@@ -82,17 +82,19 @@ export async function fetchSiteIcon(raw: unknown): Promise<Image> {
   throw new FaviconError('não encontrei o ícone deste site');
 }
 
-/** Luminância média (0-1) dos pixels opacos: logos escuros precisam de fundo claro. */
-function darkness(im: Image): number {
+const BG_DARK = [0x2b, 0x2f, 0x3f] as const;
+/** O ícone "some" no fundo escuro? Conta os pixels opacos parecidos com o fundo (logo preto do GitHub, da Apple...): se forem a maioria, o botão ganha fundo claro.
+ *  Não usa a luminância média: um vermelho vivo (YouTube) tem luminância baixa e, ainda assim, aparece muito bem no escuro. */
+function blendsIn(im: Image): boolean {
   const s = 32, cv = createCanvas(s, s), c = cv.getContext('2d'); c.drawImage(im, 0, 0, s, s);
-  const d = c.getImageData(0, 0, s, s).data; let sum = 0, n = 0;
-  for (let k = 0; k < d.length; k += 4) if (d[k + 3]! > 128) { sum += (0.2126 * d[k]! + 0.7152 * d[k + 1]! + 0.0722 * d[k + 2]!) / 255; n++; }
-  return n ? sum / n : 1;
+  const d = c.getImageData(0, 0, s, s).data; let near = 0, n = 0;
+  for (let k = 0; k < d.length; k += 4) if (d[k + 3]! > 128) { n++; if (Math.hypot(d[k]! - BG_DARK[0], d[k + 1]! - BG_DARK[1], d[k + 2]! - BG_DARK[2]) < 100) near++; }
+  return n > 0 && near / n > 0.5;
 }
 /** Desenha o ícone centralizado num botão W x H (px), acima da faixa do nome (bar px, 0 = sem nome). Fundo escuro; claro se o ícone for escuro. Devolve PNG (2x, como o envio de imagem). */
 export function composeIcon(im: Image, W: number, H: number, bar = 0): Buffer {
   const k = 2, w = W * k, h = H * k, cv = createCanvas(w, h), c = cv.getContext('2d');
-  c.fillStyle = darkness(im) < 0.3 ? '#eef0f6' : '#2b2f3f'; c.fillRect(0, 0, w, h);
+  c.fillStyle = blendsIn(im) ? '#eef0f6' : '#2b2f3f'; c.fillRect(0, 0, w, h);
   const room = h - bar * k, side = Math.min(w, room) * 0.62, sc = side / Math.max(im.width, im.height), dw = im.width * sc, dh = im.height * sc;
   c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
   c.drawImage(im, (w - dw) / 2, (room - dh) / 2, dw, dh);

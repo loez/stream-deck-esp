@@ -67,6 +67,8 @@ async function main() {
 
   section('desenho no botão');
   const dark = await fetchSiteIcon(`${base}/dark`), light = await fetchSiteIcon(`${base}/c`);
+  const red = await fetchSiteIcon(`${base}/a`), br = await loadImage(composeIcon(red, 100, 80));   // vermelho vivo (como o YouTube): aparece bem no escuro
+  check((await px(br, 2, 2))[0] < 80, 'ícone vermelho vivo mantém o fundo escuro (não é "escuro" só por ter pouca luminância)');
   const bd = await loadImage(composeIcon(dark, 100, 80)), bl = await loadImage(composeIcon(light, 100, 80, 30));
   check(bd.width === 200 && bd.height === 160 && (await px(bd, 2, 2))[0] > 200, 'logo escuro ganha fundo claro (tamanho do botão x2)');
   check((await px(bl, 2, 2))[0] < 80 && (await px(bl, 100, 50))[1] === 170 && (await px(bl, 100, 150))[0] < 80, 'ícone colorido: fundo escuro; centralizado acima da faixa do nome');
