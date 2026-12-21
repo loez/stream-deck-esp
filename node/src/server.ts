@@ -696,6 +696,8 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
             }
           }
           const pages = store.cfg.pages, pg = store.getPage(pid)!;
+          if (d.home === true && (pg.parent !== undefined || pg.dock || pg.tmp)) return send(res, 400, { erro: 'esta página não pode ser a principal' });
+          if (d.home === true) store.cfg.home = pid;
           if (apps) { if (apps.length) pg.apps = apps; else delete pg.apps; }
           if ('name' in d) { const nm = slice(strip(pyStr(d.name)), 0, PAGE_NAME_MAX); if (nm) pg.name = nm; }
           if ('autoBack' in d && pg.parent !== undefined) { if (d.autoBack === true) pg.autoBack = true; else delete pg.autoBack; }   // só vale em subpasta
@@ -758,6 +760,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         for (const bb of pg.buttons) if (bb.image) fs.rmSync(path.join(UPLOADS, bb.image), { force: true });
         store.cfg.pages.splice(store.cfg.pages.indexOf(pg), 1); store.history = store.history.filter((h) => h !== pid);
         if (store.cfg.current === pid) { store.cfg.current = store.topPages()[0]!.id; store.bumpAll(); }   // a placa mostrava a página apagada: troca as imagens
+        if (store.cfg.home === pid) delete store.cfg.home;   // apagou a principal: volta a valer a primeira
         store.gcFolders();   // as subpastas dela vão junto
         store.cfg.rev++; store.save();
         return send(res, 200, { ok: true });

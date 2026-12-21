@@ -29,7 +29,7 @@ export const DOCK_POS = ['bottom', 'top', 'left', 'right'] as const;
 export type DockPos = typeof DOCK_POS[number];
 /** Barra fixa: uma linha (embaixo/em cima) ou coluna (esquerda/direita) da grade que mostra sempre os botões da página `id`, em qualquer página. */
 export type Dock = { id: number; pos: DockPos };
-export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock };   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
+export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock; home?: number };   // home: página principal escolhida (ausente = a primeira)   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
 
 export const emptyButton = (): Button => ({ label: '', action: null, color: null, image: null, imgrev: 1 });
 export const newPage = (id: number, name: string, slots: number): Page => ({ id, name, buttons: Array.from({ length: slots }, emptyButton) });
@@ -234,6 +234,8 @@ export class Store {
   }
   /** Páginas que aparecem como abas (as subpastas ficam ocultas). */
   topPages(): Page[] { return this.cfg.pages.filter((p) => p.parent === undefined && !p.dock); }
+  /** A página principal: a escolhida pelo usuário ou, sem escolha (ou se ela sumiu), a primeira. */
+  homeId(): number { const top = this.topPages(); return (top.find((p) => p.id === this.cfg.home) ?? top[0]!).id; }
   /** A página de topo que contém esta (a própria, se não é subpasta). */
   topOf(pid: number): number { let pg = this.getPage(pid), n = 0; while (pg && pg.parent !== undefined && n++ < 20) pg = this.getPage(pg.parent); return pg ? pg.id : pid; }
   /** Apaga subpastas que nenhum botão "Subpasta" aponta mais (botão limpo, trocado ou página apagada), com as imagens enviadas delas. Retorna true se mudou algo. */

@@ -99,6 +99,7 @@
   .chk { display:flex; gap:8px; align-items:center; text-transform:none !important; letter-spacing:0 !important; font-size:13px !important; color:var(--txt) !important; margin:10px 0 0 !important; } .chk input { width:auto; }
   input.hk { cursor:pointer; caret-color:transparent; } input.hk:focus { outline-color:var(--acc); background:#10201f; }
   .bindbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:12px 0 0; font-size:13px; }
+  .ptile { position:relative; } .homemark { position:absolute; top:2px; left:4px; font-size:11px; color:var(--acc); pointer-events:none; }
   .pagebar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .pagebar input[type=text] { width:170px; padding:7px 10px; } .pagebar button { padding:7px 11px; font-size:13px; }
   .chip2 { display:inline-flex; gap:6px; align-items:center; padding:4px 6px 4px 10px; border-radius:99px; background:#10302d; border:1px solid var(--acc); color:var(--txt); }
   .chip2 button { padding:0 6px; border:0; background:transparent; color:var(--dim); font-size:15px; line-height:1; cursor:pointer; } .chip2 button:hover { color:var(--bad); }
@@ -220,7 +221,7 @@ const api = async (path, opt) => { const r = await fetch(path, opt); if (!r.ok &
 const j = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const typeKey = (a) => !a ? 'none' : (a.type === 'page' && a.op === 'goto') ? 'goto' : a.type;   // "ir para uma página" tem opção própria (é page + op goto)
-const OPNAME = { up: 'Voltar à página de origem da pasta', next: 'Próxima página', prev: 'Página anterior', home: 'Início (primeira página)', back: 'Voltar (página anterior visitada)', goto: 'Ir para uma página (pasta)…' };
+const OPNAME = { up: 'Voltar à página de origem da pasta', next: 'Próxima página', prev: 'Página anterior', home: 'Início (página principal)', back: 'Voltar (página anterior visitada)', goto: 'Ir para uma página (pasta)…' };
 const MEDIA = { playpause: 'Play / Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
 const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas' };
 const SL_MODES = { volume: 'Volume do sistema', appvolume: 'Volume de um app (Spotify, Discord…)', brightness: 'Brilho da tela', scrub: 'Linha do tempo (passos de tecla)' };
@@ -285,10 +286,11 @@ function dockCells() {
   return Array.from({ length: n }, (_, j) => { const k = pos === 'bottom' ? (g.rows - 1) * g.cols + j : pos === 'top' ? j : pos === 'left' ? j * g.cols : j * g.cols + g.cols - 1; return { j, k, col: k % g.cols, row: Math.floor(k / g.cols), slot: dockHoriz() ? j : j * st.stride }; });
 }
 let BLK = null;   // blocos prontos, modelos de página e perfis de app (GET /api/blocks)
+const homeId = () => (tops().find(p => p.id === cfg.home) || tops()[0] || {}).id;
 const initial = (p) => esc([...(p.name || '?')][0].toUpperCase());
 function pageTile(p) {
   const icon = (p.apps && p.apps.length) ? `<img src="/api/page-icon/${p.id}.png?v=${ver}" alt="" onerror="this.outerHTML='<span class=ini>${initial(p)}</span>'">` : `<span class="ini">${initial(p)}</span>`;
-  return `<div class="ptile ${p.id === topOf(pg) ? 'on' : ''} ${p.id === topOf(live) ? 'live' : ''}" data-id="${p.id}"><div class="pi" title="${esc(p.name)}">${icon}</div><button class="chev" data-menu="${p.id}" title="${t('Opções da página')}">${IC.chev}</button></div>`;
+  return `<div class="ptile ${p.id === topOf(pg) ? 'on' : ''} ${p.id === topOf(live) ? 'live' : ''}" data-id="${p.id}"><div class="pi" title="${esc(p.name)}${p.id === homeId() ? ' · ' + t('página principal') : ''}">${icon}</div>${p.id === homeId() ? '<span class="homemark">★</span>' : ''}<button class="chev" data-menu="${p.id}" title="${t('Opções da página')}">${IC.chev}</button></div>`;
 }
 function markLive() { document.querySelectorAll('.ptile').forEach(el => el.classList.toggle('live', +el.dataset.id === topOf(live))); }
 let menuFor = null;
@@ -333,6 +335,7 @@ function drawPageMenu() {
   box.innerHTML = `<div class="pagebar"><input type="text" id="pname" maxlength="20" value="${esc(p.name)}" title="${t('Nome da página (aparece no topo da tela)')}">
     <button id="p_save">${t('Renomear')}</button>
     ${p.id !== topOf(live) ? `<button id="p_show">${t('Mostrar na placa')}</button>` : `<small>${t('(na placa agora)')}</small>`}
+    ${p.id !== homeId() ? `<button id="p_home" title="${t('Para onde a placa volta quando um app vinculado perde o foco, e pelo botão Início')}">★ ${t('Tornar principal')}</button>` : `<small>★ ${t('página principal')}</small>`}
     <button id="p_l" ${i === 0 ? 'disabled' : ''} title="${t('Mover para a esquerda')}">←</button><button id="p_r" ${i === n - 1 ? 'disabled' : ''} title="${t('Mover para a direita')}">→</button>
     ${n > 1 ? `<button class="danger" id="p_del">${t('Excluir')}</button>` : ''}</div><div class="bindbar" id="bindbar"></div>`;
   $('p_save').onclick = async () => { await api('/api/page/' + p.id, j('PUT', { name: $('pname').value })); await load(); };
@@ -340,6 +343,7 @@ function drawPageMenu() {
   if ($('p_show')) $('p_show').onclick = async () => { await api('/api/current/' + p.id, j('POST')); await load(); };
   $('p_l').onclick = async () => { await api('/api/page/' + p.id, j('PUT', { move: -1 })); await load(); };
   $('p_r').onclick = async () => { await api('/api/page/' + p.id, j('PUT', { move: 1 })); await load(); };
+  if ($('p_home')) $('p_home').onclick = async () => { const r = await api('/api/page/' + p.id, j('PUT', { home: true })); if (r.erro) return alert(r.erro); await load(); };
   drawBind(p);
   if ($('p_del')) $('p_del').onclick = async () => {
     if (!confirm(t('Excluir a página "{name}" e todos os botões dela?', { name: p.name }))) return;
@@ -621,7 +625,7 @@ const LIB = [
   { name: 'Ação múltipla', ic: IC.multi, items: Object.entries(MODES).map(([k, v]) => ({ name: v.split(' (')[0], ic: IC.multi, act: () => { const a = DEFAULTS.multi(); a.mode = k; if (k === 'cycle' || k === 'random') a.steps.push(DEFAULTS.app()); return a; } })) },
   { name: 'Página', ic: IC.page, items: [
     { name: 'Próxima página', ic: IC.page, act: () => ({ type: 'page', op: 'next' }), ready: true }, { name: 'Página anterior', ic: IC.page, act: () => ({ type: 'page', op: 'prev' }), ready: true },
-    { name: 'Início (primeira página)', ic: IC.page, act: () => ({ type: 'page', op: 'home' }), ready: true }, { name: 'Voltar (página anterior visitada)', ic: IC.page, act: () => ({ type: 'page', op: 'back' }), ready: true },
+    { name: 'Início (página principal)', ic: IC.page, act: () => ({ type: 'page', op: 'home' }), ready: true }, { name: 'Voltar (página anterior visitada)', ic: IC.page, act: () => ({ type: 'page', op: 'back' }), ready: true },
     { name: 'Ir para uma página…', ic: IC.page, act: () => ({ type: 'page', op: 'goto', page: '' }) },
     { name: 'Subpasta', ic: IC.folder, act: () => ({ type: 'folder' }), ready: true } ] },
 ];

@@ -39,7 +39,7 @@ Segurança do host: WebSocket só em 127.0.0.1; páginas web só com `Origin` ig
 Cuidado: dois hosts ao mesmo tempo (Ulanzi Studio e este) podem conflitar em plugins com recurso exclusivo (portas fixas, RPC).
 
 ## Troca automática de página pelo app em foco (`src/focus.ts`)
-Uma página pode ser vinculada a apps; quando um deles vem para a frente, a placa mostra essa página, e ao ir para um app sem vínculo ela volta à página anterior. Só age quando o app em foco **muda**; Dock, Spotlight etc. não contam. O app em foco vem de `platform.front()` (macOS: `lsappinfo`, sem permissão extra; Windows: PowerShell; Linux: `xdotool`). Guardado em `config.json` (`pages[].apps`, `autoswitch:false` quando desligado).
+Uma página pode ser vinculada a apps; quando um deles vem para a frente, a placa mostra essa página, e quando ele perde o foco para um app sem vínculo ela vai para a página principal (a primeira, ou a que você marcar em **Tornar principal** no menu da página; o botão **Início** vai para a mesma). Só age quando o app em foco **muda**; Dock, Spotlight etc. não contam. O app em foco vem de `platform.front()` (macOS: `lsappinfo`, sem permissão extra; Windows: PowerShell; Linux: `xdotool`). Guardado em `config.json` (`pages[].apps`, `autoswitch:false` quando desligado).
 
 ## Testes (`test/`)
 Cada arquivo é independente e sobe uma instância temporária do servidor em porta própria (88xx), sem mDNS e sem tocar nos seus dados. Os principais: `plugins.ts`, `sdk.ts`, `deck-plugins.ts`, `i18n.ts` (chaves da página x dicionário), `focus.ts`, `settings.ts`, `stride.ts`, `tiles.ts`, `anim.ts`, `platform.ts` (comandos gerados nos três sistemas), `usb.ts`, `slider.ts`, `netactions.ts`, `widgets.ts`, `standalone.ts`, `backup.ts`, `nowplaying.ts`, `state.ts`, `hold.ts`.

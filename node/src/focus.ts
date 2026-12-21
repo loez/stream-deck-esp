@@ -1,5 +1,5 @@
 // Troca automática de página pelo app em foco (como o "perfil por aplicativo" do Ulanzi Studio): páginas podem ser vinculadas a apps;
-// quando um deles vem para a frente, a placa mostra a página dele; ao ir para um app sem vínculo, volta à página que estava antes.
+// quando um deles vem para a frente, a placa mostra a página dele; quando ele perde o foco para um app sem vínculo, vai para a página principal (Store.homeId).
 // O app da frente vem de platform.front() a cada 0,6 s (macOS: lsappinfo, sem permissão de Acessibilidade; Windows: GetForegroundWindow; Linux: xdotool, só X11).
 import fs from 'node:fs';
 import { FRONT_FILE } from './env.ts';
@@ -25,7 +25,7 @@ export async function frontIsSelf(): Promise<boolean> {
 export class AutoSwitch {
   readonly store: Store;
   front: Front | null = null;
-  auto: { on: boolean; base: number | null } = { on: false, base: null };   // on: a página atual foi escolhida pelo vínculo; base: a página de antes (para onde voltar)
+  private auto = false;   // a página atual foi escolhida pelo vínculo (ao sair do app, vai para a principal)
   private timer?: NodeJS.Timeout;
   private busy = false;
   constructor(store: Store) { this.store = store; }
@@ -50,17 +50,17 @@ export class AutoSwitch {
   }
   private apply(f: Front): void {
     const target = this.pageFor(f);
-    if (target) { if (!this.auto.on) this.auto = { on: true, base: this.store.cfg.current }; this.store.switchTo(target.id, false); }
-    else if (this.auto.on) this.restore();
+    if (target) { this.auto = true; this.store.switchTo(target.id, false); }
+    else if (this.auto) this.goHome();
   }
-  private restore(): void {
-    const b = this.auto.base; this.auto = { on: false, base: null };
-    this.store.switchTo(b !== null && this.store.getPage(b) ? b : this.store.cfg.pages[0]!.id, false);
+  private goHome(): void {
+    this.auto = false;
+    this.store.switchTo(this.store.homeId(), false);
   }
   /** Chamado ao ligar/desligar a troca automática ou editar os vínculos. */
   refresh(): void {
-    if (!this.enabled()) { if (this.auto.on) this.restore(); return; }
+    if (!this.enabled()) { if (this.auto) this.goHome(); return; }
     if (this.front) this.apply(this.front);
   }
-  status(): { front: Front | null; enabled: boolean; on: boolean } { return { front: this.front, enabled: this.enabled(), on: this.auto.on }; }
+  status(): { front: Front | null; enabled: boolean; on: boolean } { return { front: this.front, enabled: this.enabled(), on: this.auto }; }
 }

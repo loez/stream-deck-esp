@@ -56,7 +56,7 @@ async function main() {
   }
   check((await req('GET', '/api/config')).json.pages.find((p: any) => p.id === PD).apps.length === 2, 'pedido inválido não altera os vínculos');
 
-  section('2. o app entra em foco: a placa mostra a página dele; ao sair, volta à anterior');
+  section('2. o app entra em foco: a placa mostra a página dele; ao sair, vai para a principal');
   await req('POST', `/api/current/${PX}`);   // página de partida: "Outra"
   setFront('com.hnc.Discord', 'Discord');
   check(await until('trocar para Discord', async () => (await current()) === PD), 'Discord em foco -> página "Discord"');
@@ -65,40 +65,51 @@ async function main() {
   setFront('com.apple.Safari', 'Safari');
   check(await until('ir para Safari', async () => (await current()) === PS), 'Safari em foco -> página "Safari" (de uma página vinculada direto para outra)');
   setFront('com.test.neutro', 'Neutro');
-  check(await until('voltar', async () => (await current()) === PX), 'app sem vínculo -> volta para a página de ANTES de tudo ("Outra"), não para a anterior da cadeia');
+  check(await until('principal', async () => (await current()) === P1), 'app sem vínculo -> vai para a página principal, não para a que estava antes ("Outra")');
   check((await req('GET', '/api/status')).json.on === false, 'status: automático desligado depois de voltar');
 
   section('3. escolha manual vale até o próximo app; apps passageiros do sistema são ignorados');
   setFront('com.hnc.Discord', 'Discord'); await until('Discord', async () => (await current()) === PD);
-  await req('POST', `/api/current/${P1}`);   // o usuário escolhe outra página à mão (toque na placa ou página)
+  await req('POST', `/api/current/${PX}`);   // o usuário escolhe outra página à mão (toque na placa ou página)
   await sleep(1500);
-  check((await current()) === P1, 'com o MESMO app em foco, a escolha manual não é desfeita');
+  check((await current()) === PX, 'com o MESMO app em foco, a escolha manual não é desfeita');
   setFront('com.apple.dock', 'Dock'); await sleep(1500);
-  check((await current()) === P1, 'Dock/Spotlight (passageiros) não contam como troca de app');
+  check((await current()) === PX, 'Dock/Spotlight (passageiros) não contam como troca de app');
   setFront('com.apple.spotlight', 'Spotlight'); await sleep(1200); setFront('com.hnc.Discord', 'Discord'); await sleep(1200);
-  check((await current()) === P1, 'voltar ao mesmo app depois de um passageiro não força a página de novo');
-  setFront('com.test.neutro', 'Neutro'); check(await until('restaurar', async () => (await current()) === PX), 'ao sair do app, volta à página que estava antes do vínculo', String(await current()));
+  check((await current()) === PX, 'voltar ao mesmo app depois de um passageiro não força a página de novo');
+  setFront('com.test.neutro', 'Neutro'); check(await until('principal', async () => (await current()) === P1), 'ao sair do app, vai para a página principal', String(await current()));
 
   section('4. interruptor, edição de vínculos e páginas apagadas');
   await req('POST', '/api/autoswitch', { enabled: false });
   check((await req('GET', '/api/config')).json.autoswitch === false && (await req('GET', '/api/status')).json.enabled === false, 'desligar grava autoswitch:false e o status reflete');
   setFront('com.apple.Safari', 'Safari'); await sleep(1500);
-  check((await current()) === PX, 'com a troca automática desligada, o app em foco não muda a página');
+  check((await current()) === P1, 'com a troca automática desligada, o app em foco não muda a página');
   await req('POST', '/api/autoswitch', { enabled: true });
   check(await until('ligar com app vinculado em foco', async () => (await current()) === PS), 'ao ligar, se o app em foco já tem página, ela é mostrada');
   await req('POST', '/api/autoswitch', { enabled: false });
-  check(await until('desligar com automático ativo', async () => (await current()) === PX), 'ao desligar com a página automática ativa, volta à página anterior');
+  check(await until('desligar com automático ativo', async () => (await current()) === P1), 'ao desligar com a página automática ativa, vai para a principal');
   check((await req('GET', '/api/config')).json.autoswitch === false, 'o interruptor fica gravado'); await req('POST', '/api/autoswitch', { enabled: true });
   await req('PUT', `/api/page/${PS}`, { apps: [] });
   setFront('com.test.neutro', 'Neutro'); await sleep(900);
   await req('PUT', `/api/page/${PS}`, { apps: [{ name: 'Safari', bundle: 'com.apple.Safari' }] }); setFront('com.apple.Safari', 'Safari');
   check(await until('Safari', async () => (await current()) === PS), 'vínculo recriado volta a funcionar');
-  await req('DELETE', `/api/page/${PX}`);   // apaga a página para onde ele voltaria
-  setFront('com.test.neutro', 'Neutro');
-  check(await until('fallback', async () => (await current()) === P1), 'se a página de retorno foi apagada, cai na primeira página');
+  setFront('com.test.neutro', 'Neutro'); await until('principal', async () => (await current()) === P1);
   await req('POST', `/api/current/${PS}`); setFront('com.apple.Safari', 'Safari'); await sleep(300);
   await req('PUT', `/api/page/${PS}`, { apps: [{ name: 'Safari', bundle: 'COM.APPLE.SAFARI' }] }); setFront('com.test.neutro', 'N'); setFront('com.apple.safari', 'safari');
   check(await until('bundle em outra caixa', async () => (await current()) === PS), 'bundle id é comparado sem diferenciar maiúsculas');
+
+  section('4b. página principal escolhida pelo usuário');
+  const PH = await mk('Casa'), PX2 = await mk('Partida');
+  check((await req('PUT', `/api/page/${PH}`, { home: true })).status === 200 && (await req('GET', '/api/config')).json.home === PH, 'a escolha é gravada');
+  setFront('com.test.neutro', 'N'); await sleep(900); await req('POST', `/api/current/${PX2}`); setFront('com.apple.Safari', 'Safari'); await until('Safari', async () => (await current()) === PS);
+  setFront('com.test.neutro', 'Neutro');
+  check(await until('principal escolhida', async () => (await current()) === PH), 'ao sair do app vinculado, vai para a principal escolhida', String(await current()));
+  await req('PUT', `/api/page/${PH}`, { move: -1 });
+  check((await req('GET', '/api/config')).json.home === PH, 'mover a página não muda qual é a principal');
+  await req('DELETE', `/api/page/${PH}`);
+  check((await req('GET', '/api/config')).json.home === undefined, 'apagar a principal volta ao padrão');
+  setFront('com.test.neutro', 'N'); await sleep(900); await req('POST', `/api/current/${PX2}`); setFront('com.apple.Safari', 'Safari'); await until('Safari', async () => (await current()) === PS); setFront('com.test.neutro', 'N');
+  check(await until('primeira', async () => (await current()) === P1), 'sem escolha, a principal é a primeira da lista');
 
   section('5. vários vínculos, vínculo só por nome, reinício');
   await req('PUT', `/api/page/${P1}`, { apps: [{ name: 'Terminal' }] });   // sem bundle: vale pelo nome

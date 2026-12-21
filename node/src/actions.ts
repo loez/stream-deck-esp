@@ -143,15 +143,15 @@ export const ACTIONS: Record<string, ActionFn> = {
   async notif(a, ctx) { return notifPress(ctx.store, a); },
   /** Controle deslizante: o botão é arrastado na placa (POST /api/slide); tocar por outro caminho (teste na página) só avisa como usar. */
   async slider() { return [true, 'arraste o dedo no botão (na placa)']; },
-  /** Navegação: próxima/anterior (em ciclo), início (1ª página), voltar (histórico) ou ir para uma página (pasta). */
+  /** Navegação: próxima/anterior (em ciclo), início (página principal), voltar (histórico) ou ir para uma página (pasta). */
   async page(a, ctx) {
     const { store } = ctx, op = a.op, ids = store.topPages().map((p) => p.id), cur = ids.indexOf(store.topOf(store.cfg.current));   // as subpastas não entram no próxima/anterior/início
     if (op === 'next') store.switchTo(ids[(cur + 1) % ids.length]!);
     else if (op === 'prev') store.switchTo(ids[(cur - 1 + ids.length) % ids.length]!);
-    else if (op === 'home') store.switchTo(ids[0]!);
-    else if (op === 'up') {   // botão "Voltar" das subpastas: sobe para a página de origem (ou para a 1ª página, se já estiver em uma de topo)
+    else if (op === 'home') store.switchTo(store.homeId());
+    else if (op === 'up') {   // botão "Voltar" das subpastas: sobe para a página de origem (ou para a principal, se já estiver em uma de topo)
       const here = store.getPage(store.cfg.current);
-      store.switchTo(here && here.parent !== undefined && store.getPage(here.parent) ? here.parent : ids[0]!, false);
+      store.switchTo(here && here.parent !== undefined && store.getPage(here.parent) ? here.parent : store.homeId(), false);
     }
     else if (op === 'back') {
       let target = ids[0]!;

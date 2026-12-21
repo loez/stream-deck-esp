@@ -75,6 +75,7 @@ export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: 
   for (const pg of pages) if (pg.parent !== undefined && !ids.has(pg.parent)) delete pg.parent;
   const cur = ids.has(c.current) && !pages.find((p) => p.id === c.current)?.dock ? c.current : pages.find((p) => p.parent === undefined && !p.dock)?.id ?? pages[0]!.id;
   const cfg: Config = { rev: 1, next_id: Math.max(Number(c.next_id) || 0, ...pages.map((p) => p.id + 1)), current: cur, pages, ...(c.autoswitch === false ? { autoswitch: false } : {}), stride: STRIDE };
+  if (pages.some((p) => p.id === c.home && p.parent === undefined && !p.dock)) cfg.home = c.home;
   if (c.dock && typeof c.dock === 'object' && (DOCK_POS as readonly string[]).includes(c.dock.pos) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
   const pr = d.profile && typeof d.profile === 'object' ? d.profile : {};
   return { cfg, files, settings: d.settings && typeof d.settings === 'object' ? d.settings : {}, profile: { ...(typeof pr.name === 'string' && pr.name.trim() ? { name: pr.name.trim().slice(0, 40) } : {}), ...(typeof pr.board === 'string' && /^\d{3,4}x\d{3,4}$/.test(pr.board) ? { board: pr.board } : {}) } };
