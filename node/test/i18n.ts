@@ -44,7 +44,7 @@ async function main() {
   const missing = [...keys].filter((k) => !(k in EN));
   check(keys.size > 100 && !missing.length, `todas as ${keys.size} chaves t('...') da página têm tradução`, missing.join(' | '));
   // MiraBox N4 (web/n4.js): as chaves t('...') e os textos das tabelas passadas a t()
-  const n4 = fs.readFileSync(path.join(ROOT, 'web', 'n4.js'), 'utf8'), n4keys = new Set<string>();
+  const n4 = fs.readFileSync(path.join(ROOT, 'web', 'n4.js'), 'utf8').replace(/\r\n/g, '\n'), n4keys = new Set<string>();
   for (const m of n4.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) n4keys.add(m[1]!.replace(/\\'/g, "'"));
   for (const block of n4.matchAll(/(?:const (?:N4_STATE|N4_WORDS|SIDES|TYPES_DIAL|KNOB_GROUP)\b[^\n]*?=|opts\()\s*([\s\S]*?)(?:;\n|, mode\))/g)) for (const m of block[1]!.matchAll(/(?:name:|:|\['\w+',) ?'([A-ZÀ-Ú][^'\n]*)'/g)) n4keys.add(m[1]!);
   const n4missing = [...n4keys].filter((k) => !(k in EN));
