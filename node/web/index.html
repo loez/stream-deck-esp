@@ -64,6 +64,7 @@
   .config { padding:0 28px 40px; }
   .cfg-head { display:flex; align-items:center; justify-content:space-between; padding:16px 0 12px; border-bottom:1px solid var(--line); font-size:16px; }
   .cfg-body { display:grid; grid-template-columns:auto minmax(0,1fr); gap:30px; padding-top:18px; max-width:980px; }
+  .cfg-left { max-width:380px; }
   .tile { border-radius:16px; overflow:hidden; border:2px solid var(--line); background:#0c0c0e; position:relative; } .tile img { width:100%; height:100%; display:block; }
   button.icon { border:0; background:transparent; color:var(--dim); padding:6px; } button.icon:hover { color:var(--bad); background:transparent; }
   .titlerow { display:flex; align-items:center; gap:12px; } .titlerow select { width:auto; flex:none; } .titlerow label { margin:0; font-size:15px; text-transform:none; letter-spacing:0; color:var(--txt); }
@@ -824,7 +825,8 @@ function drawPanel() {
     <div class="cfg-body">
       <div class="cfg-left">
         <div class="tile" style="width:calc(${cx.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${cx.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && !b.bg && /\.gif$/i.test(b.image) ? devUrl('/api/upload/' + encodeURIComponent(b.image)) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
-        <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button>${a && a.type === 'url' ? `<button id="b_fav" title="${t('Baixa o ícone direto do site informado (nenhum serviço de terceiros)')}">${t('Ícone do site')}</button>` : ''}${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}<input type="file" id="f_file" accept="image/*" hidden></div>
+        <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button><input type="file" id="f_file" accept="image/*" hidden></div>
+        ${(a && a.type === 'url') || b.image ? `<div class="row" style="margin-top:10px">${a && a.type === 'url' ? `<button id="b_fav" title="${t('Baixa o ícone direto do site informado (nenhum serviço de terceiros)')}">${t('Ícone do site')}</button>` : ''}${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}</div>` : ''}
         ${btnBgHtml(b)}
         <small>${b.image ? (/\.gif$/i.test(b.image) ? t('Usando um GIF animado (a placa mostra a animação; a prévia da grade mostra o 1º quadro).') : t('Usando imagem enviada (ocupa o botão todo).')) : t('Ícone sugerido pela ação (do app, da página ou do plugin).')}</small>
         <label>${t('Cor do fundo')}</label>
