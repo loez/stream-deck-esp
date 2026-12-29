@@ -5,7 +5,7 @@ import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import { UPLOADS } from './env.ts';
 import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
-import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, DOCK_POS } from './config.ts';
+import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, validDockPos } from './config.ts';
 import type { Action, Background, Button, Config, Page, Store } from './config.ts';
 import { bgFiles, BG_FILE, BTN_BG } from './background.ts';
 import { PLATES } from './card.ts';
@@ -111,7 +111,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
   const cur = ids.has(c.current) && !pages.find((p) => p.id === c.current)?.dock ? c.current : pages.find((p) => p.parent === undefined && !p.dock)?.id ?? pages[0]!.id;
   const cfg: Config = { rev: 1, next_id: Math.max(Number(c.next_id) || 0, ...pages.map((p) => p.id + 1)), current: cur, pages, ...(c.autoswitch === false ? { autoswitch: false } : {}), stride: STRIDE };
   if (pages.some((p) => p.id === c.home && p.parent === undefined && !p.dock)) cfg.home = c.home;
-  if (c.dock && typeof c.dock === 'object' && (DOCK_POS as readonly string[]).includes(c.dock.pos) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
+  if (c.dock && typeof c.dock === 'object' && validDockPos(c.dock.pos, layout) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
   const all = cleanBg(c.bg, files); if (all?.file) cfg.bg = all;
   if (c.plate && PLATES.includes(c.plate)) cfg.plate = c.plate;
   const pr = d.profile && typeof d.profile === 'object' ? d.profile : {};

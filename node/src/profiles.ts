@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DATA, UPLOADS } from './env.ts';
-import { Store, emptyButton, newPage, loadCfg, defaultCfg, STRIDE } from './config.ts';
-import { CTL_BASE, D200_WIDE_SLOT } from './layout.ts';
+import { Store, emptyButton, newPage, loadCfg, defaultCfg, STRIDE, dockCellsFor, validDockPos } from './config.ts';
+import { CTL_BASE, D200, D200_WIDE_SLOT } from './layout.ts';
 import type { Config, Page, Button } from './config.ts';
 import { DEFAULT_SETTINGS, DEFAULT_SCREEN, modelSettings, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
 import type { Settings, Screen } from './settings.ts';
@@ -23,25 +23,27 @@ function keepControls(pg: Page, ctl: Button[]): void { if (!ctl.length) return; 
  *  ocupando o primeiro espaço livre (botões juntados são reduzidos se preciso). Não altera `cfg`. Se algum botão não couber, devolve onde faltou lugar. */
 export function adaptConfig(cfg: Config, tgt: Settings): Adapted {
   const out: Config = structuredClone(cfg), cols = tgt.cols, rows = tgt.rows, slots = Math.max(slotCount(tgt), STRIDE * rows), nofit: NoFit[] = [];
-  if (tgt.model === 'd200') {   // sem barra fixa nem botões juntados; a célula depois da janela larga não existe
-    delete out.dock; delete out.bg; out.pages = out.pages.filter((p) => !p.dock);   // nem fundo
+  if (tgt.model === 'd200') {   // sem fundo nem botões juntados; barra fixa só embaixo, em cima ou à esquerda (a janela larga não se divide)
+    delete out.bg;
+    if (out.dock && (!validDockPos(out.dock.pos, D200) || !out.pages.some((p) => p.id === out.dock!.id && p.dock))) { delete out.dock; out.pages = out.pages.filter((p) => !p.dock); }
     for (const pg of out.pages) { delete pg.bg; for (const b of pg.buttons) delete b.span; }
   }
   const dk = out.dock, blocked = new Set<number>();   // células da grade tomadas pela barra fixa (índice linha*cols+coluna)
   if (tgt.model === 'd200') blocked.add((Math.floor(D200_WIDE_SLOT / STRIDE)) * cols + (D200_WIDE_SLOT % STRIDE) + 1);
-  if (dk) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if ((dk.pos === 'bottom' && r === rows - 1) || (dk.pos === 'top' && r === 0) || (dk.pos === 'left' && c === 0) || (dk.pos === 'right' && c === cols - 1)) blocked.add(r * cols + c);
+  if (dk) for (const c of dockCellsFor(dk.pos, cols, rows, tgt.model)) blocked.add(c.k);
   const grow = (pg: Page) => { while (pg.buttons.length < slots) pg.buttons.push(emptyButton()); };
   let moved = 0;
   for (const pg of out.pages) {
     const items = pg.buttons.map((b, slot) => ({ b, slot })).filter((x) => x.slot < CTL_BASE && used(x.b));   // controles (slots >= CTL_BASE) não entram no encaixe
-    if (pg.dock) {   // a barra fixa guarda os botões numa linha (ou coluna) da página dela
-      const horiz = dk?.pos === 'bottom' || dk?.pos === 'top', n = horiz ? cols : rows, pos = (slot: number) => (horiz ? slot : slot / STRIDE);
-      const ok = items.every((x) => Number.isInteger(pos(x.slot)) && pos(x.slot) < n);
+    if (pg.dock) {   // a barra fixa guarda os botões na linha/coluna dela (no D200 nos próprios slots das teclas)
+      if (!dk) { grow(pg); continue; }
+      const dockSlots = dockCellsFor(dk.pos, cols, rows, tgt.model).map((c) => c.slot), allowed = new Set(dockSlots);
+      const ok = items.every((x) => allowed.has(x.slot));
       if (ok) { grow(pg); continue; }
-      if (items.length > n) { nofit.push({ page: pg.name, need: items.length, have: n }); continue; }
+      if (items.length > dockSlots.length) { nofit.push({ page: pg.name, need: items.length, have: dockSlots.length }); continue; }
       const ctl = pg.buttons.slice(CTL_BASE);
       pg.buttons = Array.from({ length: slots }, emptyButton);
-      items.forEach((x, j) => { const b = x.b; delete b.span; pg.buttons[horiz ? j : j * STRIDE] = b; moved++; });
+      items.forEach((x, j) => { const b = x.b; delete b.span; pg.buttons[dockSlots[j]!] = b; moved++; });
       keepControls(pg, ctl);
       continue;
     }

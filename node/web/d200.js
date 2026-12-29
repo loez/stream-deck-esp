@@ -1,9 +1,9 @@
 // ---------- Ulanzi D200 / D200H na página de configuração ----------
 // Carregado depois do n4.js (que cuida da lista de aparelhos) e antes da partida: "embrulha" as funções da página. Fora do D200 tudo cai na função anterior.
-// Grade 5x3 de botões comuns; a janela larga é o slot 19 (colunas 3 e 4 da última linha) e o slot 20 não existe. Sem deslizante, sem juntar, sem barra fixa e sem fundo de página (o de cada botão vale).
+// Grade 5x3 de botões comuns; a janela larga é o slot 19 (colunas 3 e 4 da última linha) e o slot 20 não existe. Sem deslizante, sem juntar e sem fundo de página (o de cada botão vale). Barra fixa embaixo, em cima ou à esquerda (mesma regra de Store.dockCells).
 const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
 {
-  const prev = { t, tilesOf, fitScale, drawGrid, shiftSelect, drawTileBar, panelCtx, libFilter, drawGridBar, drawStatus, drawProfilesPane, pluginActionFits };
+  const prev = { t, dockCells, tilesOf, fitScale, drawGrid, shiftSelect, drawTileBar, panelCtx, libFilter, drawGridBar, drawStatus, drawProfilesPane, pluginActionFits };
 
   // ----- no D200 não existe "placa"
   const WORDS = {
@@ -22,6 +22,12 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
 
   // ----- grade
   const WIDE = () => st.layout.wide;
+  dockCells = () => {
+    if (!isD200()) return prev.dockCells();
+    if (!cfg.dock || !dockPage()) return [];
+    const pos = cfg.dock.pos, ks = pos === 'bottom' ? [10, 11, 12, 13] : pos === 'top' ? [0, 1, 2, 3, 4] : pos === 'left' ? [0, 5, 10] : [];
+    return ks.map((k, j) => { const col = k % 5, row = Math.floor(k / 5); return { j, k, col, row, slot: row * st.stride + col }; });
+  };
   tilesOf = (p) => (isD200() ? prev.tilesOf(p).map((x) => (x.slot === WIDE().slot ? { ...x, c: 2 } : x)) : prev.tilesOf(p));
   fitScale = () => {
     if (!isD200()) return prev.fitScale();
@@ -36,7 +42,7 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
   drawTileBar = () => {
     if (!isD200()) return prev.drawTileBar();
     const bar = $('tilebar'), p = page(), b = sel === null ? null : p.buttons[sel];
-    if (!b || b.action || b.image || (b.label || '').trim() || b.color || b.bg || !BLK || !BLK.blocks.length) { bar.innerHTML = ''; return; }
+    if (!b || p.dock || b.action || b.image || (b.label || '').trim() || b.color || b.bg || !BLK || !BLK.blocks.length) { bar.innerHTML = ''; return; }
     bar.innerHTML = `<span>${t('Bloco pronto:')}</span> <select id="tb_block">${BLK.blocks.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button id="tb_ins">${t('Inserir')}</button>`;
     $('tb_ins').onclick = async () => { const at = sel, r = await api(`/api/block/${p.id}/${at}`, j('POST', { id: $('tb_block').value })); if (r.erro) return toast(r.erro); await load(); selectButton(at); toast(t('Bloco inserido.')); };
   };
@@ -71,7 +77,9 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
       <label class="chk" style="margin:0;width:100%"><input type="checkbox" id="d200_on" ${last && last.enabled ? 'checked' : ''}> ${t('usar o Ulanzi D200 (conexão USB)')}</label>
       <label class="n4range">${t('Brilho da tela')} <input type="range" id="d200_bl" min="10" max="100" value="${st.brightness}"> <span id="d200_blv">${st.brightness}%</span></label>
       <label>${t('Apagar a tela após')} <select id="d200_sleep">${sleeps.map((m) => `<option value="${m}" ${m === st.sleepMin ? 'selected' : ''}>${m ? t('{n} min sem uso', { n: m }) : t('nunca')}</option>`).join('')}</select></label>
-      <label>${t('Fonte do título')} <select id="g_font">${Array.from({ length: L.font[1] - L.font[0] + 1 }, (_, k) => L.font[0] + k).map((v) => `<option ${v === st.geom.font ? 'selected' : ''}>${v}</option>`).join('')}</select> px</label>`;
+      <label>${t('Fonte do título')} <select id="g_font">${Array.from({ length: L.font[1] - L.font[0] + 1 }, (_, k) => L.font[0] + k).map((v) => `<option ${v === st.geom.font ? 'selected' : ''}>${v}</option>`).join('')}</select> px</label>
+      <label>${t('Barra fixa')} <select id="g_dock" title="${t('Uma linha ou coluna que aparece em todas as páginas (navegação, volume...). Os botões da página nessa área ficam guardados.')}">${Object.entries({ off: 'Desligada', bottom: 'Embaixo', top: 'Em cima', left: 'À esquerda' }).map(([k, v]) => `<option value="${k}" ${(cfg.dock ? cfg.dock.pos : 'off') === k ? 'selected' : ''}>${t(v)}</option>`).join('')}</select></label>
+      ${cfg.dock ? `<button id="g_dock_edit">${t('Editar barra fixa')}</button>` : ''}`;
     $('g_lang').onchange = async () => { const r = await api('/api/settings', j('PUT', { lang: $('g_lang').value })); if (r.erro) return alert(r.erro); location.reload(); };
     $('d200_on').onchange = async () => { const r = await api('/api/d200', j('POST', { enabled: $('d200_on').checked })); if (r.erro) return toast(r.erro); last = r; status(); };
     const display = async (patch) => { const r = await api('/api/d200/display', j('POST', patch)); if (r.erro) return toast(r.erro); Object.assign(st, patch); };
@@ -79,6 +87,8 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
     $('d200_bl').onchange = () => display({ brightness: +$('d200_bl').value });
     $('d200_sleep').onchange = () => display({ sleepMin: +$('d200_sleep').value });
     $('g_font').onchange = async () => { const r = await api('/api/settings', j('PUT', { font: +$('g_font').value })); if (r.erro) return alert(r.erro); await load(); };
+    $('g_dock').onchange = async () => { const r = await api('/api/dock', j('PUT', { pos: $('g_dock').value })); if (r.erro) return alert(r.erro); sel = null; if (cfg.pages.find((x) => x.id === pg && x.dock)) pg = topOf(live); await load(); drawPanel(); };
+    if ($('g_dock_edit')) $('g_dock_edit').onclick = () => { if (dockPage()) { closeSettings(); goPage(dockPage().id); } };
   };
   drawStatus = (s) => {
     if (DEV !== 'd200') return prev.drawStatus(s);

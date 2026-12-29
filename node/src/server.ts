@@ -821,7 +821,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/dock') {   // barra fixa: {pos: 'off' | 'bottom' | 'top' | 'left' | 'right'}
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-          if (ws.id === 'd200' && d.pos !== 'off') return send(res, 400, { erro: 'este aparelho não tem barra fixa' });
+          if (ws.id === 'd200' && d.pos === 'right') return send(res, 400, { erro: 'no D200 a barra fixa não pode ficar à direita (a janela larga não se divide)' });
           if (d.pos === 'off') store.setDock(null);
           else if ((DOCK_POS as readonly string[]).includes(d.pos)) store.setDock(d.pos);
           else return send(res, 400, { erro: 'posição da barra inválida' });

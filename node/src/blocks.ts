@@ -104,7 +104,7 @@ export function pack(store: Store, pg: Page, blocks: { id: string }[]): number {
   const g = store.geom, occ = occupancy(store, pg); let placed = 0;
   for (const b of blocks) {
     if (store.knobs && b.id.startsWith('n4-')) { placed += putControls(pg, b.id); continue; }
-    if (b.id === 'd200-panel') { if (store.layout?.model === 'd200') placed += putD200(pg); continue; }
+    if (b.id === 'd200-panel') { if (store.layout?.model === 'd200') placed += putD200(store, pg, occ); continue; }
     const def = blockById(b.id, store.layout); if (!def) continue;
     let done = false;
     for (const [c, r] of def.sizes) {
@@ -166,12 +166,16 @@ export function packKeys(store: Store, pg: Page, keys: { label: string; keys: st
   return n;
 }
 
-/** "Painel" do D200: relógio na janela larga, widgets em cima e teclas de volume (não há knobs). Só ocupa o que estiver vazio. */
-function putD200(pg: Page): number {
+/** "Painel" do D200: relógio na janela larga, widgets em cima e teclas de volume (não há knobs). Só ocupa o que estiver livre e fora da barra fixa. */
+function putD200(store: Store, pg: Page, occ: boolean[]): number {
+  const g = store.geom;
   const items: [number, Action, string][] = [[D200_WIDE_SLOT, widget('clock'), ''], [0, widget('weather'), ''], [1, widget('nowplaying'), ''], [2, { type: 'resources', res: 'all' }, ''], [3, widget('notifications'), ''],
     [8, { type: 'media', key: 'voldown' }, 'Volume -'], [9, { type: 'media', key: 'mute' }, 'Mudo'], [10, { type: 'media', key: 'volup' }, 'Volume +']];
   let n = 0;
-  for (const [slot, action, label] of items) { const b = pg.buttons[slot]; if (b && isEmpty(b)) { b.action = action; b.label = label && tr(label); b.imgrev++; n++; } }
+  for (const [slot, action, label] of items) {
+    const k = Math.floor(slot / STRIDE) * g.cols + (slot % STRIDE), b = pg.buttons[slot];
+    if (b && !occ[k] && isEmpty(b)) { b.action = action; b.label = label && tr(label); b.imgrev++; occ[k] = true; n++; }
+  }
   return n;
 }
 
@@ -238,7 +242,7 @@ export const homeSlot = (store: Store): number => (store.layout?.model === 'd200
 export function buildPage(store: Store, name: string, fill: (pg: Page) => number): { page: Page; placed: number } {
   const page = newPage(store.cfg.next_id++, name, store.pageLen);
   const d200 = store.layout?.model === 'd200';
-  if (d200) page.buttons[homeSlot(store)]!.action = { type: 'page', op: 'home' };   // sem deslizar nem knobs: a saída é reservada antes de encher a página
+  if (d200 && !store.dockPage()) page.buttons[homeSlot(store)]!.action = { type: 'page', op: 'home' };   // sem deslizar, knobs nem barra fixa: a saída é reservada antes de encher a página
   const placed = fill(page);
   if (store.knobs) applyDefaultControls(page.buttons);   // os knobs que o modelo/perfil não usou
   const g = store.geom;

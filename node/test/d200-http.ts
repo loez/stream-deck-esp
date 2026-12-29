@@ -55,7 +55,14 @@ async function main() {
   check((await req('POST', '/api/swap/20001/19/0?dev=d200')).status === 200 && (await cfg('d200')).pages[0].buttons[0].label === 'larga', 'arrasta da janela larga para uma tecla');
   check((await req('POST', '/api/block/20001/20?dev=d200', { id: 'clock' })).status === 400, 'bloco no slot 20: 400');
   check((await req('POST', '/api/merge/20001?dev=d200', { slot: 1, c: 2, r: 1 })).status === 400, 'não junta');
-  check((await req('PUT', '/api/dock?dev=d200', { pos: 'bottom' })).status === 400, 'sem barra fixa');
+  check((await req('PUT', '/api/dock?dev=d200', { pos: 'right' })).status === 400, 'barra fixa à direita recusada no D200');
+  r = await req('PUT', '/api/dock?dev=d200', { pos: 'bottom' }); const dockId = r.json.dock?.id;
+  check(r.status === 200 && r.json.dock?.pos === 'bottom' && Number.isInteger(dockId), 'liga barra fixa embaixo no D200', JSON.stringify(r.json));
+  check((await req('PUT', `/api/button/${dockId}/19?dev=d200`, { label: 'barra larga', action: { type: 'widget', kind: 'clock' } })).status === 200, 'edita a janela larga da barra fixa');
+  check((await req('POST', `/api/block/${dockId}/16?dev=d200`, { id: 'clock' })).status === 400, 'bloco pronto recusado na barra fixa');
+  r = await req('GET', `/api/preview/${dockId}/19.png?dev=d200`); check(r.status === 200 && r.buf.readUInt32BE(16) === 458 && r.buf.readUInt32BE(20) === 196, 'prévia da janela larga na barra fixa 458x196');
+  check((await req('PUT', '/api/dock?dev=d200', { pos: 'top' })).json.dock?.pos === 'top' && (await req('PUT', '/api/dock?dev=d200', { pos: 'left' })).json.dock?.pos === 'left', 'barra fixa em cima e à esquerda');
+  check((await req('PUT', '/api/dock?dev=d200', { pos: 'bottom' })).json.dock?.pos === 'bottom', 'volta barra fixa para embaixo');
   check((await req('POST', '/api/background/clear?dev=d200', {})).status === 400, 'sem fundo nesta versão');
   r = await req('GET', '/api/preview/20001/0.png?dev=d200'); check(r.status === 200 && r.buf.readUInt32BE(16) === 196 && r.buf.readUInt32BE(20) === 196, 'prévia de tecla 196x196');
   r = await req('GET', '/api/preview/20001/19.png?dev=d200'); check(r.status === 200 && r.buf.readUInt32BE(16) === 458, 'prévia da janela larga 458x196');
@@ -73,7 +80,10 @@ async function main() {
   r = await req('GET', '/api/devices'); check(r.json[1].connected === false && r.json[1].name === 'Ulanzi D200H', 'desligado continua na lista, com o modelo');
   check((await req('POST', '/api/d200', { enabled: true })).json.ok === true, 'religa');
   r = await req('GET', '/api/backup?dev=d200&secrets=0'); const bk = r.json;
-  r = await req('POST', '/api/backup?dev=d200', bk); check(r.status === 200 && r.json.grid === '5x3', 'exporta e importa o próprio backup', JSON.stringify(r.json));
+  r = await req('POST', '/api/backup?dev=d200', bk);
+  { const afterBk = await cfg('d200'), dp = afterBk.pages.find((p: any) => p.id === afterBk.dock?.id);
+    check(r.status === 200 && r.json.grid === '5x3' && afterBk.dock?.pos === 'bottom' && dp?.buttons[19]?.label === 'barra larga', 'exporta e importa o próprio backup (com barra fixa)', JSON.stringify(r.json)); }
+  check((await req('PUT', '/api/dock?dev=d200', { pos: 'off' })).json.dock === null, 'desliga barra fixa');
   check(JSON.stringify(await cfg()) === espBefore, 'config do ESP intacta');
   await stop();
 
