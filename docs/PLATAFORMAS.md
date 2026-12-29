@@ -41,7 +41,7 @@ Quando falta uma ferramenta, o botão mostra a mensagem `instale xdotool ...` em
 | Uso com o aparelho | testado | **não testado** | **não testado** |
 | Acesso USB | Monitoramento de Entrada, se o app não conseguir abrir | nada a instalar (esperado) | regra udev `tools/99-mirabox.rules` (N4) e `tools/70-ulanzi-d200.rules` (D200): [como instalar](INSTALAR.md#linux-permissão-usb-para-o-n4-pro-e-o-d200) |
 | Apagar quando o computador dorme | testado | implementado, não testado | implementado, não testado |
-| Apagar com a tela bloqueada | testado | implementado, não testado | não há (o Electron não avisa o bloqueio) |
+| Apagar com a tela bloqueada | testado | implementado, não testado | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) |
 
 Apagar no repouso e no bloqueio depende do app de desktop. Ver [N4PRO.md](N4PRO.md).
 

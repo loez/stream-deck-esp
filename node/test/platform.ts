@@ -5,6 +5,9 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 const FRONT_TMP = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-plat-')), 'front'); process.env.DECK_FRONT_FILE = FRONT_TMP;   // app em foco simulado
 
 import { isDeepStrictEqual } from 'node:util';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { dbusMonitorArgs, createLockParser } = require('../../app/linux-lock.cjs');
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
 const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
@@ -141,6 +144,20 @@ const chromeP = PROFILES.find((x) => x.id === 'chrome')!, ap = (...n: string[]) 
 eq(appForProfile(ap('Brave Browser', 'Chrome Remote Desktop', 'Google Chrome', 'Microsoft Edge'), chromeP)?.name, 'Google Chrome', 'Google Chrome vence Brave, Edge e Chrome Remote Desktop');
 eq(appForProfile(ap('Brave Browser', 'Microsoft Edge'), chromeP)?.name, 'Brave Browser', 'sem o Chrome: usa o próximo da lista (Brave)');
 eq(appForProfile(ap('Chrome Remote Desktop', 'Safari'), chromeP), undefined, 'só utilitário/outro app: sem vínculo');
+
+console.log('\n== Linux: bloqueio de tela via D-Bus (app/linux-lock.cjs)');
+const lockArgs = dbusMonitorArgs();
+check(lockArgs[0] === '--session' && lockArgs.some((a: string) => a.includes('org.freedesktop.ScreenSaver')) && lockArgs.some((a: string) => a.includes('org.gnome.ScreenSaver')), 'dbus-monitor escuta sessão e interfaces ScreenSaver');
+const lockEvs: string[] = [];
+const feedLock = createLockParser((ev: string) => lockEvs.push(ev));
+feedLock("signal time=1.0 sender=org.freedesktop.DBus -> destination=:1.5 serial=2 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired\n   string \":1.5\"\n");
+feedLock("signal time=2.0 sender=:1.12 -> destination=(null destination) serial=55 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\n   boolean true\n");
+feedLock("signal time=2.1 sender=:1.12 -> destination=(null destination) serial=56 path=/org/gnome/ScreenSaver; interface=org.gnome.ScreenSaver; member=ActiveChanged\n   boolean true\n");
+feedLock("signal time=3.0 sender=:1.12 -> destination=(null destination) serial=57 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=Active");
+feedLock("Changed\n   boolean ");
+feedLock("false\n");
+feedLock("signal time=4.0 sender=:1.12 -> destination=(null destination) serial=58 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\nsignal time=4.1 sender=:1.99 path=/Other; interface=org.example.Other; member=Ping\n   boolean true\n");
+eq(lockEvs, ['lock-screen', 'unlock-screen'], 'parser detecta lock/unlock, deduplica GNOME/freedesktop, aceita linha partida e ignora outros sinais');
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);

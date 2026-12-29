@@ -41,7 +41,7 @@ When a tool is missing, the button shows a message like `install xdotool ...` in
 | Use with the device | tested | **not tested** | **not tested** |
 | USB access | Input Monitoring, if the app cannot open it | nothing to install (expected) | udev rules `tools/99-mirabox.rules` (N4) and `tools/70-ulanzi-d200.rules` (D200): [how to install](INSTALL.md#linux-usb-permission-for-the-n4-pro-and-the-d200) |
 | Off when the computer sleeps | tested | implemented, not tested | implemented, not tested |
-| Off when the screen is locked | tested | implemented, not tested | not available (Electron does not report locking) |
+| Off when the screen is locked | tested | implemented, not tested | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) |
 
 Turning off on sleep and lock needs the desktop app. See [N4PRO.md](N4PRO.md).
 
