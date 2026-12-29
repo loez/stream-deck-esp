@@ -1,5 +1,6 @@
 // Botões "Relógio" e "Clima" (ação `widget`): no modo normal são imagens desenhadas pelo servidor (como o Monitor de Recursos) e atualizadas por um relógio do servidor;
 // no modo autônomo a própria placa desenha o relógio e o clima (standalone.ts / firmware).
+import { fillCard } from './card.ts';
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import { getLang, tr } from './i18n.ts';
@@ -47,9 +48,9 @@ export async function widgetRefresh(kind: string, force = false): Promise<void> 
 }
 
 /** Desenha o widget (W x H do botão; juntado = maior). */
-export function widgetCanvas(kind: string, W: number, H: number): Canvas {
+export function widgetCanvas(kind: string, W: number, H: number, under: Canvas | null = null): Canvas {
   const cv = createCanvas(W, H), o = cv.getContext('2d'), wide = W >= H * 1.4;
-  o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); o.textBaseline = 'middle'; o.textAlign = 'center';
+  fillCard(o, W, H, under); o.textBaseline = 'middle'; o.textAlign = 'center';
   const font = (px: number) => `bold ${Math.max(7, Math.round(px))}px MontserratDeck`;
   if (kind === 'clock') {
     const { hm, date } = clockParts(), big = Math.min(W / (hm.length * 0.62), H * (wide ? 0.55 : 0.4));
@@ -57,7 +58,7 @@ export function widgetCanvas(kind: string, W: number, H: number): Canvas {
     o.fillStyle = '#9ca3af'; o.font = font(Math.max(8, Math.min(big * 0.34, W * 0.13))); o.fillText(date, W / 2, H * 0.43 + big * 0.78);
     return cv;
   }
-  if (kind === 'notifications') return notifWidgetCanvas(W, H);
+  if (kind === 'notifications') return notifWidgetCanvas(W, H, under);
   if (kind === 'nowplaying') {
     const np = lastNowPlaying(), art = lastArt();
     if (!np) { const px = Math.min(W * 0.16, H * 0.15); o.fillStyle = '#9ca3af'; o.font = font(px); const ls = tr('nada tocando').split(' '); ls.forEach((ln, k) => o.fillText(ln, W / 2, H / 2 + (k - (ls.length - 1) / 2) * px * 1.25, W - 6)); return cv; }

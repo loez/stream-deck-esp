@@ -6,7 +6,8 @@ import { randomInt } from 'node:crypto';
 import { UPLOADS } from './env.ts';
 import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
 import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, DOCK_POS } from './config.ts';
-import type { Action, Button, Config, Page, Store } from './config.ts';
+import type { Action, Background, Button, Config, Page, Store } from './config.ts';
+import { bgFiles, BG_FILE } from './background.ts';
 import { TOTAL_SLOTS, controlOf } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 
@@ -35,8 +36,15 @@ export function exportBackup(store: Store, secrets: boolean, profile?: BackupPro
     if (!secrets && b.alt) b.alt = stripSecrets(b.alt);
     if (b.image && IMG.test(b.image)) { try { files[b.image] = fs.readFileSync(path.join(UPLOADS, b.image)).toString('base64'); } catch { b.image = null; } }
   }
+  for (const f of bgFiles(cfg)) { try { files[f] = fs.readFileSync(path.join(UPLOADS, f)).toString('base64'); } catch { /* sem o arquivo: a página fica sem fundo */ } }
   const { screen: _screen, ...settings } = store.settings;   // a tela é da placa conectada, não do backup
   return { format: BACKUP_FORMAT, version: 1, created: new Date().toISOString(), secrets, ...(profile ? { profile } : {}), settings, config: cfg, files };
+}
+
+/** Fundo vindo de um backup: só arquivo que veio junto (ou '' = sem fundo na página). */
+function cleanBg(v: any, files: Record<string, Buffer>): Background | null {
+  if (!v || typeof v.file !== 'string' || (v.file !== '' && !(BG_FILE.test(v.file) && files[v.file]))) return null;
+  return { file: v.file, ...(v.area === 'strip' || v.area === 'full' ? { area: v.area } : {}) };
 }
 
 /** Confere o arquivo e devolve a configuração limpa + as imagens; lança Error com a razão (em português). */
@@ -46,7 +54,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
   if (d.version !== 1) throw new Error('versão de backup não suportada');
   const c = d.config; if (!c || !Array.isArray(c.pages) || !c.pages.length || c.pages.length > MAX_PAGES * 4) throw new Error('backup sem páginas válidas');
   const files: Record<string, Buffer> = {}; const rawFiles = d.files && typeof d.files === 'object' ? d.files : {};
-  for (const [n, v] of Object.entries(rawFiles)) if (IMG.test(n) && typeof v === 'string') files[n] = Buffer.from(v, 'base64');
+  for (const [n, v] of Object.entries(rawFiles)) if ((IMG.test(n) || BG_FILE.test(n)) && typeof v === 'string') files[n] = Buffer.from(v, 'base64');
   const from = Number(c.stride) || 4, ids = new Set<number>(), pages: Page[] = [];
   for (const p of c.pages) {
     if (!p || !Number.isInteger(p.id) || p.id < 1 || ids.has(p.id) || !Array.isArray(p.buttons)) throw new Error('página inválida no backup');
@@ -73,6 +81,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
     if (Number.isInteger(p.parent)) pg.parent = p.parent;
     if (p.autoBack === true) pg.autoBack = true;
     if (p.dock === true) pg.dock = true;   // a página da barra fixa
+    const pbg = cleanBg(p.bg, files); if (pbg) pg.bg = pbg;
     pages.push(pg);
   }
   for (const pg of pages) if (pg.parent !== undefined && !ids.has(pg.parent)) delete pg.parent;
@@ -80,6 +89,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
   const cfg: Config = { rev: 1, next_id: Math.max(Number(c.next_id) || 0, ...pages.map((p) => p.id + 1)), current: cur, pages, ...(c.autoswitch === false ? { autoswitch: false } : {}), stride: STRIDE };
   if (pages.some((p) => p.id === c.home && p.parent === undefined && !p.dock)) cfg.home = c.home;
   if (c.dock && typeof c.dock === 'object' && (DOCK_POS as readonly string[]).includes(c.dock.pos) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
+  const all = cleanBg(c.bg, files); if (all?.file) cfg.bg = all;
   const pr = d.profile && typeof d.profile === 'object' ? d.profile : {};
   return { cfg, files, settings: d.settings && typeof d.settings === 'object' ? d.settings : {}, profile: { ...(typeof pr.name === 'string' && pr.name.trim() ? { name: pr.name.trim().slice(0, 40) } : {}), ...(typeof pr.board === 'string' && /^\d{3,4}x\d{3,4}$/.test(pr.board) ? { board: pr.board } : {}) } };
 }

@@ -19,6 +19,7 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 - At most 12 profiles.
 
 ## Backup and import
+- The background (image, GIF or video) belongs to the profile: "All pages" means the pages of the profile in use. Backups include the backgrounds.
 - **Export** saves only the profile in use (buttons, pages, images and grid) and records which profile and which screen it came from. Other profiles, plugins and standalone mode are not included.
 - **Import** fits the backup to the connected board's grid with the same rule as profiles: what fits stays where it is, the rest is repositioned in order. If it **does not fit**, the import is **refused** (nothing changes) and the page lists which pages did not fit and how many buttons they have; import again with the original-size board connected.
 - Two modes: **Replace the profile in use** (a copy of it is saved in `backups/` first) or **Import as a new profile** (creates a profile named after the backup and uses it on this board).

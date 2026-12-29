@@ -36,6 +36,17 @@ Escolha **N4 Pro** no alto (o seletor aparece quando o N4 já foi visto). Arrast
 
 Páginas, subpastas, barra fixa (a linha de baixo, 5 teclas), perfis, backup e vínculo de apps funcionam como na placa, separados dos dela. Não há juntar botões, modo autônomo nem pareamento. Em **Configurações > Aparelho e tela** ficam: ligar ou desligar o uso do N4, brilho das telas (padrão 80%) e dos LEDs (60%), apagar a tela após um tempo sem uso (10 minutos; pode ser "nunca"), fonte do título e barra fixa.
 
+## Fundo (imagem, GIF ou vídeo)
+Em **Configurações > Aparelho e tela > Fundo**: escolha **Esta página** ou **Todas as páginas**, a área (**Teclas e faixa** ou **Só a faixa**) e o arquivo.
+
+- Usa a camada de fundo do próprio N4: uma imagem só (800×480) atrás das teclas e da faixa, só na memória dele (some ao fechar o app). Os ícones vão com transparência por cima.
+- GIF e vídeo animam o fundo inteiro (até ~12 quadros/s); só o fundo é reenviado, os ícones ficam.
+- O vídeo é convertido em quadros pela própria página, sem som, até 20 s (não precisa de ffmpeg). Antes de aplicar, a janela **Recortar para caber** deixa arrastar e ampliar a moldura na proporção da tela (800×480, ou 800×134 só na faixa) e, no vídeo, escolher o trecho (até 20 s). Cancelar não aplica nada. Use MP4 (H.264) ou WebM; ProRes e AVI não são aceitos. WebP animado e APNG são convertidos quando o navegador consegue; HEIC precisa virar JPEG ou PNG (o Safari converte sozinho).
+- Uma página pode ter o fundo dela, usar o de todas ou ficar sem fundo. Com um fundo (imagem, GIF ou vídeo), nenhuma tecla é tingida: o fundo aparece puro, e só a faixa do nome, os widgets, os knobs e os avisos ganham uma placa neutra, igual em todos. Numa imagem enviada vale a transparência do arquivo, e o cartão liso dos ícones baixados some; sem fundo, o visual é o de sempre. Fotos opacas e ícones de plugin com fundo próprio continuam opacos.
+- A moldura do aparelho esconde o que fica entre as teclas.
+
+Nas placas ESP o mesmo bloco aceita imagem, que aparece dentro dos botões (um GIF mostra o primeiro quadro). Não exige gravar firmware; os vãos e a barra de status continuam escuros.
+
 ## Plugins
 Num knob só entram ações de plugin declaradas para knob (`"controllers": ["Encoder"]`); em teclas, trechos e deslizar, as de tecla. Um plugin do Ulanzi adaptado antes do suporte a knobs precisa ter o SDK atualizado (`node sdk/adaptar-plugin.mjs "<pasta>" --atualizar`, ver [PROTOCOLO-PLUGIN.md](PROTOCOLO-PLUGIN.md)).
 

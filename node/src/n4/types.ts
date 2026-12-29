@@ -23,12 +23,14 @@ export type DeviceEvent =
   | { t: 'dialPress'; i: number; down: boolean; synthetic?: boolean; release?: boolean }
   | { t: 'dialTurn'; i: number; delta: number };    // +1 = horário
 export type Surface = { kind: 'key' | 'zone'; i: number };
-export type Rgba = { w: number; h: number; data: Uint8ClampedArray };   // em pé, como o usuário vê; o driver gira/codifica
+export type Rgba = { w: number; h: number; data: Uint8ClampedArray; alpha?: boolean };   // alpha: manter a transparência (há fundo atrás)
+// (o fundo do aparelho é uma camada à parte, ver setBackground)   // em pé, como o usuário vê; o driver gira/codifica
 /** Aparelho (semântico). Implementações: N4Driver (driver.ts), VirtualDevice (mock.ts). */
 export interface DeckDevice {
   readonly info: { model: string; serial: string; firmware: string };
   setImage(s: Surface, rgba: Rgba): Promise<void>;
   clear(s?: Surface): Promise<void>;   // sem argumento: tudo
+  setBackground(jpeg: Buffer | null): Promise<void>;   // fundo de tela inteira já codificado (volátil); null = tirar
   commit(): Promise<void>;             // mostra o que foi enviado
   setBrightness(pct: number): Promise<void>;                             // 0..100
   setLeds(colors: (number | null)[], brightness: number): Promise<void>; // 4 posições, 0xRRGGBB (null = apagado); brightness 0..100

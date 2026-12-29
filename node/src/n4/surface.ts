@@ -12,6 +12,8 @@ import { hooks } from '../hooks.ts';
 import { tr } from '../i18n.ts';
 import { UPLOADS } from '../env.ts';
 import { CTL, controlOf } from '../layout.ts';
+import { PLATE, textShadow } from '../card.ts';
+import { bgOf, bgSource, crop, n4Rect, N4_ART } from '../background.ts';
 import type { Store, Button } from '../config.ts';
 import type { Raster } from '../resample.ts';
 
@@ -40,11 +42,11 @@ export function toCanvas(r: Raster): Canvas {
 }
 
 /** Faixa do nome (igual à que a placa ESP desenha e à prévia). `k` = escala. */
-export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: number, k = 1): void {
+export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: number, k = 1, over = false): void {
   const tb = store.boxOf(pid, slot), b = store.getButton(pid, slot); if (!b) return;
   const { text, fs: px } = labelFit(b, (id) => store.getPage(id)?.name, tb); if (!text) return;
   const { w: W, h: H, bar } = tb, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
-  o.save(); o.fillStyle = 'rgba(0,0,0,0.549)'; o.fillRect(0, (H - bar) * k, W * k, bar * k);
+  o.save(); o.fillStyle = over ? PLATE : 'rgba(0,0,0,0.549)'; o.fillRect(0, (H - bar) * k, W * k, bar * k); if (over) textShadow(o);
   let y = (H - bar) * k + Math.floor((bar * k - lh * lines.length) / 2);
   o.fillStyle = '#fff'; o.font = `${px * k}px ${FONT}`; o.textBaseline = 'alphabetic'; o.textAlign = 'left';
   for (const ln of lines) { o.fillText(ln, (W * k - textWidth(ln, px * k)) / 2, y + asc); y += lh; }
@@ -52,10 +54,10 @@ export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: num
 }
 
 /** Bolinha de estado (para os quadros de GIF, que não passam pelo renderButton). */
-export function drawStateDot(o: SKRSContext2D, store: Store, pid: number, slot: number, W: number, H: number): void {
+export function drawStateDot(o: SKRSContext2D, store: Store, pid: number, slot: number, W: number, H: number, over = false): void {
   const st = stateOf(store.getButton(pid, slot)?.action); if (!st) return;
   const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, cy = r + 3;
-  if (st === 'off') { o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); }
+  if (st === 'off') { o.save(); if (over) o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); o.restore(); }
   o.beginPath(); o.arc(cx, cy, r, 0, 7); o.fillStyle = st === 'on' ? '#35d07f' : st === 'alert' ? '#ff5c5c' : '#8b8d98'; o.fill();
 }
 
@@ -73,7 +75,7 @@ const bar = (o: SKRSContext2D, x: number, y: number, w: number, h: number, level
 };
 
 /** Aviso curto (~1,5 s) sobre a parte de baixo da tela. */
-export function drawToast(cv: Canvas, t: Toast): void {
+export function drawToast(cv: Canvas, t: Toast, over = false): void {
   const o = cv.getContext('2d'), W = cv.width, H = cv.height, px = 13;
   o.save(); o.font = `bold ${px}px ${FONT}`; o.textAlign = 'center'; o.textBaseline = 'middle';
   const lines: string[] = [];
@@ -83,7 +85,8 @@ export function drawToast(cv: Canvas, t: Toast): void {
   }
   const shown = lines.slice(0, 3); if (lines.length > 3) shown[2] += '…';
   const lh = px + 4, extra = t.level === undefined ? 0 : 14, h = Math.min(H, shown.length * lh + extra + 8), y0 = H - h;
-  o.fillStyle = t.err ? 'rgba(120,20,20,0.94)' : 'rgba(10,12,16,0.92)'; o.fillRect(0, y0, W, h);
+  if (over) { o.clearRect(0, y0, W, h); o.fillStyle = PLATE; o.fillRect(0, y0, W, h); if (t.err) { o.fillStyle = hex(ALERT); o.fillRect(0, y0, W, 3); } textShadow(o); }   // mesma placa; o erro é a linha vermelha
+  else { o.fillStyle = t.err ? 'rgba(120,20,20,0.94)' : 'rgba(10,12,16,0.92)'; o.fillRect(0, y0, W, h); }
   o.fillStyle = '#fff';
   shown.forEach((ln, k) => o.fillText(clip(o, ln, W - 8), W / 2, y0 + 4 + lh * k + lh / 2));
   if (t.level !== undefined) bar(o, 10, H - 14, W - 20, 8, t.level, hex(t.err ? ALERT : ACCENT));
@@ -101,11 +104,12 @@ function knobName(store: Store, b: Button | undefined): string {
 }
 
 /** Visão automática do knob i (176x112): nome, valor/barra, página, ícone e texto de plugin, e o que o aperto faz. */
-async function knobView(store: Store, pid: number, i: number, W: number, H: number, info: KnobInfo, k: number): Promise<Canvas> {
+async function knobView(store: Store, pid: number, i: number, W: number, H: number, info: KnobInfo, k: number, under: Canvas | null): Promise<Canvas> {
   const cv = createCanvas(W * k, H * k), o = cv.getContext('2d'); o.scale(k, k);
-  o.fillStyle = BG; o.fillRect(0, 0, W, H);
+  if (under) o.drawImage(under, 0, 0, W, H); else { o.fillStyle = BG; o.fillRect(0, 0, W, H); }
   const dial = store.getButton(pid, CTL.dial + i), press = store.getButton(pid, CTL.dialPress + i);
   if (isBlank(dial) && !press?.action && !press?.label) return cv;
+  if (under) { o.fillStyle = PLATE; o.fillRect(0, 0, W, H); textShadow(o); }   // o texto continua legível sobre qualquer fundo
   const a = dial?.action, st = stateOf(press?.action) ?? stateOf(a), muted = st === 'alert';
   const color = hex(muted ? ALERT : rgbOf(dial?.color) ?? ACCENT);
   o.textBaseline = 'middle'; o.textAlign = 'center';
@@ -145,25 +149,31 @@ async function knobView(store: Store, pid: number, i: number, W: number, H: numb
 }
 
 /** Botão comum (tecla, trecho configurado, aperto, deslizar) no tamanho da tela dele, com a faixa do nome. */
-async function face(store: Store, pid: number, slot: number, k: number): Promise<Canvas> {
+async function face(store: Store, pid: number, slot: number, k: number, under: Canvas | null): Promise<Canvas> {
   const { w: W, h: H } = store.boxOf(pid, slot), cv = createCanvas(W * k, H * k), o = cv.getContext('2d');
-  o.fillStyle = BG; o.fillRect(0, 0, W * k, H * k);
-  const img = await renderButton(store, pid, slot, true, true);
-  if (img.width !== W || img.height !== H) {   // desenho menor que a tela: centraliza, continuando a cor do canto
+  if (under) o.drawImage(under, 0, 0, W * k, H * k); else { o.fillStyle = BG; o.fillRect(0, 0, W * k, H * k); }
+  const inner = under && createCanvas(W, H); inner?.getContext('2d').clearRect(0, 0, W, H);   // o fundo já está desenhado: o botão vem como camada
+  const img = await renderButton(store, pid, slot, true, true, inner);
+  if (!under && (img.width !== W || img.height !== H)) {   // desenho menor que a tela: centraliza, continuando a cor do canto
     const p = img.getContext('2d').getImageData(0, 0, 1, 1).data; o.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; o.fillRect(0, 0, W * k, H * k);
   }
   o.drawImage(img, ((W - img.width) / 2) * k, ((H - img.height) / 2) * k, img.width * k, img.height * k);
-  drawLabel(o, store, pid, slot, k);
+  drawLabel(o, store, pid, slot, k, !!under);
   return cv;
 }
 
-function compose(store: Store, pid: number, slot: number, info: KnobInfo, k: number): Promise<Canvas> {
-  if (!showsKnob(store, pid, slot)) return face(store, pid, slot, k);
+function compose(store: Store, pid: number, slot: number, info: KnobInfo, k: number, under: Canvas | null): Promise<Canvas> {
+  if (!showsKnob(store, pid, slot)) return face(store, pid, slot, k, under);
   const d = displays.get(store); if (d) info = { brightness: d.get().brightness, ...info };
-  const { w, h } = store.boxOf(pid, slot); return knobView(store, pid, controlOf(slot).i, w, h, info, k);
+  const { w, h } = store.boxOf(pid, slot); return knobView(store, pid, controlOf(slot).i, w, h, info, k, under);
 }
 
 /** O que a tela mostra para o botão (pid, slot), no tamanho store.boxOf(pid, slot). */
-export function renderSurface(store: Store, pid: number, slot: number, info: KnobInfo = {}): Promise<Canvas> { return compose(store, pid, slot, info, 1); }
+export function renderSurface(store: Store, pid: number, slot: number, info: KnobInfo = {}, under: Canvas | null = null): Promise<Canvas> { return compose(store, pid, slot, info, 1, under); }
 /** PNG (2x) para a página de configuração (GET /api/preview?dev=n4). Slot de knob: a visão automática do trecho da faixa. */
-export async function renderSurfacePreview(store: Store, pid: number, slot: number): Promise<Buffer> { return (await compose(store, pid, slot, {}, 2)).toBuffer('image/png'); }
+export async function renderSurfacePreview(store: Store, pid: number, slot: number): Promise<Buffer> {
+  // prévia: o fundo na posição que o controle ocupa no aparelho
+  const c = controlOf(slot), b = bgOf(store, pid), at = c.kind === 'zone' || c.kind === 'dial' ? { kind: 'zone' as const, i: c.i } : c.kind === 'key' ? { kind: 'key' as const, i: Math.floor(slot / 8) * 5 + (slot % 8) } : null;
+  const rect = b && at ? n4Rect(at, b.area ?? 'full') : null, src = rect ? await bgSource(b!.file) : null;
+  return (await compose(store, pid, slot, {}, 2, src ? crop(await src.frame(0), N4_ART[b!.area ?? 'full'], rect!) : null)).toBuffer('image/png');
+}

@@ -1274,6 +1274,7 @@ $('pairbtn').onclick = async () => { await api(pairLeft > 0 ? '/api/pairing/stop
 $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? Ela só volta a funcionar depois de ser pareada de novo.'))) return; await api('/api/token/reset', j('POST')); status(); };
 </script>
 <script src="/n4.js"></script>
+<script src="/bg.js"></script>
 <script>
 (async () => {
   await loadI18n();

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createCanvas } from '@napi-rs/canvas';
+import type { Canvas } from '@napi-rs/canvas';
 import { execStep } from '../actions.ts';
 import { decodeGif, pickFrames } from '../anim.ts';
 import type { GifFrames } from '../anim.ts';
@@ -18,6 +19,10 @@ import { toastFor } from '../actions.ts';
 import { tr } from '../i18n.ts';
 import { UPLOADS } from '../env.ts';
 import { CTL, keySlot } from '../layout.ts';
+import { bgOf, bgSource, frameAt, n4Rect, n4Screen } from '../background.ts';
+import type { BgSource } from '../background.ts';
+import type { BgArea } from '../config.ts';
+import { encodeBackground } from './protocol.ts';
 import { renderSurface, showsKnob, drawToast, drawLabel, drawStateDot, toCanvas, rgbOf, displays, ACCENT, ALERT, BG } from './surface.ts';
 import type { KnobInfo, Toast } from './surface.ts';
 import type { Workspace } from '../workspaces.ts';
@@ -30,13 +35,16 @@ const PLUGIN_UP_MS = 300;         // aparelho sem "soltar": o plugin recebe o so
 const WAKE_GESTURE_MS = 800;      // o toque que acorda não pode virar também um clique/deslizar
 const ANIM_PER_TICK = 3;          // ~30 quadros/s somando todas as telas
 const ANIM_MIN_DELAY = 100, ANIM_MAX_FRAMES = 64;
+const BG_MS = 83;                   // fundo animado: no máximo ~12 quadros/s
 
 type Timer = ReturnType<typeof setTimeout>;
 type KeyHeld = { pid: number; slot: number; plugin: boolean; fired: boolean; timer?: Timer };
 type DialHeld = { pid: number; plugin: boolean; fired: boolean; turned: boolean; timer?: Timer };
 type Turn = { pid: number; delta: number; held: boolean };
+/** O fundo na tela agora; os quadros já codificados ficam guardados. */
+type Back = { key: string; src: BgSource; area: BgArea; idx: number; frames: Map<number, Buffer> };
 type Shown = { s: Surface; pid: number; slot: number } | { s: Surface; pid: null; slot: number };
-type Anim = { sig: string; gif: GifFrames; upload: boolean; idx: number[]; delay: number[]; frame: number; next: number; cache: Map<number, Rgba>; pid: number; slot: number; s: Surface; toast?: Toast };
+type Anim = { sig: string; gif: GifFrames; upload: boolean; idx: number[]; delay: number[]; frame: number; next: number; cache: Map<number, Rgba>; pid: number; slot: number; s: Surface; toast?: Toast; over?: boolean };
 
 const keyOf = (s: Surface) => `${s.kind}${s.i}`;
 const SURFACES: Surface[] = [...Array.from({ length: 10 }, (_, i): Surface => ({ kind: 'key', i })), ...Array.from({ length: 4 }, (_, i): Surface => ({ kind: 'zone', i }))];
@@ -68,6 +76,10 @@ export class Runtime {
   private levels = new Map<string, KnobInfo & { until: number }>();   // "pid:knob" -> o que o último giro devolveu
   private hashes = new Map<string, string>();
   private anims = new Map<string, Anim>();
+  private back: Back | null = null;
+  private bgTimer?: ReturnType<typeof setInterval>;
+  private bgStart = 0;
+  private bgBusy = false;
   private lastSig = '';
   private lastLeds = '';
   private lastDisplay = '';
@@ -101,7 +113,7 @@ export class Runtime {
     this.timers.clearInterval(this.interval);
     this.releaseAll();
     for (const t of this.turnTimers.values()) this.clear(t);
-    this.turns.clear(); this.turnTimers.clear(); this.anims.clear();
+    this.turns.clear(); this.turnTimers.clear(); this.anims.clear(); this.bgClock();
     if (this.job) { let t: Timer | undefined; await Promise.race([this.job, new Promise<void>((r) => { t = setTimeout(r, 500); })]); clearTimeout(t); }   // aparelho travado não segura a saída
   }
 
@@ -366,31 +378,38 @@ export class Runtime {
   private async paint(sig: string): Promise<void> {
     this.dirty = false; this.lastSig = sig;
     const out: { s: Surface; rgba: Rgba; hash: string }[] = [], animated = new Set<string>();
+    const bg = bgOf(this.store, this.store.cfg.current), area = bg?.area ?? 'full', src = bg ? await bgSource(bg.file) : null;
+    const key = src ? `${src.file}:${area}` : '';
+    const changed = key !== (this.back?.key ?? '');
+    if (changed) { this.back = src ? { key, src, area, idx: -1, frames: new Map() } : null; this.bgStart = this.now(); }
     for (const v of this.shown()) {
-      const key = keyOf(v.s), toast = this.toastFor(v);
+      const k = keyOf(v.s), toast = this.toastFor(v), over = !!this.back && !!n4Rect(v.s, area);
       let rgba: Rgba;
       try {
         const anim = v.pid === null ? null : this.animFor(v.s, v.pid, v.slot);
-        if (anim) { anim.toast = toast; anim.cache.clear(); animated.add(key); rgba = this.frameOf(anim); }
+        if (anim) { anim.toast = toast; anim.over = over; anim.cache.clear(); animated.add(k); rgba = this.frameOf(anim); }
         else {
           let cv;
-          if (v.pid === null) { cv = createCanvas(112, 112); const o = cv.getContext('2d'); o.fillStyle = BG; o.fillRect(0, 0, 112, 112); }
+          if (v.pid === null) { cv = createCanvas(112, 112); if (!over) { const o = cv.getContext('2d'); o.fillStyle = BG; o.fillRect(0, 0, 112, 112); } }
           else {
             const info: KnobInfo = v.s.kind === 'zone' ? { ...this.levels.get(`${v.pid}:${v.s.i}`) } : {};
-            cv = await renderSurface(this.store, v.pid, v.slot, info);
+            cv = await renderSurface(this.store, v.pid, v.slot, info, over ? createCanvas(v.s.kind === 'key' ? 112 : 176, 112) : null);
           }
           if (toast) drawToast(cv, toast);
-          rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data };
+          rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, ...(over ? { alpha: true } : {}) };
         }
-      } catch (e) { console.error(`[n4] não desenhou ${key}:`, e instanceof Error ? e.message : e); continue; }
+      } catch (e) { console.error(`[n4] não desenhou ${k}:`, e instanceof Error ? e.message : e); continue; }
       const hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
-      if (this.hashes.get(key) !== hash) out.push({ s: v.s, rgba, hash });
+      if (changed || this.hashes.get(k) !== hash) out.push({ s: v.s, rgba, hash });
     }
     for (const k of [...this.anims.keys()]) if (!animated.has(k)) this.anims.delete(k);
+    this.bgClock();
     if (!this.running || this.asleep) return;
+    if (changed && !this.back) await this.device.setBackground(null);
     for (const x of out) { await this.device.setImage(x.s, x.rgba); this.hashes.set(keyOf(x.s), x.hash); }
     await this.paintLeds();
     if (out.length) await this.device.commit();
+    if (changed && this.back) await this.bgFrame();   // depois das imagens: o fundo entra atrás delas
   }
 
   private async paintLeds(): Promise<void> {
@@ -406,6 +425,30 @@ export class Runtime {
     const led = this.ws.display!.get().led, key = `${colors.join()}:${led}`;
     if (key === this.lastLeds) return;
     await this.device.setLeds(colors, led); this.lastLeds = key;
+  }
+
+  // ---------- fundo do aparelho ----------
+  /** Liga o relógio dos quadros só enquanto há fundo animado. */
+  private bgClock(): void {
+    if (this.running && this.back && this.back.src.delays.length > 1) {
+      if (this.bgTimer) return;
+      this.bgTimer = this.timers.setInterval(() => { if (this.running && !this.asleep && !this.bgBusy) this.safe(this.bgFrame()); }, BG_MS);
+      (this.bgTimer as { unref?: () => void }).unref?.();
+    } else if (this.bgTimer) { this.timers.clearInterval(this.bgTimer); this.bgTimer = undefined; }
+  }
+  /** Manda o quadro da vez. Só o fundo viaja: os ícones ficam no aparelho. Não passa por `job`, para não atrasar toque nem redesenho. */
+  private async bgFrame(): Promise<void> {
+    const b = this.back; if (!b || this.bgBusy) return;
+    const idx = b.src.delays.length > 1 ? frameAt(b.src, this.now() - this.bgStart) : 0;
+    if (idx === b.idx) return;
+    this.bgBusy = true;
+    try {
+      let jpeg = b.frames.get(idx);
+      if (!jpeg) { jpeg = await encodeBackground(n4Screen(await b.src.frame(idx), b.area)); b.frames.set(idx, jpeg); }
+      if (this.back !== b || !this.running || this.asleep) return;
+      b.idx = idx; await this.device.setBackground(jpeg);
+    } catch (e) { console.error('[n4] fundo', e instanceof Error ? e.message : e); this.back = null; this.bgClock(); }
+    finally { this.bgBusy = false; }
   }
 
   // ---------- GIFs animados ----------
@@ -426,14 +469,14 @@ export class Runtime {
   private frameOf(a: Anim): Rgba {
     const hit = a.cache.get(a.frame); if (hit) return hit;
     const { w: W, h: H } = this.store.boxOf(a.pid, a.slot), cv = createCanvas(W, H), o = cv.getContext('2d');
-    o.fillStyle = BG; o.fillRect(0, 0, W, H);
+    if (!a.over) { o.fillStyle = BG; o.fillRect(0, 0, W, H); }
     const src = toCanvas({ w: a.gif.w, h: a.gif.h, data: a.gif.frames[a.idx[a.frame]!]!.rgba });
     const s = a.upload ? Math.min(W / a.gif.w, H / a.gif.h) : Math.min(W, H) / Math.max(a.gif.w, a.gif.h), w = a.gif.w * s, h = a.gif.h * s;
     o.drawImage(src, (W - w) / 2, a.upload ? (H - h) / 2 : 0, w, h);
-    drawStateDot(o, this.store, a.pid, a.slot, W, H);
-    drawLabel(o, this.store, a.pid, a.slot);
-    if (a.toast) drawToast(cv, a.toast);
-    const rgba = { w: W, h: H, data: o.getImageData(0, 0, W, H).data };
+    drawStateDot(o, this.store, a.pid, a.slot, W, H, a.over);
+    drawLabel(o, this.store, a.pid, a.slot, 1, a.over);
+    if (a.toast) drawToast(cv, a.toast, a.over);
+    const rgba = { w: W, h: H, data: o.getImageData(0, 0, W, H).data, ...(a.over ? { alpha: true } : {}) };
     a.cache.set(a.frame, rgba); return rgba;
   }
 

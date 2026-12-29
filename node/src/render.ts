@@ -1,5 +1,6 @@
 // Imagem do botão (73x84): imagem própria (recortada) ou símbolo/ícone de app sobre um degradê. O nome é desenhado pela placa (faixa de 32 px no rodapé).
 // Equivalente ao render() do servidor Python, com o canvas do Skia no lugar do Pillow. Texto: paridade exata; imagens: paridade perceptual (ver test/parity.ts).
+import { fillCard, imageOverBg } from './card.ts';
 import { lastResources, resVer } from './resources.ts';
 import { notifCanvas } from './notify.ts';
 import { isAbsolute, levelOf, sliderAxis, sliderColor } from './slider.ts';
@@ -19,6 +20,7 @@ import { hooks } from './hooks.ts';
 import { hexRgb } from './util.ts';
 import { pilResize, pilFit, fitInside } from './resample.ts';
 import type { Raster } from './resample.ts';
+import { espUnder, CARD_ALPHA } from './background.ts';
 
 GlobalFonts.registerFromPath(FONT_PATH, 'MontserratDeck');
 type Src = Canvas | Image;
@@ -186,9 +188,9 @@ export async function pageIconFile(store: Store, pid: number): Promise<string | 
 }
 
 /** Monitor de Recursos: anel (CPU, GPU ou RAM) ou três barras (resumo), com a leitura mais recente. Verde < 70%, amarelo 70-89%, vermelho >= 90%, cinza sem leitura. */
-function resourcesCanvas(kind: string, W: number, H: number, layout = 'auto'): Canvas {
+function resourcesCanvas(kind: string, W: number, H: number, layout = 'auto', under: Canvas | null = null): Canvas {
   const out = createCanvas(W, H), o = out.getContext('2d'), r = lastResources();
-  o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H);
+  fillCard(o, W, H, under);
   const color = (v: number | null | undefined) => (v === null || v === undefined ? '#6b7280' : v >= 90 ? '#ef4444' : v >= 70 ? '#f59e0b' : '#22c55e');
   const val = (k: string) => (!r ? null : k === 'ram' ? r.ram.percent : (r as any)[k] as number | null);
   const sz = Math.min(W, H);
@@ -225,13 +227,17 @@ function resourcesCanvas(kind: string, W: number, H: number, layout = 'auto'): C
 }
 
 /** Controle deslizante: trilho escuro com o ícone do que ele controla e setas nas pontas (modos relativos). `level` (0-1000) só na prévia da página: na placa o preenchimento é desenhado pelo firmware (resposta imediata ao dedo). */
-function sliderCanvas(act: Action, W: number, H: number, c: number, r: number, level: number | null): Canvas {
+function sliderCanvas(act: Action, W: number, H: number, c: number, r: number, level: number | null, under: Canvas | null = null): Canvas {
   const out = createCanvas(W, H), o = out.getContext('2d'), pad = Math.max(3, Math.round(Math.min(W, H) * 0.06)), rr = Math.max(6, Math.min(W, H) * 0.16);
   const hex = (n: number) => '#' + n.toString(16).padStart(6, '0'), col = hex(sliderColor(act as any)), horiz = sliderAxis(act, c, r) === 'h';
-  o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H);
+  fillCard(o, W, H, under);
   o.save(); o.beginPath(); o.roundRect(pad, pad, W - 2 * pad, H - 2 * pad, rr); o.clip();
-  o.fillStyle = '#242832'; o.fillRect(0, 0, W, H);
-  if (level !== null && isAbsolute(act)) { o.globalAlpha = 0.55; o.fillStyle = col; if (horiz) o.fillRect(0, 0, W * level / 1000, H); else o.fillRect(0, H * (1 - level / 1000), W, H * level / 1000); o.globalAlpha = 1; }
+  if (!under) { o.fillStyle = '#242832'; o.fillRect(0, 0, W, H); }
+  if (level !== null && isAbsolute(act)) {
+    o.globalAlpha = under ? 1 : 0.55; o.fillStyle = col; const t = under ? 7 : horiz ? H : W;   // sobre o fundo: só uma barra, sem tingir o botão
+    if (horiz) o.fillRect(0, under ? H - pad - t : 0, W * level / 1000, t); else o.fillRect(under ? pad : 0, H * (1 - level / 1000), t, H * level / 1000);
+    o.globalAlpha = 1;
+  }
   o.restore();
   const cx = W / 2, cy = H / 2, s = Math.min(W, H) * 0.3, mode = String(act.mode);
   o.fillStyle = '#f4f4f6'; o.strokeStyle = '#f4f4f6'; o.lineWidth = Math.max(2, s * 0.14); o.lineCap = 'round'; o.lineJoin = 'round';
@@ -255,18 +261,19 @@ function sliderCanvas(act: Action, W: number, H: number, c: number, r: number, l
 }
 
 /** Botão com estado: bolinha no canto (verde = ligado, vermelha = alerta/mudo, cinza = desligado) e, desligado, a imagem escurecida. */
-function withState(cv: Canvas, st: 'on' | 'off' | 'alert' | null): Canvas {
+function withState(cv: Canvas, st: 'on' | 'off' | 'alert' | null, layer = false): Canvas {
   if (!st) return cv;
   const o = cv.getContext('2d'), W = cv.width, H = cv.height, r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, cy = r + 3;
-  if (st === 'off') { o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); }
+  if (st === 'off') { o.save(); if (layer) o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); o.restore(); }   // sobre o fundo do N4, escurece só o desenho, não a tecla
   o.beginPath(); o.arc(cx, cy, r + 1.5, 0, 7); o.fillStyle = 'rgba(0,0,0,0.65)'; o.fill();
   o.beginPath(); o.arc(cx, cy, r, 0, 7); o.fillStyle = st === 'on' ? '#35d07f' : st === 'alert' ? '#ff5c5c' : '#8b8d98'; o.fill();
   return cv;
 }
-export async function renderButton(store: Store, pid: number, i: number, useSpan = true, withLevel = false): Promise<Canvas> {
-  return withState(await renderButtonBase(store, pid, i, useSpan, withLevel), stateOf(store.getButton(pid, i)?.action));
+/** `under` = o pedaço do fundo atrás do botão (background.ts): o cartão fica translúcido sobre ele. Um `under` vazio (transparente) devolve a camada para compor depois. */
+export async function renderButton(store: Store, pid: number, i: number, useSpan = true, withLevel = false, under: Canvas | null = null): Promise<Canvas> {
+  return withState(await renderButtonBase(store, pid, i, useSpan, withLevel, under), stateOf(store.getButton(pid, i)?.action), !!(under && store.layout));
 }
-async function renderButtonBase(store: Store, pid: number, i: number, useSpan = true, withLevel = false): Promise<Canvas> {
+async function renderButtonBase(store: Store, pid: number, i: number, useSpan: boolean, withLevel: boolean, under: Canvas | null): Promise<Canvas> {
   const b = JSON.parse(JSON.stringify(store.getButton(pid, i)!)) as NonNullable<ReturnType<Store['getButton']>>;
   const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, tb = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), kk = Math.max(1, Math.min(tb.w / store.geom.w, tb.h / store.geom.h));   // botão juntado: medidas do tile; ícones crescem junto (kk = 1 em botão 1x1)
   const { w: W, h: H, bar } = tb, named = displayLabel(b, (id) => store.getPage(id)?.name) !== '';   // sem título: não há faixa, e o ícone usa o botão todo
@@ -275,21 +282,29 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan = 
   const big = Math.round((named ? 44 : 56) * Math.max(kk, fitK)), isz = Math.min(big, avail - 8), iy = isz === 44 ? Math.max(6, Math.floor((avail - 44) / 2)) : Math.floor((avail - isz) / 2);   // ícone: 44 px com nome (56 sem), menor em botões baixos
   if (b.image && fs.existsSync(path.join(UPLOADS, b.image))) {
     const up = await load(path.join(UPLOADS, b.image));
+    if (up && under && store.layout) {   // N4 com fundo: a transparência vale
+      if (!/\.gif$/i.test(b.image)) return imageOverBg(toCanvas(pilFit(up, W, H, 'lanczos', true)), under);
+      const out = createCanvas(W, H), o = out.getContext('2d'), k = Math.min(W / up.w, H / up.h); o.drawImage(under, 0, 0); o.drawImage(toCanvas(up), (W - up.w * k) / 2, (H - up.h * k) / 2, up.w * k, up.h * k); return out;
+    }
     if (up) return toCanvas(/\.gif$/i.test(b.image) ? fitInside(up, W, H) : pilFit(up, W, H, 'lanczos'));   // GIF: inteiro no botão (sem cortar)   // ImageOps.fit(.convert("RGB"), (W, H), LANCZOS)
   }
   const act: Action = b.action || ({} as Action); let icon: Raster | null = null, base: RGB | null = null;
   if (act.type === 'plugin') {   // ícone enviado pelo plugin: ocupa a largura do botão (a faixa do nome da placa cobre a parte de baixo); cantos transparentes sobre fundo escuro
-    const out = createCanvas(W, H), o = out.getContext('2d'); o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H);
+    const out = createCanvas(W, H), o = out.getContext('2d');
+    if (under) { o.drawImage(under, 0, 0); o.globalAlpha = CARD_ALPHA; }
+    if (under && store.layout) o.globalAlpha = 0;   // N4: nenhum cartão, o fundo aparece puro
+    o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); o.globalAlpha = 1;
     const r = hooks.pluginIcon?.(b);
     const ps = Math.min(W, H);   // ícone do plugin: quadrado do tamanho do botão (a menor medida)
     if (r) o.drawImage(toCanvas(pilResize(r, ps, ps, 'lanczos', true)), Math.trunc((W - ps) / 2), 0);
     else { const g = glyphCanvas((c) => centerText(c, '...', 84)); o.drawImage(toCanvas(pilResize(toRaster(g), isz, isz, 'lanczos', true)), Math.trunc((W - isz) / 2), iy); }
     return out;
   }
-  if (act.type === 'widget') return widgetCanvas(String(act.kind), W, H);
-  if (act.type === 'notif') return notifCanvas(act, W, H, store);
-  if (act.type === 'slider') return sliderCanvas(act, W, H, sp.c, sp.r, withLevel ? levelOf(`${pid}:${i}`) : null);
-  if (act.type === 'resources') return resourcesCanvas(String(act.res ?? 'all'), W, H, String(act.layout ?? 'auto'));
+  const see = store.layout ? under : null;   // ESP: estes desenhos continuam opacos, como sempre
+  if (act.type === 'widget') return widgetCanvas(String(act.kind), W, H, see);
+  if (act.type === 'notif') return notifCanvas(act, W, H, store, see);
+  if (act.type === 'slider') return sliderCanvas(act, W, H, sp.c, sp.r, withLevel ? levelOf(`${pid}:${i}`) : null, see);
+  if (act.type === 'resources') return resourcesCanvas(String(act.res ?? 'all'), W, H, String(act.layout ?? 'auto'), see);
   const appFor = act.type === 'plugin' ? null : await iconAppPath(act, store);   // ícone do app ligado à ação (o próprio, o da sequência ou o da página de destino)
   if (act.type === 'app' || act.type === 'quitapp' || appFor) { const p = appFor; if (p) { const f = await appIconFile(p); icon = f ? await load(f) : null; } }
   if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt', 'rotate'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
@@ -301,7 +316,10 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan = 
     g.fillStyle = `rgb(${col.map((c) => Math.min(255, Math.trunc(c * k))).join(',')})`; g.fillRect(0, y, W, 1);
   }
   if (icon) {
-    const out = createCanvas(W, H), o = out.getContext('2d'); o.drawImage(grad, 0, 0);
+    const out = createCanvas(W, H), o = out.getContext('2d');
+    if (under) { o.drawImage(under, 0, 0); o.globalAlpha = CARD_ALPHA; }
+    if (!(under && store.layout)) o.drawImage(grad, 0, 0);
+    o.globalAlpha = 1;
     const ic = toCanvas(pilResize(icon, isz, isz, 'lanczos', true)), x = Math.trunc((W - isz) / 2), y = iy;   // icon.resize((44, 44), LANCZOS)
     const sh = createCanvas(W, H), s = sh.getContext('2d');   // sombra: máscara alfa do ícone (110/255), deslocada (+2,+5) e desfocada (σ=4)
     s.drawImage(ic, x + 2, y + 5); s.globalCompositeOperation = 'source-in'; s.fillStyle = `rgba(0,0,0,${110 / 255})`; s.fillRect(0, 0, W, H);
@@ -319,7 +337,10 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan = 
   const cx = Math.trunc(W / 2), cy = Math.floor(avail / 2), arm = Math.min(Math.round(11 * Math.max(kk, fitK)), Math.floor((avail - 4) / 2)), p = grad.getContext('2d'); p.fillStyle = '#fff';   // 26 e 11 na grade padrão
   p.beginPath(); p.roundRect(cx - 2, cy - arm, 5, 2 * arm + 1, 2); p.fill(); p.beginPath(); p.roundRect(cx - arm, cy - 2, 2 * arm + 1, 5, 2); p.fill();
   const out = createCanvas(W, H), o = out.getContext('2d');
-  o.fillStyle = `rgb(${col.map((c) => Math.trunc(c / 3)).join(',')})`; o.fillRect(0, 0, W, H); o.globalAlpha = 0.35; o.drawImage(grad, 0, 0);
+  if (under) o.drawImage(under, 0, 0); else { o.fillStyle = `rgb(${col.map((c) => Math.trunc(c / 3)).join(',')})`; o.fillRect(0, 0, W, H); }
+  if (under && store.layout) { o.globalAlpha = 0.3; o.fillStyle = '#fff'; o.fillRect(cx - 2, cy - arm, 5, 2 * arm + 1); o.fillRect(cx - arm, cy - 2, 2 * arm + 1, 5); }
+  else { o.globalAlpha = under ? 0.25 : 0.35; o.drawImage(grad, 0, 0); }
+  o.globalAlpha = 1;
   return out;
 }
 
@@ -341,11 +362,11 @@ function iconDeps(act: Action | null | undefined, store: Store, depth = 0): stri
   return '';
 }
 export async function renderRaw(store: Store, pid: number, i: number, useSpan = true): Promise<Buffer> {
-  const bt = store.getButton(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}`, hit = rawCache.get(key);
+  const bt = store.getButton(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}`, under = await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
   if (hit) return hit;
-  const buf = toRgb565(await renderButton(store, pid, i, useSpan));
+  const buf = toRgb565(await renderButton(store, pid, i, useSpan, false, under ? await under.canvas() : null));
   for (const k of [...rawCache.keys()]) if (k.startsWith(`${pid}:${i}:`)) rawCache.delete(k);
-  rawCache.set(key, buf); return buf;
+  rawCache.set(full, buf); return buf;
 }
 
 const revMemo = new WeakMap<Buffer, number>();
@@ -361,7 +382,7 @@ export async function rawRev(store: Store, pid: number, i: number, useSpan = tru
 export async function renderPreview(store: Store, pid: number, i: number): Promise<Buffer> {
   const sp = store.spanOf(pid, i), tb = store.boxOf(pid, i), k = 2, { w: W, h: H, bar: BAR_H } = tb;
   const cv = createCanvas(W * k, H * k), c = cv.getContext('2d');
-  c.drawImage(toCanvas(pilResize(toRaster(await renderButton(store, pid, i, true, true)), W * k, H * k, 'bicubic', false)), 0, 0);   // .resize((W*2, H*2), BICUBIC)
+  c.drawImage(toCanvas(pilResize(toRaster(await renderButton(store, pid, i, true, true, await (await espUnder(store, pid, i))?.canvas() ?? null)), W * k, H * k, 'bicubic', false)), 0, 0);   // .resize((W*2, H*2), BICUBIC)
   const { text, fs: px } = labelFit(store.getButton(pid, i)!, (id) => store.getPage(id)?.name, tb), [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
   if (!text) return cv.toBuffer('image/png');   // sem título: sem faixa preta
   c.fillStyle = 'rgba(0,0,0,0.549)'; c.fillRect(0, (H - BAR_H) * k, W * k, BAR_H * k);

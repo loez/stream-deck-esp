@@ -51,6 +51,17 @@ With the official app closed:
 
 If the screen freezes, unplug and replug the cable. Do not update the firmware because of this.
 
+## Background (image, GIF or video)
+In **Settings > Device and screen > Background**: pick **This page** or **All pages**, the area (**Keys and strip** or **Strip only**) and the file.
+
+- Uses the N4's own background layer: a single 800×480 picture behind keys and strip, kept only in its RAM (gone when the app closes). Icons are sent with transparency on top.
+- GIF and video animate the whole background (up to ~12 frames/s); only the background is re-sent, icons stay.
+- Video is converted into frames by the page itself, without sound, up to 20 s (no ffmpeg needed). Before applying, the **Crop to fit** window lets you drag and zoom a frame with the screen's proportions (800×480, or 800×134 for the strip only) and, for video, pick the clip (up to 20 s). Cancelling applies nothing. Use MP4 (H.264) or WebM; ProRes and AVI are not supported. Animated WebP and APNG are converted when the browser can; HEIC must become JPEG or PNG (Safari converts it).
+- A page can have its own background, use the one for all pages or have none. With a background (image, GIF or video) no key is tinted: the background shows as is, and only the name bar, widgets, knobs and notices get one neutral plate, the same everywhere. For uploaded images the file's transparency applies and the flat card of downloaded icons is removed; without a background the look is unchanged. Opaque photos and plugin icons with their own background stay opaque.
+- The device bezel hides what falls between the keys.
+
+On ESP boards the same block accepts an image, shown inside the buttons (a GIF shows its first frame). No firmware flashing is needed; gaps and the status bar stay dark.
+
 ## Responsiveness and messages
 When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off, and reconnects once it is awake and unlocked (not when running the server directly). Screen locking is only detected on macOS and Windows.
 

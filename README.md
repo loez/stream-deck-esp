@@ -14,6 +14,7 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 - **Pages and folders**, with next/previous/home/back/go-to buttons; the page can switch **automatically with the focused app**.
 - **Actions:** open/close an app, open a URL, keyboard shortcut, type text, media keys & volume, multi-action sequences (in order, all at once, cycle, random), webhook, Home Assistant, MQTT.
 - **On the board:** hold a button for an alternate action; swipe sideways to change page; sliders (volume).
+- **Background behind the buttons:** one image per page or for all pages, shown inside the buttons; on the MiraBox N4 Pro, image, GIF or video as a single picture behind keys and strip.
 - **Widgets:** clock, weather, now playing (cover, title, artist), resource monitor (CPU/GPU/RAM). Buttons can show state (light on/off, muted).
 - **Offline icon library:** ~2,100 interface icons (Lucide) and ~3,500 brand logos (Simple Icons) bundled, with search and filters — nothing is fetched online.
 - **Standalone mode:** if the computer is off, the board shows a desk clock/weather and still runs webhook / Home Assistant / MQTT buttons by itself.
@@ -25,6 +26,7 @@ Besides the ESP32 boards, the same app drives the **MiraBox N4 Pro**, a commerci
 - **10 keys** with image, tap action and hold action.
 - **Touch strip** with 4 zones (they show the knobs' state or act as buttons) and swipe to change page.
 - **4 knobs** with LEDs: system or Spotify/Apple Music volume (macOS), brightness, timeline, per-direction actions, page switching, plugins.
+- **Background** with an image, GIF or video (MP4 H.264 or WebM, up to 20 s) as a single picture behind keys and strip, cropped on the page itself ([details](docs/en/N4PRO.md#background-image-gif-or-video)).
 - Turns off when the computer sleeps or the screen is locked.
 
 Tested on macOS only. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.4.0 on ([how to use](docs/en/INSTALL.md#mirabox-n4-pro)). Full usage and references: [docs/en/N4PRO.md](docs/en/N4PRO.md).

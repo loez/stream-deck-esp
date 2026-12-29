@@ -1,5 +1,6 @@
 // Notificações do navegador (extensão do Chrome em extension/): fila em memória, botão "Notificações" (widget) e a página temporária de histórico com rolagem.
 // A extensão manda cada notificação para POST /api/notify (server.ts); o histórico é uma página oculta (`tmp`: nunca vai para o config.json) montada com botões `notif`.
+import { fillCard } from './card.ts';
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import { newPage, emptyButton } from './config.ts';
@@ -97,9 +98,9 @@ function bell(o: ReturnType<Canvas['getContext']>, cx: number, cy: number, s: nu
 const hhmm = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** Botão "Notificações" (widget): sino, contador de não lidas e o último aviso. */
-export function notifWidgetCanvas(W: number, H: number): Canvas {
+export function notifWidgetCanvas(W: number, H: number, under: Canvas | null = null): Canvas {
   const cv = createCanvas(W, H), o = cv.getContext('2d'), wide = W >= H * 1.4, un = unreadCount(), last = items[0];
-  o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); o.textBaseline = 'middle';
+  fillCard(o, W, H, under); o.textBaseline = 'middle';
   const s = Math.min(W * (wide ? 0.12 : 0.16), H * 0.14), cx = wide ? W * 0.14 : W / 2, cy = wide ? H / 2 : H * 0.24;
   bell(o, cx, cy, s, un ? '#fbbf24' : '#6b7280');
   if (un) { const r = Math.max(6, s * 0.62), bx = cx + s * 0.9, by = cy - s * 0.8; o.fillStyle = '#ef4444'; o.beginPath(); o.arc(bx, by, r, 0, 7); o.fill(); o.fillStyle = '#fff'; o.textAlign = 'center'; o.font = font(r * 1.15); o.fillText(un > 99 ? '99+' : String(un), bx, by + 1, r * 1.8); }
@@ -112,9 +113,9 @@ export function notifWidgetCanvas(W: number, H: number): Canvas {
 }
 
 /** Botões `notif` da página de histórico: mensagem (item), rolar ▲/▼ e Limpar. */
-export function notifCanvas(a: Record<string, any>, W: number, H: number, store: Store): Canvas {
+export function notifCanvas(a: Record<string, any>, W: number, H: number, store: Store, under: Canvas | null = null): Canvas {
   const cv = createCanvas(W, H), o = cv.getContext('2d'), op = String(a.op), total = items.length, step = perPage(store);
-  o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); o.textBaseline = 'middle'; o.textAlign = 'center';
+  fillCard(o, W, H, under); o.textBaseline = 'middle'; o.textAlign = 'center';
   if (op === 'up' || op === 'down' || op === 'clear') {
     const s = Math.min(W, H) * 0.22; o.fillStyle = op === 'clear' ? '#ef4444' : '#e5e7eb';
     if (op === 'clear') { o.fillRect(W / 2 - s, H * 0.36 - s * 0.55, s * 2, s * 1.5); o.fillRect(W / 2 - s * 1.15, H * 0.36 - s * 0.85, s * 2.3, s * 0.2); }

@@ -40,6 +40,8 @@ export class VirtualDevice implements DeckDevice {
   images = new Map<string, Rgba>();
   sent: string[] = [];      // chaves de superfície, na ordem dos setImage
   commits = 0;
+  background: Buffer | null = null;
+  backgrounds = 0;          // quantos fundos foram enviados
   brightness = 0;
   leds: (number | null)[] = [null, null, null, null];
   ledBrightness = 0;
@@ -49,6 +51,7 @@ export class VirtualDevice implements DeckDevice {
   private closes: (() => void)[] = [];
   async setImage(s: Surface, rgba: Rgba): Promise<void> { this.images.set(surfaceKey(s), { w: rgba.w, h: rgba.h, data: new Uint8ClampedArray(rgba.data) }); this.sent.push(surfaceKey(s)); }
   async clear(s?: Surface): Promise<void> { if (s) this.images.delete(surfaceKey(s)); else this.images.clear(); }
+  async setBackground(jpeg: Buffer | null): Promise<void> { this.background = jpeg; if (jpeg) this.backgrounds++; }
   async commit(): Promise<void> { this.commits++; }
   async setBrightness(pct: number): Promise<void> { this.brightness = pct; }
   async setLeds(colors: (number | null)[], brightness: number): Promise<void> { this.leds = [...colors]; this.ledBrightness = brightness; }

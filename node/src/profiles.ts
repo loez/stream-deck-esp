@@ -10,6 +10,7 @@ import { CTL_BASE } from './layout.ts';
 import type { Config, Page, Button } from './config.ts';
 import { DEFAULT_SETTINGS, DEFAULT_SCREEN, N4_SETTINGS, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
 import type { Settings, Screen } from './settings.ts';
+import { bgFiles } from './background.ts';
 
 const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color);
 export type NoFit = { page: string; need: number; have: number };
@@ -110,7 +111,7 @@ export class Profiles {
   /** Todos os arquivos de imagem em uso, por estes perfis e pelos outros aparelhos (a limpeza de sobras não pode apagar nenhum). */
   usedImages(): Set<string> { const s = this.ownImages(); for (const f of this.extraUsed()) s.add(f); return s; }
   /** Só os arquivos de imagem destes perfis. */
-  ownImages(): Set<string> { const s = new Set<string>(); for (const p of this.reg.profiles) for (const pg of this.read(p.id).cfg.pages) for (const b of pg.buttons) if (b.image) s.add(b.image); return s; }
+  ownImages(): Set<string> { const s = new Set<string>(); for (const p of this.reg.profiles) { const c = this.read(p.id).cfg; for (const f of bgFiles(c)) s.add(f); for (const pg of c.pages) for (const b of pg.buttons) if (b.image) s.add(b.image); } return s; }
 
   private uniqueName(base: string): string { let n = base, i = 2; while (this.reg.profiles.some((p) => p.name === n)) n = `${base} ${i++}`; return n; }
   /** Grava um perfil novo e devolve o id. As imagens enviadas são copiadas (cada perfil tem os próprios arquivos). */
@@ -192,7 +193,7 @@ export class Profiles {
     const p = this.get(id); if (!p) return 'perfil inexistente';
     if (id === this.reg.active) return 'não dá para apagar o perfil em uso: ative outro antes';
     if (this.reg.profiles.length <= 1) return 'precisa existir ao menos um perfil';
-    const imgs = new Set(this.read(id).cfg.pages.flatMap((pg) => pg.buttons.map((b) => b.image).filter(Boolean) as string[]));
+    const old = this.read(id).cfg, imgs = new Set([...bgFiles(old), ...old.pages.flatMap((pg) => pg.buttons.map((b) => b.image).filter(Boolean) as string[])]);
     this.reg.profiles = this.reg.profiles.filter((x) => x.id !== id); for (const [k, v] of Object.entries(this.reg.boards)) if (v === id) delete this.reg.boards[k];
     this.saveReg();
     if (id !== 'main') fs.rmSync(path.dirname(this.files(id).cfg), { recursive: true, force: true }); else { fs.rmSync(this.files('main').cfg, { force: true }); }

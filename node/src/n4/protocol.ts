@@ -1,6 +1,7 @@
 // Protocolo do MiraBox N4 Pro: funções PURAS (bytes entram/saem). Comandos, códigos, formato e rotação da imagem ficam todos aqui.
 // Regra de segurança: LISTA BRANCA só com comandos voláteis. Não existe (nem deve existir) construtor de LOG (grava o logo de boot), de firmware, de QUCMD (configuração persistente) ou genérico.
 import { createCanvas, ImageData } from '@napi-rs/canvas';
+import type { Canvas } from '@napi-rs/canvas';
 import type { DeviceEvent, Rgba, Surface } from './types.ts';
 
 export const VENDOR_ID = 0x5548;
@@ -10,6 +11,8 @@ export const PAYLOAD = 1024, REPORT_SIZE = PAYLOAD + 1;          // report id 0 
 export const MAX_JPEG = 9000;
 export const KEY_W = 112, KEY_H = 112, ZONE_W = 176, ZONE_H = 112;
 export const ALL_IDS = 0xff;
+export const MAX_PNG = 28_000;              // ícone com transparência (SDK oficial: até 29000)
+export const BG_W = 800, BG_H = 480, MAX_BG = 60_000;   // fundo de tela inteira (BGPIC), volátil
 
 // ---------- entradas ----------
 export const DIAL_TURN: Record<number, { i: number; delta: number }> = {
@@ -43,8 +46,8 @@ export function decodeInput(d: Buffer): DeviceEvent | null {
 
 // ---------- saídas ----------
 const HEADER = Buffer.from('CRT\0\0', 'latin1');
-type Name = 'DIS' | 'LIG' | 'BAT' | 'STP' | 'CLE' | 'CONNECT' | 'HAN' | 'LBLIG' | 'SETLB';
-const ALLOWED: readonly Name[] = ['DIS', 'LIG', 'BAT', 'STP', 'CLE', 'CONNECT', 'HAN', 'LBLIG', 'SETLB'];
+type Name = 'DIS' | 'LIG' | 'BAT' | 'STP' | 'CLE' | 'CONNECT' | 'HAN' | 'LBLIG' | 'SETLB' | 'BGPIC' | 'BGCLE';
+const ALLOWED: readonly Name[] = ['DIS', 'LIG', 'BAT', 'STP', 'CLE', 'CONNECT', 'HAN', 'LBLIG', 'SETLB', 'BGPIC', 'BGCLE'];
 const command = (name: Name, args: number[] = []): Buffer => {
   const b = Buffer.alloc(REPORT_SIZE);
   HEADER.copy(b, 1); b.write(name, 6, 'latin1'); Buffer.from(args).copy(b, 6 + name.length);
@@ -56,6 +59,8 @@ export function assertAllowed(report: Buffer): void {
   if (report.length !== REPORT_SIZE || report[0] !== 0 || !report.subarray(1, 6).equals(HEADER)) bad();
   const name = ALLOWED.find((n) => report.toString('latin1', 6, 6 + n.length) === n);
   if (!name) bad();
+  if (name === 'BGPIC' && !(report.readUInt16BE(15) === 0 && report.readUInt16BE(17) === 0 && report.readUInt16BE(19) === BG_W && report.readUInt16BE(21) === BG_H && report[23] === 0 && report[24] === 0)) bad();   // só a tela inteira, camada 0
+  if (name === 'BGCLE' && report[11] !== 0x03) bad();
   if (name === 'CLE') {   // só "uma superfície / todas" ou "DC" (desconectar)
     const dc = report[11] === 0x44 && report[12] === 0x43 && report[9] === 0 && report[10] === 0;
     const one = report[9] === 0 && report[10] === 0 && report[11] === 0 && isClearId(report[12]!);
@@ -82,15 +87,33 @@ export function imageId(s: Surface): number {
   if (s.kind === 'zone' && Number.isInteger(s.i) && s.i >= 0 && s.i < 4) return 1 + s.i;
   throw new Error(`superfície inválida: ${s.kind}${s.i}`);
 }
-/** Cabeçalho (BAT) + blocos de 1024 bytes de um JPEG. A sequência é atômica: nada pode ser escrito no meio. */
-export function imageReports(id: number, jpeg: Buffer): { header: Buffer; chunks: Buffer[] } {
+const isJpeg = (d: Buffer) => d.length >= 4 && d[0] === 0xff && d[1] === 0xd8 && d[d.length - 2] === 0xff && d[d.length - 1] === 0xd9;
+const isPng = (d: Buffer) => d.length >= 8 && d.toString('latin1', 0, 4) === '\x89PNG';
+const blocks = (data: Buffer): Buffer[] => {
+  const out: Buffer[] = [];
+  for (let o = 0; o < data.length; o += PAYLOAD) { const b = Buffer.alloc(REPORT_SIZE); data.copy(b, 1, o, Math.min(data.length, o + PAYLOAD)); out.push(b); }
+  return out;
+};
+const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+/** Cabeçalho (BAT) + blocos de 1024 bytes de um JPEG ou PNG. A sequência é atômica: nada pode ser escrito no meio. */
+export function imageReports(id: number, data: Buffer): { header: Buffer; chunks: Buffer[] } {
   if (!isImageId(id)) throw new Error(`id de superfície inválido: ${id}`);
-  const n = jpeg.length;
-  if (n < 4 || n > MAX_JPEG || jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[n - 2] !== 0xff || jpeg[n - 1] !== 0xd9) throw new Error(`JPEG inválido ou grande demais (${n} bytes)`);
-  const header = command('BAT', [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, id]);
-  const chunks: Buffer[] = [];
-  for (let o = 0; o < n; o += PAYLOAD) { const b = Buffer.alloc(REPORT_SIZE); jpeg.copy(b, 1, o, Math.min(n, o + PAYLOAD)); chunks.push(b); }
-  return { header, chunks };
+  const n = data.length;
+  if (!((isJpeg(data) && n <= MAX_JPEG) || (isPng(data) && n <= MAX_PNG))) throw new Error(`imagem inválida ou grande demais (${n} bytes)`);
+  return { header: command('BAT', [...be32(n), id]), chunks: blocks(data) };
+}
+/** Fundo de tela inteira (BGPIC): só RAM do aparelho. O JPEG já vem girado (encodeBackground). */
+export function backgroundReports(jpeg: Buffer): { header: Buffer; chunks: Buffer[] } {
+  if (!isJpeg(jpeg) || jpeg.length > MAX_BG) throw new Error(`fundo inválido ou grande demais (${jpeg.length} bytes)`);
+  return { header: command('BGPIC', [...be32(jpeg.length), 0, 0, 0, 0, BG_W >> 8, BG_W & 255, BG_H >> 8, BG_H & 255, 0, 0]), chunks: blocks(jpeg) };
+}
+export const clearBackground = (): Buffer => command('BGCLE', [0x03]);
+/** Tela em pé (800x480) -> JPEG girado. Codifica fora da thread principal. */
+export async function encodeBackground(screen: Canvas | null): Promise<Buffer> {
+  const cv = createCanvas(BG_W, BG_H), o = cv.getContext('2d'); o.fillStyle = '#000'; o.fillRect(0, 0, BG_W, BG_H);
+  if (screen) { o.translate(BG_W, BG_H); o.rotate(Math.PI); o.drawImage(screen, 0, 0); }
+  for (const q of [80, 70, 60, 50, 40, 30, 20, 10, 3]) { const jpeg = await cv.encode('jpeg', q); if (jpeg.length <= MAX_BG) return jpeg; }
+  throw new Error('fundo não cabe no limite do aparelho');
 }
 
 /** Gira 180° e compõe a transparência sobre preto (o aparelho recebe as imagens de cabeça para baixo). */
@@ -107,6 +130,14 @@ export function encodeImage(s: Surface, img: Rgba): Buffer {
   const w = s.kind === 'key' ? KEY_W : ZONE_W, h = s.kind === 'key' ? KEY_H : ZONE_H;
   if (img.w !== w || img.h !== h || img.data.length !== w * h * 4) throw new Error(`imagem de ${s.kind} precisa ser ${w}x${h}`);
   const cv = createCanvas(w, h);
+  if (img.alpha) {   // sobre o fundo do aparelho: PNG com transparência; se não couber, menos tons
+    for (const mask of [0xff, 0xf8, 0xf0, 0xe0]) {
+      const out = new Uint8ClampedArray(img.data.length);
+      for (let i = 0, px = w * h; i < px; i++) { const a = i * 4, d = (px - 1 - i) * 4; for (let c = 0; c < 4; c++) out[d + c] = img.data[a + c]! & mask | (img.data[a + c] === 255 ? 255 : 0); }
+      cv.getContext('2d').putImageData(new ImageData(out, w, h), 0, 0);
+      const png = cv.toBuffer('image/png'); if (png.length <= MAX_PNG) return png;
+    }
+  }
   cv.getContext('2d').putImageData(new ImageData(rotate180(img), w, h), 0, 0);
   for (const q of [92, 85, 75, 65, 55, 45, 35, 25, 15, 8, 3]) { const jpeg = cv.toBuffer('image/jpeg', q); if (jpeg.length <= MAX_JPEG) return jpeg; }
   throw new Error('imagem não cabe no limite do aparelho');

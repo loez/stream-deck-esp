@@ -32,9 +32,10 @@ To test without touching your configuration: `DECK_DATA=$(mktemp -d) DECK_PORT=8
 | `platform/{mac,win,linux}.ts` | **everything system-specific** (open app, shortcuts, media, focused app, volume): never call `open`/`osascript`/`xdotool` outside them |
 | `i18n.ts`, `locales/en.ts` | languages (the Portuguese text is the key) |
 | `n4/` | MiraBox N4 Pro: protocol, USB driver (`node-hid`), lifecycle, behaviour, drawing and virtual device |
+| `background.ts`, `gif-worker.ts`, `card.ts` | background (image, GIF, video): files and limits, off-thread decoding, plates over the background; the UI is `web/bg.js` |
 | `layout.ts`, `workspaces.ts`, `press.ts`, `dial.ts` | off-grid controls, per-device pages, button press and knob turn |
 
-N4 tests: `test/n4-*.ts` (`npm run test:n4`).
+Background tests: `test/background.ts`. N4 tests: `test/n4-*.ts` (`npm run test:n4`).
 
 ## Plugins
 The host is `src/plugins.ts`; protocol in `../docs/en/PLUGIN-PROTOCOL.md`, guide in `../docs/en/CREATE-PLUGIN.md`, SDK in `../sdk/`. Installed plugins live in `node/plugins/` (ignored by git) and **run code with your user's permissions**.

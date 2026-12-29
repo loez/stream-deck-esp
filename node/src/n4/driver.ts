@@ -24,6 +24,7 @@ class N4Driver implements DeckDevice {
   private notified = false;
   private error: Error | null = null;
   private images = new Map<string, { id: number; jpeg: Buffer }>();   // o que deve estar na tela (reenviado ao acordar)
+  private bg: Buffer | null = null;   // fundo que deve estar na tela
   private clearedAsleep = false;
   private light: number;
   private leds: { colors: (number | null)[]; brightness: number } | null = null;
@@ -102,6 +103,16 @@ class N4Driver implements DeckDevice {
     await this.send(header);
     for (const c of chunks) await this.raw(c);   // dados do JPEG anunciado no cabeçalho
   }
+  private async sendBackground(jpeg: Buffer): Promise<void> {
+    const { header, chunks } = P.backgroundReports(jpeg);
+    await this.send(header);
+    for (const c of chunks) await this.raw(c);
+  }
+  /** Quadro preto + BGCLE: tira o fundo sem escrever nada persistente. */
+  private async removeBackground(): Promise<void> {
+    await this.sendBackground(await P.encodeBackground(null));
+    await this.send(P.clearBackground());
+  }
   private async sendLeds(): Promise<void> {
     if (!this.leds) return;
     const { colors, brightness } = this.leds;
@@ -118,6 +129,7 @@ class N4Driver implements DeckDevice {
     if (clearFirst) await this.send(P.clearSurface(P.ALL_IDS));
     for (const img of [...this.images.values()]) await this.sendImage(img);
     await this.send(P.commit());
+    if (this.bg) await this.sendBackground(this.bg);   // depois das imagens: o fundo fica atrás delas
     await this.sendLeds();
   }
 
@@ -134,6 +146,12 @@ class N4Driver implements DeckDevice {
     else { this.images.clear(); this.drop((k) => k.startsWith('img:')); }
     if (this.asleep) { this.clearedAsleep = true; return; }
     await this.enqueue(async () => { await this.send(P.clearSurface(id)); await this.send(P.commit()); });
+  }
+  async setBackground(jpeg: Buffer | null): Promise<void> {
+    if (!jpeg && !this.bg) return;
+    this.bg = jpeg;
+    if (this.asleep) return;
+    await this.enqueue(() => (jpeg ? this.sendBackground(jpeg) : this.removeBackground()), 'bg');   // chave única: quadro atrasado é substituído
   }
   async commit(): Promise<void> { if (!this.asleep) await this.enqueue(() => this.send(P.commit()), 'commit', true); }
   async setBrightness(pct: number): Promise<void> {
@@ -226,7 +244,7 @@ class N4Driver implements DeckDevice {
       this.drop(() => true);
       for (const j of this.queue) for (const f of j.done) f();
       this.queue = [];
-      const last = this.enqueue(async () => { await this.send(P.ledBrightness(0)); await this.send(P.disconnect()); await this.send(P.standby()); });   // CLE DC + HAN, como o app oficial; CLE DC não apaga os LEDs
+      const last = this.enqueue(async () => { if (this.bg) await this.removeBackground(); await this.send(P.ledBrightness(0)); await this.send(P.disconnect()); await this.send(P.standby()); });   // CLE DC + HAN, como o app oficial; CLE DC não apaga os LEDs
       this.closing = true;
       let timer: NodeJS.Timeout | undefined;
       const deadline = new Promise<void>((r) => { timer = setTimeout(r, this.o.closeTimeoutMs ?? 500); });

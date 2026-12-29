@@ -14,6 +14,7 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **Páginas e pastas**, com botões próxima/anterior/início/voltar/ir para; a página pode trocar **sozinha conforme o app em foco**.
 - **Ações:** abrir/fechar app, abrir URL, atalho de teclado, digitar texto, teclas de mídia e volume, sequências de ações (em ordem, todas juntas, alternar, sorteio), webhook, Home Assistant, MQTT.
 - **Na placa:** segurar um botão executa uma ação alternativa; deslizar o dedo troca de página; controles deslizantes (volume).
+- **Fundo atrás dos botões:** uma imagem por página ou para todas, dentro dos botões; no MiraBox N4 Pro, imagem, GIF ou vídeo como uma imagem só atrás das teclas e da faixa.
 - **Widgets:** relógio, clima, tocando agora (capa, título, artista), monitor de recursos (CPU/GPU/RAM). Botões mostram estado (luz ligada/desligada, mudo).
 - **Biblioteca de ícones offline:** ~2.100 ícones de interface (Lucide) e ~3.500 logos de marcas (Simple Icons) embutidos, com busca e filtros — nada é buscado na internet.
 - **Modo autônomo:** com o computador desligado, a placa vira relógio/clima de mesa e ainda executa botões de webhook / Home Assistant / MQTT sozinha.
@@ -25,6 +26,7 @@ Além das placas ESP32, o mesmo app controla o **MiraBox N4 Pro**, um deck USB c
 - **10 teclas** com imagem, ação ao tocar e ação ao segurar.
 - **Faixa touch** com 4 trechos (mostram o estado dos knobs ou viram botões) e deslizar para trocar de página.
 - **4 knobs** com LED: volume do sistema ou do Spotify/Apple Music (macOS), brilho, linha do tempo, ações por sentido, troca de página, plugins.
+- **Fundo** com imagem, GIF ou vídeo (MP4 H.264 ou WebM, até 20 s) como uma imagem só atrás das teclas e da faixa, com recorte na própria página ([detalhes](docs/N4PRO.md#fundo-imagem-gif-ou-vídeo)).
 - Apaga quando o computador dorme ou a tela é bloqueada.
 
 Testado só no macOS. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.4.0 ([como usar](docs/INSTALAR.md#mirabox-n4-pro)). Uso completo e referências: [docs/N4PRO.md](docs/N4PRO.md).

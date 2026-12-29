@@ -26,13 +26,16 @@ export type Button = { label: string; action: Action | null; alt?: Action | null
    color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number } };   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1
 /** Um botão como a placa o desenha: retângulo em pixels e índice da placa (linha*colunas + coluna) do canto superior esquerdo. */
 export type Tile = { pid: number; slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };   // pid: a página dona do botão (a atual, ou a barra fixa)
+/** Fundo atrás dos botões (background.ts). file '' = esta página não usa fundo, mesmo havendo um para todas. area só vale no N4. */
+export type BgArea = 'strip' | 'full';
+export type Background = { file: string; area?: BgArea };
 export type Page = { id: number; name: string; buttons: Button[]; apps?: { name: string; bundle: string }[];   // apps: a página aparece quando um deles está em foco
-  parent?: number; autoBack?: boolean; tmp?: boolean; dock?: boolean };   // dock: a BARRA FIXA (página oculta que a placa mostra sobre qualquer página; ver Store.dockCells)   // tmp: página temporária só em memória (histórico de notificações, notify.ts): nunca é gravada   // parent: é uma SUBPASTA (página oculta, criada por um botão "Subpasta" da página parent); autoBack: depois de uma ação nela, volta à página de origem
+  bg?: Background; parent?: number; autoBack?: boolean; tmp?: boolean; dock?: boolean };   // dock: a BARRA FIXA (página oculta que a placa mostra sobre qualquer página; ver Store.dockCells)   // tmp: página temporária só em memória (histórico de notificações, notify.ts): nunca é gravada   // parent: é uma SUBPASTA (página oculta, criada por um botão "Subpasta" da página parent); autoBack: depois de uma ação nela, volta à página de origem
 export const DOCK_POS = ['bottom', 'top', 'left', 'right'] as const;
 export type DockPos = typeof DOCK_POS[number];
 /** Barra fixa: uma linha (embaixo/em cima) ou coluna (esquerda/direita) da grade que mostra sempre os botões da página `id`, em qualquer página. */
 export type Dock = { id: number; pos: DockPos };
-export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock; home?: number };   // home: página principal escolhida (ausente = a primeira)   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
+export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock; home?: number; bg?: Background };   // home: página principal escolhida (ausente = a primeira)   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
 
 export const emptyButton = (): Button => ({ label: '', action: null, color: null, image: null, imgrev: 1 });
 export const newPage = (id: number, name: string, slots: number): Page => ({ id, name, buttons: Array.from({ length: slots }, emptyButton) });
@@ -76,6 +79,7 @@ export function rebaseIds(cfg: Config, files: Record<string, Buffer>, idBase: nu
       if (b.image && old[b.image]) { const n = `p${pg.id}_b${slot}_${Date.now()}${seq++}${path.extname(b.image)}`; files[n] = old[b.image]!; b.image = n; }
     });
   }
+  for (const f of [cfg.bg?.file, ...cfg.pages.map((p) => p.bg?.file)]) if (f && old[f]) files[f] = old[f]!;   // os fundos guardam o nome
   cfg.current = to(cfg.current); if (cfg.home !== undefined) cfg.home = to(cfg.home); if (cfg.dock) cfg.dock = { ...cfg.dock, id: to(cfg.dock.id) };
   cfg.next_id = idBase + 1 + cfg.pages.length;
   return true;

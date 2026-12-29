@@ -19,6 +19,7 @@ Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e font
 - Máximo de 12 perfis.
 
 ## Backup e importação
+- O fundo (imagem, GIF ou vídeo) é de cada perfil: "Todas as páginas" vale para as páginas do perfil em uso. O backup leva os fundos junto.
 - **Exportar** salva só o perfil em uso (botões, páginas, imagens e grade) e registra de qual perfil e de qual tela ele veio. Os outros perfis, plugins e o modo autônomo não entram.
 - **Importar** encaixa o backup na grade da placa conectada, com a mesma regra dos perfis: o que cabe fica onde está, o resto é reposicionado em ordem. Se **não couber**, a importação é **recusada** (nada muda) e a página mostra quais páginas não couberam e quantos botões elas têm; importe então com a placa do tamanho original conectada.
 - Dois modos: **Substituir o perfil em uso** (guarda antes uma cópia dele em `backups/`) ou **Importar como perfil novo** (cria um perfil com o nome do backup e o usa nesta placa).

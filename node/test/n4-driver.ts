@@ -201,5 +201,25 @@ await check('sem permissão de HID (instância de teste) não carrega o node-hid
   if (process.env.DECK_NOHID || process.env.DECK_DRYRUN) assert.equal(await loadHidBackend(), null);
 });
 
+await check('fundo do aparelho: só a tela inteira volátil, reenviado ao acordar e tirado ao fechar', async () => {
+  const P = await import('../src/n4/protocol.ts'), jpeg = await P.encodeBackground(null);
+  const { header } = P.backgroundReports(jpeg);
+  P.assertAllowed(header); P.assertAllowed(P.clearBackground());
+  const other = Buffer.from(header); other.writeUInt16BE(150, 21); assert.throws(() => P.assertAllowed(other));
+  const layer = Buffer.from(header); layer[24] = 1; assert.throws(() => P.assertAllowed(layer));
+  const t = new MockTransport(), d = await openN4(t, { keepaliveMs: 1_000_000 });
+  const names = () => t.writes.map((w) => w.toString('latin1', 6, 11)).filter((x) => /^(BGPIC|BGCLE)/.test(x) || x.startsWith('HAN'));
+  await d.setBackground(jpeg); await d.sleep(); await d.wake();
+  assert.deepEqual(names(), ['BGPIC', 'BGPIC']);
+  await d.close();
+  assert.deepEqual(names(), ['BGPIC', 'BGPIC', 'BGPIC', 'BGCLE', 'HAN\0\0']);
+});
+await check('ícone com transparência vai em PNG; sem ela, JPEG', async () => {
+  const P = await import('../src/n4/protocol.ts');
+  const data = new Uint8ClampedArray(112 * 112 * 4);
+  assert.equal(P.encodeImage({ kind: 'key', i: 0 }, { w: 112, h: 112, data, alpha: true }).toString('latin1', 1, 4), 'PNG');
+  assert.equal(P.encodeImage({ kind: 'key', i: 0 }, { w: 112, h: 112, data })[0], 0xff);
+});
+
 console.log(`${n} verificações, ${fail} falha(s)`);
 process.exit(fail ? 1 : 0);

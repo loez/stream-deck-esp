@@ -48,6 +48,8 @@ import { stateKey, stateRefresh } from './state.ts';
 import { exportBackup, parseBackup } from './backup.ts';
 import { iconIndex, iconSvg, renderIcon, HEX, ICON_ID } from './icones.ts';
 import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
+import { saveBackground, bgFiles, BG_MAX_BYTES } from './background.ts';
+import type { Background } from './config.ts';
 
 // ---------- token de pareamento placa <-> Mac ----------
 const newToken = () => crypto.randomBytes(24).toString('base64url');   // 32 caracteres, como o token_urlsafe(24) do Python
@@ -319,6 +321,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/i18n') return send(res, 200, { lang: getLang(), auto: espStore.settings.lang === undefined, langs: LANG_NAMES, dict: dictFor() });   // dicionário da página (auto: idioma ainda não escolhido)
         if (p === '/api/config') return send(res, 200, { ...store.cfg, ops: PAGE_OPS, modes: MULTI_MODES });
         if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
+        if (p === '/bg.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'bg.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
         if (p === '/api/devices') {
           const ago = board.ts ? now() - board.ts : null, st = n4?.status() ?? N4_OFF;
@@ -439,6 +442,27 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const ev = deviceEvent(d);
           if (!ev) return send(res, 400, { erro: 'evento inválido' });
           return n4?.inject(ev) ? send(res, 200, { ok: true }) : send(res, 404, { erro: 'dispositivo indisponível' });
+        }
+        if (p === '/api/background' || p === '/api/background/clear') {   // fundo atrás dos botões: enviar (corpo = imagem, GIF ou quadros de vídeo) ou tirar; ?page=<id> (sem = todas as páginas)
+          const q = url.searchParams.get('page'), pgb = q === null ? null : store.getPage(Number(q));
+          if (q !== null && !pgb) return send(res, 404, { erro: '?' });
+          let next: Background | undefined;
+          if (p === '/api/background') {
+            if (!needType(req, res, /^application\/octet-stream/i)) return;
+            const area = url.searchParams.get('area') === 'strip' ? 'strip' : 'full';
+            let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
+            try { next = { file: await saveBackground(body), ...(store.layout ? { area } : {}) }; } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
+          } else {
+            if (!needType(req, res, /^application\/json/i)) return;
+            let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+            next = d?.none === true && pgb ? { file: '' } : undefined;   // none: a página fica sem fundo mesmo havendo um para todas
+          }
+          const before = bgFiles(store.cfg), target: { bg?: Background } = pgb ?? store.cfg;
+          if (next) target.bg = next; else delete target.bg;
+          for (const pg of store.cfg.pages) pg.buttons.forEach((b, i) => { b.imgrev++; invalidateRaw(pg.id, i); });   // prévia e placa redesenham
+          store.bumpAll(); store.save();
+          const used = profiles.usedImages(); for (const f of before) if (!used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true });
+          return send(res, 200, { ok: true });
         }
         if (p === '/api/notifications/clear') { clearNotices(); return send(res, 200, { ok: true }); }
         if (p === '/api/notifications/dismiss') { let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); } return send(res, dismissNotice(Number(d?.id)) ? 200 : 404, { ok: true }); }
