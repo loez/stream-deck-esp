@@ -27,7 +27,7 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 
 ## What to install
 - **Windows:** nothing (PowerShell 5.1 ships with the system). The firewall asks once whether the app may use private networks: allow it (the board needs it).
-- **Linux:** `xdotool` (X11/XWayland), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` or `kdialog` (folder picker), `xdg-utils`.
+- **Linux:** `xdotool` (X11/XWayland), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` or `kdialog` (folder picker), `xdg-utils`, `dbus-monitor` (`dbus`, to turn off N4/D200 on screen lock).
   On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). When neither `wtype` nor `ydotool` is installed, it falls back to `xdotool` (XWayland windows only).
   **Experimental, not yet confirmed on a real computer.** On KDE/GNOME, text with accents or emoji is pasted with Ctrl+V: install `wl-clipboard` (it does not work in terminals, which paste with Ctrl+Shift+V; non-text clipboard content is lost). `ydotool` assumes a US keyboard: on ABNT2 and other layouts punctuation (and letters, on layouts such as AZERTY) may come out wrong.
   The tray icon needs an AppIndicator extension on GNOME. Avahi (`avahi-daemon`) helps mDNS but is not required.
@@ -41,7 +41,7 @@ When a tool is missing, the button shows a message like `install xdotool ...` in
 | Use with the device | tested | **not tested** | **not tested** |
 | USB access | Input Monitoring, if the app cannot open it | nothing to install (expected) | udev rules `tools/99-mirabox.rules` (N4) and `tools/70-ulanzi-d200.rules` (D200): [how to install](INSTALL.md#linux-usb-permission-for-the-n4-pro-and-the-d200) |
 | Off when the computer sleeps | tested | implemented, not tested | implemented, not tested |
-| Off when the screen is locked | tested | implemented, not tested | not available (Electron does not report locking) |
+| Off when the screen is locked | tested | implemented, not tested | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) — tested on KDE Plasma Wayland (D200); other desktops not tested |
 
 Turning off on sleep and lock needs the desktop app. See [N4PRO.md](N4PRO.md).
 

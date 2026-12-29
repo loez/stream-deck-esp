@@ -7,6 +7,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
+const { watchLinuxLock } = require('./linux-lock.cjs');
 
 const PORT = Number(process.env.DECK_PORT || 8765);
 const ORIGIN = `http://localhost:${PORT}`;
@@ -177,19 +178,22 @@ async function refreshStatus() {
 }
 
 // ---------- ciclo de vida ----------
+let stopLockWatch = () => {};
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => app.quit());   // encerrar pelo terminal também desliga o servidor
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 else {
   app.on('second-instance', () => openWindow());
   app.on('activate', () => openWindow());                      // clique no ícone do Dock
   app.on('window-all-closed', () => { /* continua na barra de menu */ });
-  app.on('before-quit', (e) => { if (quitting) return; quitting = true; stopAdvertise(); if (child) { e.preventDefault(); stopServer().then(() => app.quit()); } });
+  app.on('before-quit', (e) => { if (quitting) return; quitting = true; stopAdvertise(); stopLockWatch(); if (child) { e.preventDefault(); stopServer().then(() => app.quit()); } });
 
   app.whenReady().then(async () => {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));   // a página não precisa de câmera, localização etc.
     tray = new Tray(trayIcon()); tray.setToolTip('Stream Deck ESP'); tray.setContextMenu(buildMenu());
     tray.on('click', () => { /* o menu abre sozinho */ });
-    for (const power of ['suspend', 'resume', 'lock-screen', 'unlock-screen']) powerMonitor.on(power, () => { log(`computador: ${power}`); if (child?.connected) child.send({ power }, () => {}); });
+    const sendPower = (power) => { log(`computador: ${power}`); if (child?.connected) child.send({ power }, () => {}); };
+    for (const power of ['suspend', 'resume', 'lock-screen', 'unlock-screen']) powerMonitor.on(power, () => sendPower(power));
+    stopLockWatch = watchLinuxLock(sendPower, log);
     if (!(await ensureServer())) { app.quit(); return; }
     if (!usingExternal) startAdvertise();
     await refreshStatus(); setInterval(refreshStatus, 5000);
