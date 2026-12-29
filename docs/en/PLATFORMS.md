@@ -28,7 +28,8 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 ## What to install
 - **Windows:** nothing (PowerShell 5.1 ships with the system). The firewall asks once whether the app may use private networks: allow it (the board needs it).
 - **Linux:** `xdotool` (X11/XWayland), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` or `kdialog` (folder picker), `xdg-utils`.
-  On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). When unavailable, it falls back to `xdotool` for XWayland windows.
+  On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). When neither `wtype` nor `ydotool` is installed, it falls back to `xdotool` (XWayland windows only).
+  **Experimental, not yet confirmed on a real computer.** On KDE/GNOME, text with accents or emoji is pasted with Ctrl+V: install `wl-clipboard` (it does not work in terminals, which paste with Ctrl+Shift+V; non-text clipboard content is lost). `ydotool` assumes a US keyboard: on ABNT2 and other layouts punctuation (and letters, on layouts such as AZERTY) may come out wrong.
   The tray icon needs an AppIndicator extension on GNOME. Avahi (`avahi-daemon`) helps mDNS but is not required.
 - **macOS:** Accessibility permission (shortcuts, typing, media) and Local Network, as before.
 

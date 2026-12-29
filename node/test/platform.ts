@@ -6,7 +6,7 @@ const FRONT_TMP = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-plat-'))
 
 import { isDeepStrictEqual } from 'node:util';
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
-const { default: linux, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
+const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
 const { parseHotkey, ACTIONS } = await import('../src/actions.ts');
 const { appForProfile, PROFILES } = await import('../src/blocks.ts');
@@ -45,6 +45,14 @@ eq(ydotoolKeyArgs(...(hk('cmd+c').slice(0, 2) as [string[], any])), ['29:1', '46
 eq(ydotoolKeyArgs(...(hk('ctrl+alt+left').slice(0, 2) as [string[], any])), ['29:1', '56:1', '105:1', '105:0', '56:0', '29:0'], 'ydotool: ctrl+alt+left');
 eq(ydotoolKeyArgs(...(hk('shift+f12').slice(0, 2) as [string[], any])), ['42:1', '88:1', '88:0', '42:0'], 'ydotool: shift+f12');
 eq(ydotoolKeyArgs(...(hk('enter').slice(0, 2) as [string[], any])), ['28:1', '28:0'], 'ydotool: enter');
+
+console.log('\n== Linux: ydotool antigo (0.1.8) e texto com acento');
+check(isOldYdotool('Usage: ydotool <cmd> <args>\nAvailable commands:\n  type\n  recorder\n  mousemove\n  key\n  click\n'), 'help da 0.1.8 é reconhecido');
+check(!isOldYdotool('Usage: ydotool <cmd> <args>\nAvailable commands:\n  click\n  mousemove\n  type\n  key\n  debug\n  bakers\n'), 'help da 1.x não é confundido');
+eq(ydotoolOldKey(...(hk('cmd+shift+c').slice(0, 2) as [string[], any])), 'ctrl+shift+c', '0.1.8: nomes em vez de códigos');
+eq(ydotoolOldKey(...(hk('ctrl+space').slice(0, 2) as [string[], any])), 'ctrl+ ', '0.1.8: espaço como caractere ("space" viraria "s")');
+eq(ydotoolOldKey(...(hk('alt+esc').slice(0, 2) as [string[], any])), 'alt+esc', '0.1.8: escape -> esc');
+check(!needsPaste('oi, tudo bem?\n\t~') && needsPaste('ação') && needsPaste('ok 👍'), 'só o que não é ASCII precisa ser colado');
 
 console.log('\n== Linux: app em foco no Wayland (parsers)');
 eq(parseHyprFront('{"class":"firefox","title":"Docs"}'), 'firefox', 'hyprctl: lê class');
@@ -100,6 +108,8 @@ await withEnv({ XDG_SESSION_TYPE: 'wayland', XDG_CURRENT_DESKTOP: 'KDE', KDE_FUL
   eq(l, ["[dryrun] ['ydotool', 'key', '29:1', '46:1', '46:0'] "], 'Linux Wayland (KDE): atalho via ydotool');
   l = await capture(() => linux.typeText('oi', true));
   eq(l, ["[dryrun] ['ydotool', 'type', '--file', '-'] oi", "[dryrun] ['ydotool', 'key', '28:1', '28:0'] "], 'Linux Wayland (KDE): digitar (stdin) + Enter via ydotool');
+  l = await capture(() => linux.typeText('ação', true));
+  check(l.some((x) => x.includes("['wl-copy'] ação")) && l.some((x) => x.includes("'29:1', '47:1'")) && !l.some((x) => x.includes("'ydotool', 'type'")), 'Linux Wayland (KDE): acento vai pela área de transferência e Ctrl+V', l.join('|'));
 });
 l = await capture(() => linux.media('volup'));
 check(l.length === 1 && l[0]!.includes("'pactl'") && l[0]!.includes('+5%'), 'Linux: volume + via pactl', l.join('|'));

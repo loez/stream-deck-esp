@@ -26,6 +26,19 @@ export function runCmd(cmd: string[], input?: string, timeout = 15_000): Promise
   });
 }
 
+/** Para programas que deixam um filho em segundo plano (wl-copy): não captura a saída, senão a resposta só chegaria quando o filho saísse. */
+export function feedCmd(cmd: string[], input: string, timeout = 5000): Promise<number> {
+  if (DRY) { console.log('[dryrun]', pyRepr(cmd.slice(0, 5)), slice(input, 0, 60)); return Promise.resolve(0); }
+  return new Promise((resolve) => {
+    let done = false;
+    const p = spawn(cmd[0]!, cmd.slice(1), { stdio: ['pipe', 'ignore', 'ignore'], env: cleanEnv() });
+    const finish = (code: number) => { if (!done) { done = true; clearTimeout(timer); resolve(code); } };
+    const timer = setTimeout(() => { p.kill('SIGKILL'); finish(124); }, timeout);
+    p.on('error', () => finish(127)); p.on('exit', (code) => finish(code ?? -1));
+    p.stdin!.on('error', () => {}); p.stdin!.end(input);
+  });
+}
+
 /** Mensagem amigável quando o macOS nega o envio de teclas (permissão de Acessibilidade). */
 export function axError(err: string): string {
   if (/1002|assistive|not allowed|n[ãa]o [ée] permitido|n[ãa]o tem permiss/i.test(err || '')) return 'sem permissão de Acessibilidade';

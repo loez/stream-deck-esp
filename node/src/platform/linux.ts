@@ -7,9 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { unzipTo } from './unzip.ts';
-import { runCmd } from '../exec.ts';
+import { feedCmd, runCmd } from '../exec.ts';
+import { DRY } from '../env.ts';
 import { killGroup, runShellProcess } from './shell.ts';
-import { strip } from '../util.ts';
+import { sleep, strip } from '../util.ts';
 import { keyName } from './types.ts';
 import type { AppInfo, Key, NowPlaying, Platform, Result } from './types.ts';
 
@@ -55,6 +56,15 @@ export function ydotoolKeyArgs(mods: string[], key: Key): string[] {
   const held = linuxMods(mods).map((x) => YMODS[x]!);
   return [...held.map((c) => `${c}:1`), `${code}:1`, `${code}:0`, ...[...held].reverse().map((c) => `${c}:0`)];
 }
+/** ydotool 0.1.8 (Ubuntu 24.04, Debian 12) não entende códigos: "29:1" seria lido como a tecla "2". O `help` dele lista "recorder". */
+export const isOldYdotool = (help: string): boolean => /^\s*recorder\s*$/m.test(help);
+/** Atalho no formato da 0.1.8 (nomes separados por "+"). O espaço vai como caractere: o nome "space" seria lido como a letra "s". */
+export function ydotoolOldKey(mods: string[], key: Key): string {
+  const k = keyName(key), names: Record<string, string> = { escape: 'esc', space: ' ' };
+  return [...linuxMods(mods), names[k] ?? k].join('+');
+}
+/** O `ydotool type` só digita ASCII: acentos e emojis vão pela área de transferência. */
+export const needsPaste = (text: string): boolean => /[^\t\n\x20-\x7e]/.test(text);
 /** Classe da janela em foco a partir do JSON de `hyprctl activewindow -j`. */
 export function parseHyprFront(text: string): string {
   try { const j = JSON.parse(text); return String(j?.class || j?.initialClass || '').trim(); } catch { return ''; }
@@ -91,6 +101,28 @@ const isKde = () => !!process.env.KDE_FULL_SESSION || /\bkde\b/i.test(process.en
 const noVirtualKeyboard = () => isKde() || /\bgnome\b/i.test(process.env.XDG_CURRENT_DESKTOP || '');
 type InputBackend = 'wtype' | 'ydotool' | 'xdotool';
 const inputOrder = (): InputBackend[] => (wayland() ? (noVirtualKeyboard() ? ['ydotool', 'wtype', 'xdotool'] : ['wtype', 'ydotool', 'xdotool']) : ['xdotool']);
+let oldYdotool: boolean | null = null;
+async function ydotoolIsOld(): Promise<boolean> {
+  if (DRY) return false;
+  if (oldYdotool === null) { const [rc, o, e] = await runCmd(['ydotool', 'help'], undefined, 3000); if (rc === 127) return false; oldYdotool = isOldYdotool(o + '\n' + e); }
+  return oldYdotool;
+}
+/** Comando do ydotool para um atalho (lista vazia = tecla que ele não tem). */
+async function ydotoolCmd(mods: string[], key: Key): Promise<string[]> {
+  const codes = ydotoolKeyArgs(mods, key);
+  return !codes.length ? [] : ['ydotool', 'key', ...((await ydotoolIsOld()) ? [ydotoolOldKey(mods, key)] : codes)];
+}
+/** Cola o texto (acentos no KDE/GNOME) e devolve o que estava na área de transferência. */
+async function pasteText(t: string, enter: boolean): Promise<Result> {
+  const [had, old] = await runCmd(['wl-paste', '--no-newline', '--type', 'text/plain'], undefined, 2000);
+  const copied = await feedCmd(['wl-copy'], t);
+  if (copied !== 0) return copied === 127 ? missing('wl-clipboard', 'texto com acento no Wayland') : fail('wl-copy falhou');
+  await sleep(100);
+  let [rc, , err] = await runCmd(await ydotoolCmd(['control'], ['char', 'v']));
+  if (rc === 0 && enter) { await sleep(150); [rc, , err] = await runCmd(await ydotoolCmd([], ['code', 36])); }
+  await sleep(300); if (had === 0) await feedCmd(['wl-copy'], old);
+  return rc === 0 ? [true, 'ok'] : rc === 127 ? missing(NOWAYLAND, '') : fail(err);
+}
 const NOX = 'xdotool (X11/XWayland; no Wayland use wtype ou ydotool)';
 const NOWAYLAND = 'wtype ou ydotool (Wayland; no KDE/GNOME use ydotool)';
 
@@ -175,10 +207,10 @@ const linux: Platform = {
       let cmd: string[];
       if (backend === 'wtype') cmd = ['wtype', ...wtypeKeyArgs(mods, key)];
       else if (backend === 'ydotool') {
-        const args = ydotoolKeyArgs(mods, key);
-        if (!args.length) continue;
-        cmd = ['ydotool', 'key', ...args];
-      } else cmd = ['xdotool', 'key', '--clearmodifiers', xdotoolKey(mods, key)];
+        cmd = await ydotoolCmd(mods, key);
+        if (!cmd.length) continue;
+      } else if (sawAny) break;   // há ferramenta de Wayland e ela falhou: o "ok" do xdotool não chegaria à janela
+      else cmd = ['xdotool', 'key', '--clearmodifiers', xdotoolKey(mods, key)];
       const [rc, , err] = await runCmd(cmd);
       if (rc === 0) return [true, 'ok'];
       if (rc !== 127) { sawAny = true; if (err) last = err; }
@@ -188,10 +220,16 @@ const linux: Platform = {
   async typeText(t, enter) {
     let last = '', sawAny = false;
     for (const backend of inputOrder()) {
+      if (backend === 'xdotool' && sawAny) break;
+      if (backend === 'ydotool' && needsPaste(t)) {
+        const [installed] = await runCmd(['ydotool', 'help'], undefined, 3000);
+        if (installed === 127) continue;
+        return pasteText(t, enter);
+      }
       const [cmd, input, enterCmd]: [string[], string | undefined, string[]] = backend === 'wtype'
         ? [['wtype', '--', t], undefined, ['wtype', '-k', 'Return']]
         : backend === 'ydotool'
-          ? [['ydotool', 'type', '--file', '-'], t, ['ydotool', 'key', '28:1', '28:0']]
+          ? [['ydotool', 'type', '--file', '-'], t, await ydotoolCmd([], ['code', 36])]
           : [['xdotool', 'type', '--clearmodifiers', '--delay', '5', '--', t], undefined, ['xdotool', 'key', 'Return']];
       const [rc, , err] = await runCmd(cmd, input);
       if (rc === 0) {
