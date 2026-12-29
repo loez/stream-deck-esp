@@ -25,7 +25,7 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
   dockCells = () => {
     if (!isD200()) return prev.dockCells();
     if (!cfg.dock || !dockPage()) return [];
-    const pos = cfg.dock.pos, ks = pos === 'bottom' ? [10, 11, 12, 13] : pos === 'top' ? [0, 1, 2, 3, 4] : pos === 'left' ? [0, 5, 10] : [];
+    const pos = cfg.dock.pos, ks = pos === 'bottom' ? (cfg.dock.wide === false ? [10, 11, 12] : [10, 11, 12, 13]) : pos === 'top' ? [0, 1, 2, 3, 4] : pos === 'left' ? [0, 5, 10] : [];
     return ks.map((k, j) => { const col = k % 5, row = Math.floor(k / 5); return { j, k, col, row, slot: row * st.stride + col }; });
   };
   tilesOf = (p) => (isD200() ? prev.tilesOf(p).map((x) => (x.slot === WIDE().slot ? { ...x, c: 2 } : x)) : prev.tilesOf(p));
@@ -72,13 +72,14 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
   drawGridBar = () => {
     if (!isD200()) return prev.drawGridBar();
     const L = st.limits, sleeps = [...new Set([0, 1, 5, 10, 30, 60, st.sleepMin])].sort((a, b) => a - b);
+    const dockVal = !cfg.dock ? 'off' : cfg.dock.pos === 'bottom' && cfg.dock.wide === false ? 'bottom-keys' : cfg.dock.pos;
     $('gridbar').innerHTML = `<label>${t('Idioma')} <select id="g_lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === LANG ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       <div id="d200_state" style="width:100%">${stateHtml(last)}</div>
       <label class="chk" style="margin:0;width:100%"><input type="checkbox" id="d200_on" ${last && last.enabled ? 'checked' : ''}> ${t('usar o Ulanzi D200 (conexão USB)')}</label>
       <label class="n4range">${t('Brilho da tela')} <input type="range" id="d200_bl" min="10" max="100" value="${st.brightness}"> <span id="d200_blv">${st.brightness}%</span></label>
       <label>${t('Apagar a tela após')} <select id="d200_sleep">${sleeps.map((m) => `<option value="${m}" ${m === st.sleepMin ? 'selected' : ''}>${m ? t('{n} min sem uso', { n: m }) : t('nunca')}</option>`).join('')}</select></label>
       <label>${t('Fonte do título')} <select id="g_font">${Array.from({ length: L.font[1] - L.font[0] + 1 }, (_, k) => L.font[0] + k).map((v) => `<option ${v === st.geom.font ? 'selected' : ''}>${v}</option>`).join('')}</select> px</label>
-      <label>${t('Barra fixa')} <select id="g_dock" title="${t('Uma linha ou coluna que aparece em todas as páginas (navegação, volume...). Os botões da página nessa área ficam guardados.')}">${Object.entries({ off: 'Desligada', bottom: 'Embaixo', top: 'Em cima', left: 'À esquerda' }).map(([k, v]) => `<option value="${k}" ${(cfg.dock ? cfg.dock.pos : 'off') === k ? 'selected' : ''}>${t(v)}</option>`).join('')}</select></label>
+      <label>${t('Barra fixa')} <select id="g_dock" title="${t('Uma linha ou coluna que aparece em todas as páginas (navegação, volume...). Os botões da página nessa área ficam guardados.')}">${Object.entries({ off: 'Desligada', bottom: 'Embaixo', 'bottom-keys': 'Embaixo (só as 3 teclas)', top: 'Em cima', left: 'À esquerda' }).map(([k, v]) => `<option value="${k}" ${dockVal === k ? 'selected' : ''}>${t(v)}</option>`).join('')}</select></label>
       ${cfg.dock ? `<button id="g_dock_edit">${t('Editar barra fixa')}</button>` : ''}`;
     $('g_lang').onchange = async () => { const r = await api('/api/settings', j('PUT', { lang: $('g_lang').value })); if (r.erro) return alert(r.erro); location.reload(); };
     $('d200_on').onchange = async () => { const r = await api('/api/d200', j('POST', { enabled: $('d200_on').checked })); if (r.erro) return toast(r.erro); last = r; status(); };
@@ -87,7 +88,7 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
     $('d200_bl').onchange = () => display({ brightness: +$('d200_bl').value });
     $('d200_sleep').onchange = () => display({ sleepMin: +$('d200_sleep').value });
     $('g_font').onchange = async () => { const r = await api('/api/settings', j('PUT', { font: +$('g_font').value })); if (r.erro) return alert(r.erro); await load(); };
-    $('g_dock').onchange = async () => { const r = await api('/api/dock', j('PUT', { pos: $('g_dock').value })); if (r.erro) return alert(r.erro); sel = null; if (cfg.pages.find((x) => x.id === pg && x.dock)) pg = topOf(live); await load(); drawPanel(); };
+    $('g_dock').onchange = async () => { const v = $('g_dock').value, r = await api('/api/dock', j('PUT', v === 'bottom-keys' ? { pos: 'bottom', wide: false } : { pos: v })); if (r.erro) return alert(r.erro); sel = null; if (cfg.pages.find((x) => x.id === pg && x.dock)) pg = topOf(live); await load(); drawPanel(); };
     if ($('g_dock_edit')) $('g_dock_edit').onclick = () => { if (dockPage()) { closeSettings(); goPage(dockPage().id); } };
   };
   drawStatus = (s) => {

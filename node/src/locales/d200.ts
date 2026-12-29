@@ -17,6 +17,7 @@ export const D200_EN: Record<string, string> = {
   'D200 ocupado por outro programa': 'D200 in use by another program',
   'este aparelho não tem controle deslizante': 'this device has no slider control',
   'no D200 a barra fixa não pode ficar à direita (a janela larga não se divide)': 'on the D200 the fixed bar cannot be on the right (the wide window cannot be split)',
+  'Embaixo (só as 3 teclas)': 'Bottom (3 keys only)',
   'este aparelho ainda não mostra fundo': 'this device does not show a background yet',
   'o backup não cabe na grade do D200 (5x3 com a janela larga)': 'the backup does not fit the D200 grid (5x3 with the wide window)',
   'feche o Ulanzi Studio para usar o D200': 'close Ulanzi Studio to use the D200',

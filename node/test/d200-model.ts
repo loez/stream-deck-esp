@@ -36,6 +36,8 @@ s.setDock('bottom');
 const dp = s.dockPage()!;
 check(!!dp && s.dockCells().map((c) => `${c.k}:${c.slot}`).join() === '10:16,11:17,12:18,13:19' && s.boardTiles(20001).length === 14, 'barra fixa embaixo: 3 teclas + janela larga (slots 16..19)');
 check(s.boardSource(13)?.pid === dp.id && s.boardSource(13)?.slot === 19 && s.boxOf(dp.id, 19).w === 458 && s.boxOf(dp.id, 16).w === 196, 'janela larga na barra fixa mantém 458x196');
+s.setDock('bottom', false);
+check(s.cfg.dock?.wide === false && s.dockCells().map((c) => `${c.k}:${c.slot}`).join() === '10:16,11:17,12:18' && s.boardTiles(20001).length === 14 && s.boardSource(13)?.pid === 20001 && s.boardSource(13)?.slot === 19, 'barra fixa embaixo (só as 3 teclas): janela larga fica livre na página');
 s.setDock('top');
 check(s.dockCells().map((c) => `${c.k}:${c.slot}`).join() === '0:0,1:1,2:2,3:3,4:4' && s.boardTiles(20001).length === 14, 'barra fixa em cima: 5 teclas (slots 0..4)');
 s.setDock('left');
@@ -63,10 +65,14 @@ for (const i of [20, 22]) big.pages[0]!.buttons[i] = { ...emptyButton(), label: 
 big.pages[0]!.bg = { file: 'x.jpg' }; big.dock = { id: 9, pos: 'right' };
 const ad = adaptConfig(big, D200_SETTINGS);
 check('cfg' in ad && !used(ad.cfg.pages[0]!.buttons[20]) && ad.cfg.pages[0]!.buttons.slice(0, 20).filter((b) => b.label.startsWith('fora')).length === 2 && !ad.cfg.dock && !ad.cfg.pages[0]!.bg && ad.cfg.pages[0]!.buttons.every((b) => !b.span), 'encaixe: reposiciona, tira barra à direita, fundo e botão juntado');
-// painel com barra fixa embaixo não escreve sob a barra nem reserva Início embaixo dela
+// painel com barra fixa embaixo (linha toda) não escreve sob a barra; só as 3 teclas libera a janela larga para o relógio
 s.setDock('bottom');
 const panelDock = buildPage(s, 'Painel', (pg) => pack(s, pg, [{ id: 'd200-panel' }])).page;
 check(!used(panelDock.buttons[18]) && !used(panelDock.buttons[19]) && used(panelDock.buttons[0]), 'painel com barra embaixo respeita a linha da barra');
+s.setDock('bottom', false);
+const panelDock3 = buildPage(s, 'Painel3', (pg) => pack(s, pg, [{ id: 'd200-panel' }])).page;
+check(!used(panelDock3.buttons[18]) && panelDock3.buttons[19]!.action?.kind === 'clock', 'painel com barra embaixo (só 3 teclas) coloca relógio na janela larga');
+s.setDock('bottom');
 // encaixe preserva a barra fixa válida do D200 e remapeia barra embaixo vinda do ESP (slots 0..3 -> 16..19)
 const d2dock = structuredClone(s.cfg);
 d2dock.pages.find((p) => p.dock)!.buttons[19] = { ...emptyButton(), label: 'relogio' };
