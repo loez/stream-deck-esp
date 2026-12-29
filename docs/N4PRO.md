@@ -29,7 +29,7 @@ Suporte ao N4 Pro (USB `5548:1021`; `1023` e `1008` também são reconhecidos, s
 
 As telas só mostram mensagem quando uma ação dá errado. Girar um knob de volume ou brilho mostra o nível.
 
-Quando o computador vai dormir ou a tela é bloqueada, o app apaga o N4; ao acordar e desbloquear, reconecta (acordar ainda bloqueado mantém apagado). (Vale para o app de desktop; rodando o servidor direto, não. O bloqueio de tela só é detectado no macOS e no Windows.)
+Quando o computador vai dormir ou a tela é bloqueada, o app apaga o N4; ao acordar e desbloquear, reconecta (acordar ainda bloqueado mantém apagado). (Vale para o app de desktop; rodando o servidor direto, não. No Linux, o bloqueio depende do `dbus-monitor` e da interface `ScreenSaver` da sessão.)
 
 Os knobs também podem [executar um comando](COMANDOS.md) ao girar (`%d` = passos girados).
 

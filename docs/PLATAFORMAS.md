@@ -27,7 +27,7 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 
 ## O que instalar
 - **Windows:** nada (PowerShell 5.1 já vem no sistema). O firewall pergunta uma vez se o app pode usar a rede privada: permita (a placa precisa).
-- **Linux:** `xdotool` (X11/XWayland), `playerctl` e `pactl` (mídia/volume; `wpctl` serve no PipeWire), `brightnessctl` (brilho), `zenity` ou `kdialog` (seletor de pasta), `xdg-utils`.
+- **Linux:** `xdotool` (X11/XWayland), `playerctl` e `pactl` (mídia/volume; `wpctl` serve no PipeWire), `brightnessctl` (brilho), `zenity` ou `kdialog` (seletor de pasta), `xdg-utils`, `dbus-monitor` (`dbus`, para apagar N4/D200 ao bloquear a tela).
   No **Wayland**: para atalhos e digitar texto, use `wtype` (Sway, Hyprland e compositores wlroots) ou `ydotool` com `ydotoold` rodando (funciona em todos, inclusive **KDE Plasma** e **GNOME**, que não implementam o protocolo do `wtype`). Para troca automática de página por app em foco, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) ou `swaymsg` (Sway). Quando `wtype` e `ydotool` estão ausentes, cai em `xdotool` (só janelas XWayland).
   **Experimental, ainda não confirmado num computador real.** No KDE/GNOME, texto com acento ou emoji é colado com Ctrl+V: instale `wl-clipboard` (em terminais, que colam com Ctrl+Shift+V, não funciona; um conteúdo que não seja texto na área de transferência se perde). O `ydotool` supõe teclado americano: em ABNT2 e outros layouts, pontuação (e letras, em layouts como AZERTY) pode sair trocada.
   O ícone da bandeja precisa de uma extensão AppIndicator no GNOME. Avahi (`avahi-daemon`) ajuda o mDNS, mas não é obrigatório.
@@ -41,7 +41,7 @@ Quando falta uma ferramenta, o botão mostra a mensagem `instale xdotool ...` em
 | Uso com o aparelho | testado | **não testado** | **não testado** |
 | Acesso USB | Monitoramento de Entrada, se o app não conseguir abrir | nada a instalar (esperado) | regra udev `tools/99-mirabox.rules` (N4) e `tools/70-ulanzi-d200.rules` (D200): [como instalar](INSTALAR.md#linux-permissão-usb-para-o-n4-pro-e-o-d200) |
 | Apagar quando o computador dorme | testado | implementado, não testado | implementado, não testado |
-| Apagar com a tela bloqueada | testado | implementado, não testado | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) |
+| Apagar com a tela bloqueada | testado | implementado, não testado | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) — testado no KDE Plasma Wayland (D200); demais ambientes não testados |
 
 Apagar no repouso e no bloqueio depende do app de desktop. Ver [N4PRO.md](N4PRO.md).
 

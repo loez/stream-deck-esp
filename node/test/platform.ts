@@ -5,9 +5,10 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 const FRONT_TMP = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-plat-')), 'front'); process.env.DECK_FRONT_FILE = FRONT_TMP;   // app em foco simulado
 
 import { isDeepStrictEqual } from 'node:util';
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { dbusMonitorArgs, createLockParser } = require('../../app/linux-lock.cjs');
+const { dbusMonitorArgs, createLockParser, watchLinuxLock } = require('../../app/linux-lock.cjs');
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
 const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
@@ -147,17 +148,33 @@ eq(appForProfile(ap('Chrome Remote Desktop', 'Safari'), chromeP), undefined, 's�
 
 console.log('\n== Linux: bloqueio de tela via D-Bus (app/linux-lock.cjs)');
 const lockArgs = dbusMonitorArgs();
-check(lockArgs[0] === '--session' && lockArgs.some((a: string) => a.includes('org.freedesktop.ScreenSaver')) && lockArgs.some((a: string) => a.includes('org.gnome.ScreenSaver')), 'dbus-monitor escuta sessão e interfaces ScreenSaver');
+check(lockArgs[0] === '--session' && lockArgs.some((a: string) => a.includes('org.freedesktop.ScreenSaver')) && lockArgs.some((a: string) => a.includes('org.gnome.ScreenSaver')) && lockArgs.some((a: string) => a.includes('org.xfce.ScreenSaver')), 'dbus-monitor escuta sessão e interfaces ScreenSaver (incluindo XFCE)');
 const lockEvs: string[] = [];
 const feedLock = createLockParser((ev: string) => lockEvs.push(ev));
 feedLock("signal time=1.0 sender=org.freedesktop.DBus -> destination=:1.5 serial=2 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired\n   string \":1.5\"\n");
 feedLock("signal time=2.0 sender=:1.12 -> destination=(null destination) serial=55 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\n   boolean true\n");
-feedLock("signal time=2.1 sender=:1.12 -> destination=(null destination) serial=56 path=/org/gnome/ScreenSaver; interface=org.gnome.ScreenSaver; member=ActiveChanged\n   boolean true\n");
+feedLock("signal time=2.1 sender=:1.12 -> destination=(null destination) serial=56 path=/org/freedesktop/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\n   boolean true\n");
 feedLock("signal time=3.0 sender=:1.12 -> destination=(null destination) serial=57 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=Active");
 feedLock("Changed\n   boolean ");
 feedLock("false\n");
-feedLock("signal time=4.0 sender=:1.12 -> destination=(null destination) serial=58 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\nsignal time=4.1 sender=:1.99 path=/Other; interface=org.example.Other; member=Ping\n   boolean true\n");
-eq(lockEvs, ['lock-screen', 'unlock-screen'], 'parser detecta lock/unlock, deduplica GNOME/freedesktop, aceita linha partida e ignora outros sinais');
+feedLock("signal time=3.5 sender=:1.20 -> destination=(null destination) serial=58 path=/org/xfce/ScreenSaver; interface=org.xfce.ScreenSaver; member=ActiveChanged\n   boolean true\n");
+feedLock("signal time=3.6 sender=:1.20 -> destination=(null destination) serial=59 path=/org/xfce/ScreenSaver; interface=org.xfce.ScreenSaver; member=ActiveChanged\n   boolean false\n");
+feedLock("signal time=4.0 sender=:1.12 -> destination=(null destination) serial=60 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\nsignal time=4.1 sender=:1.99 path=/Other; interface=org.example.Other; member=Ping\n   boolean true\n");
+eq(lockEvs, ['lock-screen', 'unlock-screen', 'lock-screen', 'unlock-screen'], 'parser detecta lock/unlock (freedesktop + XFCE), deduplica KDE em dois caminhos, aceita linha partida e ignora outros sinais');
+// Teste de watchLinuxLock com spawnFn falso (emissão, log de saída inesperada com stderr e stop())
+const fakeProc: any = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), killed: '', kill(sig: string) { fakeProc.killed = sig; } });
+const watchEvs: string[] = [], watchLogs: string[] = [];
+watchLinuxLock((ev: string) => watchEvs.push(ev), (m: string) => watchLogs.push(m), () => fakeProc, 'linux');
+fakeProc.stdout.emit('data', "signal time=1.0 path=/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged\n   boolean true\n");
+fakeProc.stderr.emit('data', 'Failed to open connection to session bus\n');
+fakeProc.emit('exit', 1, null);
+eq(watchEvs, ['lock-screen'], 'watchLinuxLock repassa evento do stdout');
+check(watchLogs.length === 1 && /código 1/.test(watchLogs[0]!) && /session bus/.test(watchLogs[0]!), 'watchLinuxLock registra código de saída e stderr quando cai sozinho', watchLogs.join('|'));
+const fakeProc2: any = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), killed: '', kill(sig: string) { fakeProc2.killed = sig; fakeProc2.emit('exit', 0, sig); } });
+const stopLogs: string[] = [];
+const stopWatch2 = watchLinuxLock(() => {}, (m: string) => stopLogs.push(m), () => fakeProc2, 'linux');
+stopWatch2();
+check(fakeProc2.killed === 'SIGTERM' && stopLogs.length === 0, 'stop() encerra com SIGTERM sem registrar falha');
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);
