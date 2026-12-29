@@ -27,6 +27,16 @@ The firewall asks once about private networks: allow it (the board needs it).
 ## Linux
 `tar xzf Stream-Deck-ESP-*-linux-*.tar.gz` and run `Stream Deck ESP`. Dependencies: see [PLATFORMS.md](PLATFORMS.md).
 
+## MiraBox N4 Pro
+Support ships in the Releases packages from v1.4.0 on: install as above, **quit the official software (Stream Dock)** and plug the N4 in; it shows up on the configuration page by itself. No firmware flashing or pairing is needed. Details: [N4PRO.md](N4PRO.md).
+
+To build from source:
+```bash
+git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
+(cd node && npm ci) && cd app && npm ci && npm run dist
+```
+The app ends up in `app/dist/`.
+
 ## Building the packages
 - **Publish (all platforms):** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds on 4 runners, creates the Release and attaches the board firmware.
   To test without publishing: Actions > release > Run workflow (packages are kept as artifacts for 14 days).

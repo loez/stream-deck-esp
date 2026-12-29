@@ -28,3 +28,6 @@ Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e font
 - Os arquivos: o perfil Principal continua em `config.json` e `settings.json`; os outros ficam em `profiles/<id>/`; a ligação placa→perfil e o perfil ativo ficam em `profiles.json` (tudo na pasta de dados).
 - O idioma é do app, não do perfil. Plugins, modo autônomo e tokens são do app inteiro.
 - Cópias de perfil copiam as imagens enviadas (cada perfil tem os próprios arquivos).
+
+## MiraBox N4 Pro
+O N4 tem páginas, perfis e backup **separados** dos das placas ESP (na subpasta `n4/` da pasta de dados). Escolha **N4 Pro** no alto da página de configuração para mexer neles; nada muda no perfil da placa.

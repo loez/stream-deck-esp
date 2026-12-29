@@ -7,6 +7,7 @@
 Personal-use support for the N4 Pro (USB `5548:1021`; `1023` and `1008` are also recognized, untested): the server talks to the device over the cable, without the official app. This is an independent implementation, not related to MiraBox. The ESP and the N4 can run together, each with its own pages and profiles.
 
 ## Before you start
+- Use a Releases package from v1.4.0 on, or [build the app](INSTALL.md#mirabox-n4-pro).
 - Quit the official app (Stream Dock) completely and disable its autostart: both cannot use the device at the same time.
 - macOS: if the app cannot open the device, check System Settings > Privacy & Security > Input Monitoring.
 - Linux: install the `tools/99-mirabox.rules` udev rule (instructions inside the file; it covers `5548:1021`, `1023` and `1008`).
@@ -51,7 +52,7 @@ With the official app closed:
 If the screen freezes, unplug and replug the cable. Do not update the firmware because of this.
 
 ## Responsiveness and messages
-When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off, and reconnects once it is awake and unlocked (not when running the server directly).
+When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off, and reconnects once it is awake and unlocked (not when running the server directly). Screen locking is only detected on macOS and Windows.
 
 A key with no hold action fires as soon as it is pressed; with one, it fires on release. The screens only show a message when an action fails; turning a volume or brightness knob shows the level.
 

@@ -17,6 +17,9 @@ pip install platformio       # firmware
 - Don't make the project depend on the Ulanzi SDK/protocol; Ulanzi plugins are supported only through the compatibility layer.
 - No secrets, personal data, flash dumps (`*.bin`) or your `data/` folder in commits.
 
+## Two kinds of device / Dois tipos de aparelho
+The project drives ESP32 boards and the MiraBox N4 Pro. Every new or changed feature must be considered for both (say so in the PR); test the N4 without hardware with `DECK_N4=mock`. / Toda mudança deve considerar as placas ESP32 e o N4 Pro.
+
 ## New board?
 See `docs/en/ADAPT-BOARD.md` and add `docs/hardware/<BOARD>.md` (pins, panel quirks, touch calibration, photos).
 

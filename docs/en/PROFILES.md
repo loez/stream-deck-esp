@@ -28,3 +28,6 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 - Files: the Principal profile stays in `config.json` and `settings.json`; the others live in `profiles/<id>/`; the board→profile links and the active profile are in `profiles.json` (all in the data folder).
 - The language belongs to the app, not the profile. Plugins, standalone mode and tokens are app-wide.
 - Copying a profile copies the uploaded images (each profile has its own files).
+
+## MiraBox N4 Pro
+The N4 has pages, profiles and backups **separate** from the ESP boards (in the `n4/` subfolder of the data folder). Pick **N4 Pro** at the top of the configuration page to edit them; the board profile is not affected.

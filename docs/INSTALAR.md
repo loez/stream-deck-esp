@@ -27,6 +27,16 @@ O firewall pergunta uma vez pela rede privada: permita (a placa precisa).
 ## Linux
 `tar xzf Stream-Deck-ESP-*-linux-*.tar.gz` e rode `Stream Deck ESP`. Dependências: ver `PLATAFORMAS.md`.
 
+## MiraBox N4 Pro
+O suporte vem nos pacotes das Releases a partir da v1.4.0: instale como acima, **feche o programa oficial (Stream Dock)** e conecte o N4 pelo cabo; ele aparece sozinho na página de configuração. Não é preciso gravar firmware nem parear. Detalhes: [N4PRO.md](N4PRO.md).
+
+Para compilar a partir do código:
+```bash
+git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
+(cd node && npm ci) && cd app && npm ci && npm run dist
+```
+O app fica em `app/dist/`.
+
 ## Gerar os pacotes
 - **Publicar (todas as plataformas):** `git tag v1.0.0 && git push origin v1.0.0` — o workflow `release` compila nos 4 runners, cria a Release e anexa o firmware da placa.
   Teste sem publicar: Actions > release > Run workflow (os pacotes ficam como artefatos por 14 dias).

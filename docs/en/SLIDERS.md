@@ -24,3 +24,6 @@ Action fields: `{type: 'slider', mode, app?: 'spotify'|'music', axis?: 'h'|'v', 
 - **Absolute:** the server keeps the level, applies it to the system and re-reads it from the system every 3 s (follows changes made elsewhere). A fast drag does not queue calls: it applies the first and then only the latest value.
 - **Relative:** counts how far the finger moved (`steps = delta × sens`) and sends at most 30 keys at a time.
 - During the drag (and for 1.5 s after) the board ignores the level coming from the server, so the fill does not "jump back" while the system is still applying.
+
+## MiraBox N4 Pro knobs
+The same modes apply to turning an N4 knob (`node/src/dial.ts`). Each detent changes the volume directly; on macOS, system and Spotify/Apple Music volume take a single `osascript` call per step. See [N4PRO.md](N4PRO.md).

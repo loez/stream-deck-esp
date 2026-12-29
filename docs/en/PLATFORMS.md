@@ -33,6 +33,16 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 
 When a tool is missing, the button shows a message like `install xdotool ...` instead of failing silently.
 
+## MiraBox N4 Pro per system
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Use with the device | tested | **not tested** | **not tested** |
+| USB access | Input Monitoring, if the app cannot open it | nothing to install (expected) | udev rule `tools/99-mirabox.rules` |
+| Off when the computer sleeps | tested | implemented, not tested | implemented, not tested |
+| Off when the screen is locked | tested | implemented, not tested | not available (Electron does not report locking) |
+
+Turning off on sleep and lock needs the desktop app. See [N4PRO.md](N4PRO.md).
+
 ## Running and packaging
 - Server alone: `node/iniciar.sh` (macOS/Linux) or `node\iniciar.cmd` (Windows); or `cd node && npm ci && npm start`.
 - App (tray): `cd app && npm ci && npm run dist` packages **for the system it runs on** (output in `app/dist/`). Native modules (`@napi-rs/canvas`) belong to the system that ran `npm ci`, so each system's package is built on it (CI does this: `.github/workflows/ci.yml`).

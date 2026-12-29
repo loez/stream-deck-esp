@@ -5,7 +5,7 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 
 *[Read in English](README.md)*
 
-> Projeto comunitário independente. Sem vínculo, aval ou patrocínio da Elgato, Corsair ou Ulanzi (veja o [NOTICE.md](NOTICE.md)).
+> Projeto comunitário independente. Sem vínculo, aval ou patrocínio da Elgato, Corsair, Ulanzi ou MiraBox (veja o [NOTICE.md](NOTICE.md)).
 
 ## O que faz
 - **Botões com imagem e nome**, em grade de 2×2 até 8×6 (o que cabe depende do tamanho da tela, para o dedo acertar). Dá para juntar botões em maiores e usar GIFs animados.
@@ -19,6 +19,15 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **Modo autônomo:** com o computador desligado, a placa vira relógio/clima de mesa e ainda executa botões de webhook / Home Assistant / MQTT sozinha.
 - **Conexão por cabo USB** (HTTP pela porta serial) como alternativa ao Wi-Fi.
 - **Plugins** (formato próprio `*.deckplugin`; plugins do Ulanzi Studio podem ser importados por compatibilidade), backup/restauração de toda a configuração, interface em português e inglês.
+
+## MiraBox N4 Pro (experimental)
+Além das placas ESP32, o mesmo app controla o **MiraBox N4 Pro**, um deck USB comercial, sem o programa oficial. ESP e N4 podem funcionar juntos, cada um com suas páginas e perfis.
+- **10 teclas** com imagem, ação ao tocar e ação ao segurar.
+- **Faixa touch** com 4 trechos (mostram o estado dos knobs ou viram botões) e deslizar para trocar de página.
+- **4 knobs** com LED: volume do sistema ou do Spotify/Apple Music (macOS), brilho, linha do tempo, ações por sentido, troca de página, plugins.
+- Apaga quando o computador dorme ou a tela é bloqueada.
+
+Testado só no macOS. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.4.0 ([como usar](docs/INSTALAR.md#mirabox-n4-pro)). Uso completo e referências: [docs/N4PRO.md](docs/N4PRO.md).
 
 ## Como funciona
 ```

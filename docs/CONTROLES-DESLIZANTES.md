@@ -24,3 +24,6 @@ Campos da ação: `{type: 'slider', mode, app?: 'spotify'|'music', axis?: 'h'|'v
 - **Absoluto:** o servidor guarda o nível, aplica no sistema e relê do sistema a cada 3 s (acompanha mudanças feitas por outro lado). Arrasto rápido não empilha chamadas: aplica a primeira e depois só o valor mais recente.
 - **Relativo:** conta o quanto o dedo andou (`passos = delta × sens`) e envia no máximo 30 teclas por vez.
 - Durante o arrasto (e 1,5 s depois) a placa ignora o nível vindo do servidor, para o preenchimento não "voltar" enquanto o sistema ainda aplica.
+
+## Knobs do MiraBox N4 Pro
+Os mesmos modos valem para girar um knob do N4 (`node/src/dial.ts`). Cada passo muda o volume direto; no macOS, o volume do sistema e o do Spotify/Apple Music são ajustados numa única chamada `osascript` por passo. Veja [N4PRO.md](N4PRO.md).

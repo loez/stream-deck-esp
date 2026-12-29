@@ -12,7 +12,7 @@ npm run typecheck        # tsc --noEmit
 npm test                 # suíte completa (precisa do macOS)
 npm run test:ci          # subconjunto portável (macOS, Windows, Linux) usado pelo CI
 ```
-Variáveis: `DECK_PORT`, `DECK_DATA` (pasta de config/token/uploads), `DECK_CACHE`, `DECK_NOMDNS=1`, `DECK_DRYRUN=1` (imprime os comandos em vez de executar), `DECK_NOPLUGINS=1`, `DECK_PLUGINS_DIR`, `DECK_PLUGIN_PORT` (3907), `DECK_PLUGIN_LOG=1`.
+Variáveis: `DECK_PORT`, `DECK_DATA` (pasta de config/token/uploads), `DECK_CACHE`, `DECK_NOMDNS=1`, `DECK_DRYRUN=1` (imprime os comandos em vez de executar), `DECK_NOPLUGINS=1`, `DECK_PLUGINS_DIR`, `DECK_PLUGIN_PORT` (3907), `DECK_PLUGIN_LOG=1`; para o N4: `DECK_N4=mock` (aparelho virtual), `DECK_HID=1` (abre o USB mesmo com `DECK_DRYRUN`/`DECK_NOMDNS`), `DECK_NOHID=1` (nunca abre).
 Para testar sem mexer na sua configuração: `DECK_DATA=$(mktemp -d) DECK_PORT=8799 DECK_NOMDNS=1 DECK_DRYRUN=1 npm start`.
 
 ## Módulos (`src/`)
@@ -31,6 +31,10 @@ Para testar sem mexer na sua configuração: `DECK_DATA=$(mktemp -d) DECK_PORT=8
 | `focus.ts`, `apps.ts` | troca de página pelo app em foco, lista de apps instalados |
 | `platform/{mac,win,linux}.ts` | **tudo que é do sistema** (abrir app, atalhos, mídia, app em foco, volume): nunca chame `open`/`osascript`/`xdotool` fora dali |
 | `i18n.ts`, `locales/en.ts` | idiomas (o texto em português é a chave) |
+| `n4/` | MiraBox N4 Pro: protocolo, driver USB (`node-hid`), ciclo de vida, comportamento, desenho e aparelho virtual |
+| `layout.ts`, `workspaces.ts`, `press.ts`, `dial.ts` | controles fora da grade, páginas por aparelho, toque de botão e giro de knob |
+
+Testes do N4: `test/n4-*.ts` (`npm run test:n4`).
 
 ## Plugins
 O host é `src/plugins.ts`; protocolo em `../docs/PROTOCOLO-PLUGIN.md`, guia em `../docs/CRIAR-PLUGIN.md`, SDK em `../sdk/`. Plugins instalados ficam em `node/plugins/` (ignorado pelo git) e **executam código com as permissões do seu usuário**.
