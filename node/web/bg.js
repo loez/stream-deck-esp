@@ -209,7 +209,7 @@ function bgBlock() {
   if ($('bg_none')) $('bg_none').onclick = async () => { await bgClear(true); bgBlock(); };
 }
 // ----- fundo próprio de um botão (placas ESP e D200; vale mais que o da página; imagem parada). No N4 o fundo é o das configurações.
-const btnBgHtml = (b, center) => (isN4() ? '' : `<div class="row" style="margin-top:10px${center ? ';justify-content:center' : ''}"><button id="bb_up">${t('Imagem de fundo…')}</button>${b.bg ? `<button id="bb_rm">${t('Tirar o fundo')}</button>` : ''}<input type="file" id="bb_file" accept="image/*" hidden></div>`);
+const btnBgHtml = (b) => (isN4() ? '' : `<button id="bb_up">${t('Imagem de fundo…')}</button>${b.bg ? `<button id="bb_rm">${t('Tirar o fundo')}</button>` : ''}<input type="file" id="bb_file" accept="image/*" hidden>`);
 /** Abre a imagem, recorta na proporção do botão (w×h) e devolve o JPEG; null = cancelado. */
 async function btnBgPrepare(file, w, h) {
   if (file.size > 25_000_000) throw bgFail(t('arquivo de fundo grande demais (máximo 25 MB)'));

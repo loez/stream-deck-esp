@@ -816,7 +816,7 @@ function drawPanel() {
   const p = page(), a = draft.action, b = p.buttons[sel], cx = panelCtx();
   if (!a && !pending && !b.image && !b.bg && !(draft.label || '').trim()) {   // botão vazio: nada para configurar (arraste uma ação para ele)
     $('panel').innerHTML = `<div class="empty">${esc(cx.empty)}
-      <div class="row" style="justify-content:center;margin-top:14px"><button id="e_up">${t('Enviar imagem ou GIF…')}</button><button id="e_ic">${t('Escolher um ícone…')}</button><input type="file" id="e_file" accept="image/*" hidden></div>${btnBgHtml(b, true)}<div class="note">${t('Também dá para arrastar um arquivo de imagem/GIF do Finder direto para o botão.')}</div></div>`;
+      <div class="row" style="justify-content:center;margin-top:14px"><button id="e_up">${t('Enviar imagem ou GIF…')}</button><button id="e_ic">${t('Escolher um ícone…')}</button>${btnBgHtml(b)}<input type="file" id="e_file" accept="image/*" hidden></div><div class="note">${t('Também dá para arrastar um arquivo de imagem/GIF do Finder direto para o botão.')}</div></div>`;
     $('e_up').onclick = () => $('e_file').click(); $('e_ic').onclick = () => openIconPicker(sel, async () => { await load(); selectButton(sel); toast(t('Ícone aplicado.')); }); $('e_file').onchange = (e) => uploadImage(sel, e.target.files[0]);
     btnBgBind(sel, ...boxSize(b, cx), (text) => { selectButton(sel); toast(text); }); return;
   }
@@ -824,11 +824,8 @@ function drawPanel() {
     <div class="cfg-head"><span>${esc(actionTitle(a))} <small>· ${esc(p.name)}, ${esc(cx.where)}</small></span><button class="icon" id="b_clear" title="${t('Limpar botão')} (Delete)">${IC.trash}</button></div>
     <div class="cfg-body">
       <div class="cfg-left">
-        <div class="tile" style="width:calc(${cx.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${cx.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && !b.bg && /\.gif$/i.test(b.image) ? devUrl('/api/upload/' + encodeURIComponent(b.image)) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
-        <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button><input type="file" id="f_file" accept="image/*" hidden></div>
-        ${(a && a.type === 'url') || b.image ? `<div class="row" style="margin-top:10px">${a && a.type === 'url' ? `<button id="b_fav" title="${t('Baixa o ícone direto do site informado (nenhum serviço de terceiros)')}">${t('Ícone do site')}</button>` : ''}${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}</div>` : ''}
-        ${btnBgHtml(b)}
-        <small>${b.image ? (/\.gif$/i.test(b.image) ? t('Usando um GIF animado (a placa mostra a animação; a prévia da grade mostra o 1º quadro).') : t('Usando imagem enviada (ocupa o botão todo).')) : t('Ícone sugerido pela ação (do app, da página ou do plugin).')}</small>
+        <div class="tile" title="${esc(b.image ? (/\.gif$/i.test(b.image) ? t('Usando um GIF animado (a placa mostra a animação; a prévia da grade mostra o 1º quadro).') : t('Usando imagem enviada (ocupa o botão todo).')) : t('Ícone sugerido pela ação (do app, da página ou do plugin).'))}" style="width:calc(${cx.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${cx.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && !b.bg && /\.gif$/i.test(b.image) ? devUrl('/api/upload/' + encodeURIComponent(b.image)) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
+        <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button>${a && a.type === 'url' ? `<button id="b_fav" title="${t('Baixa o ícone direto do site informado (nenhum serviço de terceiros)')}">${t('Ícone do site')}</button>` : ''}${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}${btnBgHtml(b)}<input type="file" id="f_file" accept="image/*" hidden></div>
         <label>${t('Cor do fundo')}</label>
         <div class="row"><input type="color" id="f_color" value="${draft.color || '#3a3f55'}"><label class="chk" style="margin:0"><input type="checkbox" id="f_auto" ${draft.color ? '' : 'checked'}> ${t('automática')}</label></div>
       </div>
