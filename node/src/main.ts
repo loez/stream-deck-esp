@@ -28,6 +28,8 @@ const n4 = DEFAULT_NAMES ? null : createN4Manager({ workspaces, host, dir: works
 const server = createServer(store, host, focus, profiles, { workspaces, n4 });
 /** Limpa e fecha o N4 antes de sair (no máximo 800 ms). */
 const closeN4 = () => Promise.race([n4?.stop() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 800))]).catch(() => {});
+// O app avisa quando o computador vai dormir ou acorda (o N4 continua alimentado pelo USB e ficaria aceso)
+process.on('message', (m) => { const p = (m as { power?: unknown } | null)?.power; if (p === 'suspend' || p === 'resume') n4?.setSuspended(p === 'suspend'); });
 // Rodando dentro do app (Electron): se o app morrer sem avisar, o servidor não fica órfão segurando a porta
 const parent = Number(process.env.DECK_PARENT_PID || 0);
 if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { console.log('app encerrado: servidor saindo'); void closeN4().finally(() => process.exit(0)); } }, 4000).unref();

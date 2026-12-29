@@ -43,6 +43,8 @@ export interface N4Manager {
   status(): N4Status;
   setEnabled(on: boolean): void;
   stop(): Promise<void>;
+  /** O computador vai dormir (true) ou acordou (false). */
+  setSuspended(on: boolean): void;
   /** Só com o aparelho virtual (DECK_N4=mock): injeta um evento. false = não é virtual. */
   inject(e: DeviceEvent): boolean;
 }
