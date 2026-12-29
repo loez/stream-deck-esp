@@ -15,7 +15,7 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 | Mídia / volume | veja a tabela abaixo | `keybd_event` | `playerctl`, `pactl`/`wpctl`; reserva: teclas XF86 do `xdotool` |
 | Brilho do monitor (ação de mídia) | tecla de brilho | WMI (só tela interna de notebook) | `brightnessctl` |
 | App em foco (troca de página) | `lsappinfo` | `GetForegroundWindow` (um PowerShell residente) | `xdotool` (X11/XWayland); `kdotool` (KDE), `hyprctl` (Hyprland) ou `swaymsg` (Sway) no Wayland |
-| Lista de apps e ícones | `/Applications`, `plutil`, JXA, `sips` | atalhos do Menu Iniciar (.lnk), `System.Drawing` | arquivos `.desktop` e tema de ícones |
+| Lista de apps e ícones | `/Applications`, `plutil`, JXA, `sips` | atalhos do Menu Iniciar (.lnk), `System.Drawing` | arquivos `.desktop` e tema de ícones ativo (com herança até `hicolor`) |
 | Escolher pasta / .zip | `osascript` | diálogos do Windows Forms | `zenity` ou `kdialog` (senão, colar o caminho) |
 | Abrir .zip de plugin | `ditto` (reserva: JS) | JS puro | JS puro |
 | Importar do Ulanzi Studio | `~/Library/Application Support/Ulanzi/...` | `%APPDATA%\Ulanzi\...` | (não existe) |

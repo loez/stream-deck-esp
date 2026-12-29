@@ -15,7 +15,7 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 | Media / volume | see the table below | `keybd_event` | `playerctl`, `pactl`/`wpctl`; fallback: XF86 keys via `xdotool` |
 | Monitor brightness (media action) | brightness key codes | WMI (laptop built-in screens only) | `brightnessctl` |
 | Focused app (page switching) | `lsappinfo` | `GetForegroundWindow` (a resident PowerShell) | `xdotool` (X11/XWayland); `kdotool` (KDE), `hyprctl` (Hyprland) or `swaymsg` (Sway) on Wayland |
-| App list and icons | `/Applications`, `plutil`, JXA, `sips` | Start Menu shortcuts (.lnk), `System.Drawing` | `.desktop` files and icon theme |
+| App list and icons | `/Applications`, `plutil`, JXA, `sips` | Start Menu shortcuts (.lnk), `System.Drawing` | `.desktop` files and the active icon theme (inherited up to `hicolor`) |
 | Pick a folder / .zip | `osascript` | Windows Forms dialogs | `zenity` or `kdialog` (otherwise paste the path) |
 | Open a plugin .zip | `ditto` (fallback: JS) | plain JS | plain JS |
 | Import from Ulanzi Studio | `~/Library/Application Support/Ulanzi/...` | `%APPDATA%\Ulanzi\...` | (does not exist) |
