@@ -4,7 +4,8 @@
 // O host só conhece os eventos normalizados `In` (conexão -> host) e `Out` (host -> conexão); cada língua tem um decodificador e um codificador.
 
 export type ImageSpec = { t: 'manifest'; index: number } | { t: 'data'; data: string } | { t: 'file'; path: string } | { t: 'gif'; data: string } | { t: 'gifFile'; path: string };
-export type BtnRef = { id: string; action: string; key: string };   // id = id da atribuição; action = id da ação no manifest; key = "coluna_linha"
+export type Controller = 'Keypad' | 'Encoder';   // tecla/trecho da faixa ou knob
+export type BtnRef = { id: string; action: string; key: string; controller?: Controller };   // id = id da atribuição; action = id da ação no manifest; key = "coluna_linha"; controller só em aparelhos com knobs (N4)
 
 /** Conexão -> host. */
 export type In =
@@ -25,7 +26,9 @@ export type Out =
   | { k: 'add'; a: BtnRef; settings: Record<string, any> }
   | { k: 'remove'; list: BtnRef[] }
   | { k: 'active'; a: BtnRef; active: boolean }
-  | { k: 'press'; a: BtnRef; settings: Record<string, any> }
+  | { k: 'down' | 'run' | 'up'; a: BtnRef; settings: Record<string, any> }     // tecla: apertou, executar, soltou
+  | { k: 'dialdown' | 'dialup'; a: BtnRef; settings: Record<string, any> }     // knob apertado/solto
+  | { k: 'rotate'; a: BtnRef; settings: Record<string, any>; ticks: number; held: boolean }   // knob girado (ticks > 0 = horário; held = girando apertado)
   | { k: 'settings'; a: BtnRef; settings: Record<string, any>; via: 'save' | 'forward' }
   | { k: 'ui.init'; a: BtnRef; settings: Record<string, any> }                  // abertura da tela de configuração
   | { k: 'from.ui'; a: BtnRef; payload: unknown }                               // mensagem da tela para o serviço
@@ -61,13 +64,17 @@ export function decodeDeck(m: any): In | null {
     default: return null;
   }
 }
-const D = (a: BtnRef) => ({ id: a.id, action: a.action, key: a.key });
+const C = (a: BtnRef) => (a.controller ? { controller: a.controller } : {});
+const D = (a: BtnRef) => ({ id: a.id, action: a.action, key: a.key, ...C(a) });
 export function encodeDeck(o: Out): object[] {
   switch (o.k) {
     case 'add': return [{ type: 'button.add', ...D(o.a), settings: o.settings }];
     case 'remove': return o.list.map((a) => ({ type: 'button.remove', ...D(a) }));
     case 'active': return [{ type: 'button.active', ...D(o.a), active: o.active }];
-    case 'press': return [{ type: 'button.down', ...D(o.a) }, { type: 'button.press', ...D(o.a), settings: o.settings }, { type: 'button.up', ...D(o.a) }];
+    case 'down': case 'dialdown': return [{ type: 'button.down', ...D(o.a) }];
+    case 'run': return [{ type: 'button.press', ...D(o.a), settings: o.settings }];
+    case 'up': case 'dialup': return [{ type: 'button.up', ...D(o.a) }];
+    case 'rotate': return [{ type: 'button.rotate', ...D(o.a), ticks: o.ticks, pressed: o.held }];
     case 'settings': case 'ui.init': return [{ type: 'button.settings', ...D(o.a), settings: o.settings }];
     case 'from.ui': case 'from.plugin': return [{ type: 'message', ...D(o.a), payload: o.payload }];
     case 'global': return [{ type: 'global.settings', settings: o.settings }];
@@ -104,13 +111,21 @@ export function decodeUlanzi(m: any): In[] {
     default: return [{ k: 'unsupported', what: s(m?.cmd) }];
   }
 }
-const U = (a: BtnRef) => ({ uuid: a.action, key: a.key, actionid: a.id });
+const U = (a: BtnRef) => ({ uuid: a.action, key: a.key, actionid: a.id, ...C(a) });
+const MAX_TICKS = 20;   // o legado não tem contagem: um `dialrotate` por passo (limitado para um giro brusco não inundar o plugin)
 export function encodeUlanzi(o: Out): object[] {
   switch (o.k) {
     case 'add': return [{ cmd: 'add', ...U(o.a), param: o.settings }];
     case 'remove': return [{ cmd: 'clear', param: o.list.map(U) }];
     case 'active': return [{ cmd: 'setactive', ...U(o.a), active: o.active }];
-    case 'press': return [{ cmd: 'keydown', ...U(o.a) }, { cmd: 'run', ...U(o.a), param: o.settings }, { cmd: 'keyup', ...U(o.a) }];
+    case 'down': return [{ cmd: 'keydown', ...U(o.a) }];
+    case 'run': return [{ cmd: 'run', ...U(o.a), param: o.settings }];
+    case 'up': return [{ cmd: 'keyup', ...U(o.a) }];
+    case 'dialdown': case 'dialup': return [{ cmd: o.k, ...U(o.a), param: o.settings }];
+    case 'rotate': {
+      const rotateEvent = (o.held ? 'hold-' : '') + (o.ticks < 0 ? 'left' : 'right');
+      return Array.from({ length: Math.min(Math.abs(Math.trunc(o.ticks)), MAX_TICKS) }, () => ({ cmd: 'dialrotate', ...U(o.a), rotateEvent, param: o.settings }));
+    }
     case 'settings': return o.via === 'save' ? [{ cmd: 'didReceiveSettings', ...U(o.a), settings: o.settings }] : [{ cmd: 'paramfromapp', ...U(o.a), param: o.settings }];
     case 'ui.init': return [{ cmd: 'add', ...U(o.a), param: o.settings }, { cmd: 'paramfromapp', ...U(o.a), param: o.settings }];
     case 'from.ui': return [{ cmd: 'sendToPlugin', ...U(o.a), payload: o.payload }];

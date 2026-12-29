@@ -4,6 +4,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import { newPage, emptyButton } from './config.ts';
 import type { Store, Action } from './config.ts';
+import { CTL } from './layout.ts';
 import { tr } from './i18n.ts';
 
 export type Notice = { id: number; ts: number; source: string; title: string; body: string; tag: string; read: boolean };
@@ -43,19 +44,28 @@ function clampOffset(): void { offset = Math.max(0, Math.min(offset, Math.max(0,
 export const historyOffset = (): number => offset;
 const btn = (label: string, action: Action) => ({ label, action, color: null, image: null, imgrev: 1 });
 
+/** Id da página de histórico: um por aparelho (as chaves "pagina:slot" não podem colidir). */
+export const historyPageId = (store: Store): number => store.idBase + NOTIF_PAGE_ID;
 /** Abre (ou recria) a página temporária de histórico, filha da página atual, e a mostra na placa. */
 export function openHistory(store: Store): void {
-  if (store.cfg.current === NOTIF_PAGE_ID) return;
+  const id = historyPageId(store);
+  if (store.cfg.current === id) return;
   const from = store.cfg.current;
-  let pg = store.getPage(NOTIF_PAGE_ID);
-  if (!pg) { pg = newPage(NOTIF_PAGE_ID, tr('Notificações'), store.slots); pg.tmp = true; store.cfg.pages.push(pg); }
+  let pg = store.getPage(id);
+  if (!pg) { pg = newPage(id, tr('Notificações'), store.pageLen); pg.tmp = true; store.cfg.pages.push(pg); }
   pg.name = tr('Notificações'); pg.parent = from;
   for (let k = 0; k < pg.buttons.length; k++) pg.buttons[k] = emptyButton();
   for (let k = 0; k < store.geom.count; k++) {
     const slot = store.slotOfBoard(k)!;
     pg.buttons[slot] = k === 0 ? btn(tr('Voltar'), { type: 'page', op: 'up' }) : k === 1 ? btn('', { type: 'notif', op: 'up' }) : k === 2 ? btn('', { type: 'notif', op: 'down' }) : k === 3 ? btn('', { type: 'notif', op: 'clear' }) : btn('', { type: 'notif', op: 'item', n: k - 4 });
   }
-  offset = 0; markAllRead(); store.switchTo(NOTIF_PAGE_ID, false);
+  if (store.layout) {   // knobs: os da página de origem continuam valendo (plugins não: a instância é do botão) e o 4º rola o histórico
+    const src = store.getPage(from)!.buttons;
+    for (let s = CTL.dial; s < CTL.dialPress + 4; s++) { const b = src[s]; if (b?.action && b.action.type !== 'plugin') pg.buttons[s] = { ...structuredClone(b), image: null }; }
+    pg.buttons[CTL.dial + 3] = btn(tr('Rolar'), { type: 'rotate', left: { type: 'notif', op: 'up' }, right: { type: 'notif', op: 'down' } });
+    pg.buttons[CTL.dialPress + 3] = btn(tr('Voltar'), { type: 'page', op: 'up' });
+  }
+  offset = 0; markAllRead(); store.switchTo(id, false);
 }
 /** Toque num botão `notif` da página de histórico. */
 export function notifPress(store: Store, a: Record<string, any>): [boolean, string] {

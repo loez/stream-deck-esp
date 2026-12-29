@@ -11,6 +11,7 @@ o protocolo abaixo é o que ele fala com o host (o servidor, `node/src/plugins.t
 ## 1. Conceitos
 - **Plugin**: pasta `*.deckplugin` com `plugin.json` e um serviço Node (`main`). O host o inicia quando algum botão usa uma ação dele e o reinicia se cair.
 - **Ação**: o que um botão faz (declarada em `actions` do `plugin.json`). **Botão**: uma atribuição de ação a uma posição; identificado pelo **`id`** (o id da atribuição, um UUID que o host guarda em `config.json` junto com as configurações). `key` = `coluna_linha`.
+- **Tecla ou knob** (aparelhos com knobs, como o MiraBox N4 Pro): cada ação declara `controllers` no `plugin.json` (`["Keypad"]`, o padrão; `["Encoder"]`; ou os dois). Tecla e trecho da faixa de toque exigem `Keypad`; knob exige `Encoder`. O aperto do knob é da mesma instância que o giro (atribuir um plugin ao knob limpa a ação de aperto que estava lá; dá para definir outra depois, e ela passa a valer no lugar). Nesses aparelhos, fora das teclas, `key` é `i_2` (faixa), `i_3` (knob) ou `i_4` (deslize).
 - **Configuração do botão** (`settings`): JSON salvo pelo host por botão. **Configuração global**: JSON por plugin. Segredos: arquivo `config.json` na pasta do plugin (0600, nunca servido).
 - **Tela de configuração (UI)**: HTML opcional por ação (`ui` no `plugin.json`), aberto num iframe da página do app.
 
@@ -24,6 +25,7 @@ plugin.action('contador', {             // nome curto (o que vem depois do últi
   onAdd:      (b) => {},                // botão apareceu (b.settings = configuração salva)
   onRemove:   (b) => {},
   onPress:    (b) => {},                // toque; onDown/onUp = pressionar/soltar
+  onRotate:   (b, ticks, apertado) => {}, // knob girado (ticks > 0 = horário); b.controller === 'Encoder'
   onSettings: (b, settings) => {},      // a configuração do botão mudou
   onActive:   (b, ativo) => {},         // a página do botão entrou/saiu da placa (pause trabalho caro quando false)
   onMessage:  (b, payload) => {},       // mensagem da tela de configuração
@@ -33,7 +35,7 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 
 | Objeto | Membro | O que faz |
 |---|---|---|
-| `Button` | `id`, `action`, `key`, `settings`, `state`, `active` | `state` é área livre sua (não persiste) |
+| `Button` | `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | `state` é área livre sua (não persiste) |
 | | `set({ image, imageFile, gif, gifFile, text })` | muda ícone/texto; o que você não passa continua como estava |
 | | `toast(msg)` · `alert()` | aviso curto (resultado do toque) · marca o botão como falho |
 | | `save(settings)` | grava a configuração do botão (persiste; chama `onSettings` aqui e na tela) |
@@ -47,7 +49,7 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 `text` (com `\n`) é desenhado **pelo host** por cima do ícone, só se o usuário marcou "mostrar texto do plugin" no botão. Reenviar o mesmo ícone não custa nada; não mande `set` em alta frequência.
 
 ## 3. SDK da tela de configuração (`/deck-ui.js`)
-O app serve este script; a página do plugin só inclui. Ela recebe na URL `port`, `address`, `id`, `plugin`, `action`, `key`, `language`.
+O app serve este script; a página do plugin só inclui. Ela recebe na URL `port`, `address`, `id`, `plugin`, `action`, `key`, `language` (em aparelhos com knobs, também `controller` e `device`; no objeto: `ui.controller`).
 ```html
 <script src="/deck-ui.js"></script>
 <script>
@@ -62,7 +64,8 @@ O app serve este script; a página do plugin só inclui. Ela recebe na URL `port
 A tela só consegue agir no **próprio** botão (o host ignora o `id` que ela mandar em mensagens).
 
 ## 4. O fio v2 (o que o SDK envia e recebe)
-WebSocket `ws://127.0.0.1:<porta>` (a porta vem de `argv[3]`), mensagens JSON `{type, ...}`. Sem eco/confirmação. O botão é sempre `id` (mais `action` e `key` nas mensagens do host).
+WebSocket `ws://127.0.0.1:<porta>` (a porta vem de `argv[3]`), mensagens JSON `{type, ...}`. Sem eco/confirmação. O botão é sempre `id` (mais `action` e `key` nas mensagens do host; `controller` em aparelhos com knobs).
+Num knob: apertar = `button.down`, soltar = `button.up`, com `button.press` antes do `up` só se a ação também lista `Keypad` e o knob não foi girado apertado.
 
 **Registro** (primeira mensagem): serviço `{type:'hello', protocol:2, role:'plugin', plugin:<id do plugin.json>}`; tela `{type:'hello', protocol:2, role:'ui', id:<id do botão>}`.
 
@@ -71,6 +74,7 @@ WebSocket `ws://127.0.0.1:<porta>` (a porta vem de `argv[3]`), mensagens JSON `{
 | `button.add {id, action, key, settings}` | `onAdd` |
 | `button.remove {id, action, key}` | `onRemove` |
 | `button.down` · `button.press {settings}` · `button.up` (a cada toque, nessa ordem) | `onDown` · `onPress` · `onUp` |
+| `button.rotate {ticks, pressed}` (knob) | `onRotate` |
 | `button.active {active}` | `onActive` |
 | `button.settings {settings}` (alguém salvou) | `onSettings` |
 | `message {payload}` (da tela) | `onMessage` |
@@ -109,14 +113,19 @@ Nada disso é usado pelos plugins do projeto. Dois níveis de uso:
 ```
 node sdk/adaptar-plugin.mjs "<pasta-do-plugin>"             # copia o SDK para <plugin>/deck-sdk/ e troca os imports (guarda <arquivo>.pre-deck-sdk)
 node sdk/adaptar-plugin.mjs "<pasta-do-plugin>" --desfazer   # volta ao original
-node sdk/adaptar-plugin.mjs "<pasta-do-plugin>" --refazer    # desfaz e adapta de novo (depois de atualizar o SDK)
+node sdk/adaptar-plugin.mjs "<pasta-do-plugin>" --refazer    # volta à cópia .pre-deck-sdk e adapta de novo (se o plugin foi atualizado depois, essa cópia é antiga: use --atualizar)
 ```
 Plugins **empacotados** (um `.js` minificado com o SDK da Ulanzi embutido, como o **Spotify**): o script troca só a classe do cliente do host dentro do bundle por uma sobre o nosso SDK. O remendo é preso ao texto exato do trecho original:
 numa versão diferente do plugin ele **não altera nada** e avisa. Não há teste automatizado do remendo (só a conferência com o plugin real); ao atualizar o Spotify, reimporte e rode o script de novo.
 **Telas de configuração (HTML):** `node sdk/migrar-tela.mjs "<pasta-do-plugin>" [--desfazer]` troca a biblioteca de navegador da Ulanzi (`libs/js/ulanziApi.js` e companhia) pelo nosso `/deck-ui.js` (guarda `<arquivo>.pre-deck-ui`; só edita a cópia instalada e a tela deixa de funcionar no Ulanzi Studio; se sobrar uma chamada que o script não sabe trocar, não grava nada).
 Aplicado em plugins reais e conferido num navegador real (abrir, ler o que o serviço devolve, salvar e ver em `config.json`). Telas que ainda usam a biblioteca da Ulanzi (ex.: as 14 páginas do Spotify, bundles minificados) continuam na língua legada, que o host serve de dentro da pasta do plugin.
 Na v2, a tela que salvou **não** recebe o próprio eco (só o serviço e as outras telas do botão): senão o formulário voltaria atrás enquanto o usuário digita.
-Cobertura do legado: add/run/clear/setactive/settings/globais/mensagens da tela, ícones tipos 0-4, toast, hotkey, openurl, log. Dial/encoder, `selectdialog` e `openview` não existem aqui.
+Cobertura do legado: add/run/clear/setactive/settings/globais/mensagens da tela, ícones tipos 0-4, toast, hotkey, openurl, log e, nos aparelhos com knobs, `dialdown`, `dialup` e `dialrotate` (`rotateEvent`: `left`, `right`, `hold-left`, `hold-right`; um por passo), com `controller` nas mensagens. `selectdialog`, `openview` e os layouts de encoder (`$UA1` etc.) não existem aqui: no knob valem imagem e texto.
+
+**Plugin adaptado antes do suporte a knobs:** os giros não chegam até atualizar a cópia do SDK dentro dele:
+```
+node sdk/adaptar-plugin.mjs "<pasta-do-plugin>" --atualizar   # só troca deck-sdk/; não mexe no código do plugin
+```
 
 ## 8. Testes
 - `cd node && npm run test:sdk` — o SDK contra um host falso e a camada `ulanzi-compat` (25 verificações).

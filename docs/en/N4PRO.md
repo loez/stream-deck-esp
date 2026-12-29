@@ -1,0 +1,75 @@
+# MiraBox N4 Pro
+
+*[Português](../N4PRO.md)*
+
+> **Experimental.** Tested only on macOS, with a single N4 Pro. Windows and Linux have not been tested with the device.
+
+Personal-use support for the N4 Pro (USB `5548:1021`; `1023` and `1008` are also recognized, untested): the server talks to the device over the cable, without the official app. This is an independent implementation, not related to MiraBox. The ESP and the N4 can run together, each with its own pages and profiles.
+
+## Before you start
+- Quit the official app (Stream Dock) completely and disable its autostart: both cannot use the device at the same time.
+- macOS: if the app cannot open the device, check System Settings > Privacy & Security > Input Monitoring.
+- Linux: install the `tools/99-mirabox.rules` udev rule (instructions inside the file; it covers `5548:1021`, `1023` and `1008`).
+- When running from the repository without the app and with `DECK_NOMDNS` or `DECK_DRYRUN` set, also set `DECK_HID=1`.
+
+## Controls
+| Control | What it does |
+|---|---|
+| 10 keys | same as the board buttons; holding (about half a second) runs the hold action |
+| 4 knobs | turning, pressing and holding have their own actions, per page; each knob has an LED |
+| Touch strip (4 segments) | an empty segment shows the state of the knob below and tapping it counts as pressing that knob; with an action it becomes a button (tap only, no hold) |
+| Swipe on the strip | with no action: next page (swiping left) or previous page (swiping right) |
+
+- **Turning** a knob can be: system or app volume, computer screen brightness, timeline (key steps), one action per direction (with optional extra ones while the knob is held down), change page, N4 brightness, or a plugin with a knob action.
+- **First page** of a new N4: knob 1 = volume (press = mute), knob 2 = N4 brightness, knob 4 = change page (press = home). Other pages start with empty knobs; swiping on the strip still changes pages.
+- Knob LED: the chosen color (cyan if automatic), red when what it controls is in alert (muted), off if the knob has no action.
+- While the screens are off, the first tap, turn or press only wakes the device.
+- Holding a knob (and turning while held) depends on the device reporting when the knob is released; without that report it counts as a press. Still to be checked on the device.
+
+## Configuration page
+Pick **N4 Pro** at the top (the switcher appears once the N4 has been seen). Drag an action onto a key, a segment, a knob or a swipe arrow; the list only shows what the selected control accepts ("Show all" removes the filter). Dropped on a knob, a turning action goes to the turn and the others to the press. You can drag an image onto a key, a segment or a knob.
+
+Pages, subfolders, the fixed bar (bottom row, 5 keys), profiles, backup and app linking work as on the board, kept separate from it. There is no button merging, standalone mode or pairing. **Settings > Device and screen** holds: turn N4 support on or off, screen brightness (default 80%) and LED brightness (60%), turn the screen off after an idle time (10 minutes; can be "never"), title font and fixed bar.
+
+## Plugins
+A knob only takes plugin actions declared for knobs (`"controllers": ["Encoder"]`); keys, segments and swipes take key actions. A Ulanzi plugin adapted before knob support needs its SDK updated (`node sdk/adaptar-plugin.mjs "<folder>" --atualizar`, see [PLUGIN-PROTOCOL.md](PLUGIN-PROTOCOL.md)).
+
+## Testing without the device
+```bash
+cd node
+DECK_DATA=$(mktemp -d) DECK_PORT=8899 DECK_NOMDNS=1 DECK_DRYRUN=1 DECK_NOPLUGINS=1 DECK_N4=mock node src/main.ts
+```
+
+## Checking on the device
+With the official app closed:
+1. Image position and orientation on every key and segment.
+2. Short and long press on the keys; tap the segments; swipe both ways.
+3. Each knob: turn both ways, press, hold, LED color.
+4. Ten idle minutes (the screen keeps responding), then sleep and wake.
+5. Unplug and replug the cable; suspend and resume the computer.
+
+If the screen freezes, unplug and replug the cable. Do not update the firmware because of this.
+
+## Responsiveness and messages
+A key with no hold action fires as soon as it is pressed; with one, it fires on release. The screens only show a message when an action fails; turning a volume or brightness knob shows the level.
+
+## References
+The code is our own, written in TypeScript; nothing was copied from the projects below. They were consulted to understand the USB protocol, together with tests on the device and observation of the official app. Thanks to their authors.
+
+| Project | License | Consulted for |
+|---|---|---|
+| [MiraboxSpace/StreamDock-Device-SDK](https://github.com/MiraboxSpace/StreamDock-Device-SDK) | MIT | vendor SDK: commands, keys, knobs and touch strip |
+| [MiraboxSpace/companion-surface-mirabox-stream-dock](https://github.com/MiraboxSpace/companion-surface-mirabox-stream-dock) | MIT | Companion surface |
+| [bitfocus/companion-surface-mirabox-stream-dock](https://github.com/bitfocus/companion-surface-mirabox-stream-dock) | MIT | TypeScript with node-hid |
+| [lukasMega/DeckBridge](https://github.com/lukasMega/DeckBridge) | MIT | measurements on the AKP05E model |
+| [breakstring/agent-deck](https://github.com/breakstring/agent-deck) | MIT | test reports on an N4 Pro |
+| [hip808/mirabox-ableton](https://github.com/hip808/mirabox-ableton) | MIT | input events |
+| [agentkyo/freedock](https://github.com/agentkyo/freedock) | MIT | protocol |
+| [acarist/n4bar](https://github.com/acarist/n4bar) | MIT | N4 usage on macOS |
+| [sejtam-dev/AKP05E-Open-Firmware](https://github.com/sejtam-dev/AKP05E-Open-Firmware) | Apache-2.0 | device behaviour |
+| [4ndv/mirajazz](https://github.com/4ndv/mirajazz) | MPL-2.0 | transport layer |
+| [ambiso/mirajazz](https://github.com/ambiso/mirajazz) | MPL-2.0 | transport layer |
+| [truelecter/n4ctl](https://github.com/truelecter/n4ctl) | MPL-2.0 | protocol |
+| [ambiso/opendeck-akp05](https://github.com/ambiso/opendeck-akp05) | GPL-3.0 | N4 model identifiers and events |
+| [zeccola/ajazz-akp05](https://github.com/zeccola/ajazz-akp05) | GPL-3.0 | AKP05 protocol |
+| [penguinwokrs/OpenDeck](https://github.com/penguinwokrs/OpenDeck) | GPL-3.0 | protocol |

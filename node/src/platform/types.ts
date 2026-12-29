@@ -35,6 +35,7 @@ export interface Platform {
   /** Leituras do sistema para o Monitor de Recursos: uso da GPU (0-100, null se não der para ler) e RAM em uso (bytes, null = usar o cálculo genérico do Node). */
   resources(): Promise<{ gpu: number | null; ramUsed: number | null }>;
   /** Controles deslizantes: volume geral do sistema (0-100; null se não deu para ler) e volume de um app (Mac: só Spotify/Music, que têm controle próprio; Linux/Windows: qualquer app que esteja tocando). */
+  volumeStep?(delta: number): Promise<{ before: number; want: number; after: number } | null>;   // passo de volume numa chamada só (mac)
   volumeGet(): Promise<number | null>;
   volumeSet(pct: number): Promise<boolean>;
   appVolumeGet(app: string): Promise<number | null>;

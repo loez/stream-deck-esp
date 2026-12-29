@@ -2,12 +2,14 @@
 // Para criar um novo tipo: registrar uma função em ACTIONS (e validar os campos em cleanAction).
 import { platform } from './platform/index.ts';
 import type { Action, Store } from './config.ts';
+import type { ControlKind } from './layout.ts';
 import { effectiveLabel, MEDIA_KEYS, sanitizeGlyphs } from './fit.ts';
 import { hooks } from './hooks.ts';
 import { frontIsSelf } from './focus.ts';
 import { tr } from './i18n.ts';
 import { RES_KINDS, readResources } from './resources.ts';
 import { SLIDER_MODES, cleanApp } from './slider.ts';
+import { DIAL_TYPES, ROTATE_MODES } from './dial.ts';
 import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts';
 import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
 import { notifPress, openHistory } from './notify.ts';
@@ -142,7 +144,9 @@ export const ACTIONS: Record<string, ActionFn> = {
   /** Botões da página de histórico de notificações (notify.ts): rolar, limpar, dispensar. */
   async notif(a, ctx) { return notifPress(ctx.store, a); },
   /** Controle deslizante: o botão é arrastado na placa (POST /api/slide); tocar por outro caminho (teste na página) só avisa como usar. */
-  async slider() { return [true, 'arraste o dedo no botão (na placa)']; },
+  async slider(_a, ctx) { return [true, ctx.store.layout ? 'gire o knob' : 'arraste o dedo no botão (na placa)']; },
+  /** Ação de giro de um knob (dial.ts executa); "tocar" por outro caminho só avisa. */
+  async rotate() { return [true, 'gire o knob']; },
   /** Navegação: próxima/anterior (em ciclo), início (página principal), voltar (histórico) ou ir para uma página (pasta). */
   async page(a, ctx) {
     const { store } = ctx, op = a.op, ids = store.topPages().map((p) => p.id), cur = ids.indexOf(store.topOf(store.cfg.current));   // as subpastas não entram no próxima/anterior/início
@@ -174,7 +178,7 @@ export async function execStep(a: Action, ctx: Ctx): Promise<Result> {
 }
 
 /** Valida e normaliza uma ação vinda da página de configuração. Lança ValueError com mensagem para o usuário. */
-export function cleanAction(act: unknown, nested = false): Action | null {
+export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlKind }): Action | null {   // ctx: tipo de controle (aparelhos com knobs); ausente = botão da placa
   if (act === null || act === undefined) return null;
   if (typeof act !== 'object' || Array.isArray(act)) throw new ValueError('ação inválida');
   const A = act as Record<string, any>, t = A.type;
@@ -184,6 +188,11 @@ export function cleanAction(act: unknown, nested = false): Action | null {
     return { type: 'delay', ms: Math.max(0, Math.min(10_000, ms)) };
   }
   if (typeof t !== 'string' || !(t in ACTIONS) || (t === 'multi' && nested)) throw new ValueError('ação inválida');
+  if (!nested) {   // o que cada controle aceita (sem ctx = botão da placa ESP)
+    if (ctx?.kind === 'dial') { if (!(DIAL_TYPES as readonly string[]).includes(t)) throw new ValueError('o giro do knob só aceita controle deslizante, ações por sentido ou plugin'); }
+    else if (t === 'rotate') throw new ValueError('esta ação só vale no giro de um knob');
+    else if (t === 'slider' && (ctx?.kind === 'key' || ctx?.kind === 'dialPress' || ctx?.kind === 'swipe')) throw new ValueError('este controle não permite arrastar: use o controle deslizante num knob');
+  } else if (t === 'rotate') throw new ValueError('ação inválida');
   const out: Action = { type: t };
   if (t === 'app' || t === 'quitapp') {
     out.app = slice(strip(pyStr('app' in A ? A.app : '')), 0, 200); out.path = slice(pyStr('path' in A ? A.path : ''), 0, 400);
@@ -222,7 +231,17 @@ export function cleanAction(act: unknown, nested = false): Action | null {
     if (A.mode === 'appvolume') out.app = cleanApp(A.app);
     if (A.axis === 'h' || A.axis === 'v') out.axis = A.axis;   // 'auto' (padrão) não é guardado
     if (A.mode === 'scrub') { out.dec = parseHotkey('dec' in A && A.dec ? A.dec : 'left')[2]; out.inc = parseHotkey('inc' in A && A.inc ? A.inc : 'right')[2]; }
-    if (A.mode === 'brightness' || A.mode === 'scrub') { const n = pyInt('sens' in A ? A.sens : 24); out.sens = Math.max(4, Math.min(80, n ?? 24)); }
+    if (ctx?.kind === 'dial') { delete out.axis; delete out.sens; if ('step' in A) { const n = pyInt(A.step); out.step = Math.max(1, Math.min(20, n ?? 5)); } }
+    if ((A.mode === 'brightness' || A.mode === 'scrub') && ctx?.kind !== 'dial') { const n = pyInt('sens' in A ? A.sens : 24); out.sens = Math.max(4, Math.min(80, n ?? 24)); }
+  } else if (t === 'rotate') {
+    if (A.mode !== undefined && A.mode !== null && A.mode !== '') { if (!(ROTATE_MODES as readonly string[]).includes(A.mode)) throw new ValueError('modo inválido'); out.mode = A.mode; }
+    for (const side of ['left', 'right', 'holdLeft', 'holdRight']) {
+      const v = A[side] ?? null;
+      if (v !== null && (v.type === 'delay' || v.type === 'slider')) throw new ValueError('ação inválida para o giro');
+      const c = v === null ? null : cleanAction(v, true);
+      if (c !== null || side === 'left' || side === 'right') out[side] = c;
+    }
+    if (!out.mode && !out.left && !out.right && !out.holdLeft && !out.holdRight) throw new ValueError('escolha o que o knob faz ao girar');
   } else if (t === 'resources') {
     if (nested) throw new ValueError('o monitor de recursos não pode ser um passo de sequência');
     out.res = RES_KINDS.includes(A.res) ? A.res : 'all';
@@ -241,7 +260,7 @@ export function cleanAction(act: unknown, nested = false): Action | null {
 }
 
 /** Ações que não fazem sentido ao segurar o botão (precisam do toque ou do arrasto normal, ou cuidam do próprio botão). */
-export const NO_HOLD = ['slider', 'folder', 'widget', 'resources'];
+export const NO_HOLD = ['slider', 'folder', 'widget', 'resources', 'rotate'];
 /** hold = o botão foi SEGURADO na placa: executa a ação alternativa, se o botão tiver uma; senão, a normal (segurar nunca fica pior que tocar). */
 export async function runAction(store: Store, pid: number, i: number, hold = false): Promise<Result> {
   const b = store.getButton(pid, i);

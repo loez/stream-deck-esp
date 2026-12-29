@@ -23,8 +23,13 @@ export const MIN_BTN_MM = { w: 12, h: 7.5 };                          // botão 
 export type Screen = { w: number; h: number; ppi: number };            // pixels da tela e pixels por polegada
 export const DEFAULT_SCREEN: Screen = { w: 320, h: 240, ppi: 143 };
 
-export type Settings = { cols: number; rows: number; font: number; status: boolean; screen: Screen; lang?: Lang };   // status: faixa de status (Mac conectado, nome da página) no topo da placa
+export type Model = 'n4pro';
+export type Settings = { cols: number; rows: number; font: number; status: boolean; screen: Screen; lang?: Lang; model?: Model };   // status: faixa de status (Mac conectado, nome da página) no topo da placa
 export const DEFAULT_SETTINGS: Settings = { cols: 4, rows: 2, font: 12, status: true, screen: DEFAULT_SCREEN };
+// MiraBox N4 Pro: geometria fixa (10 telas de 112x112, sem faixa de status); só a fonte e o idioma se ajustam.
+export const N4_SCREEN: Screen = { w: 800, h: 480, ppi: 160 };
+export const N4_SETTINGS: Settings = { cols: 5, rows: 2, font: 14, status: false, screen: N4_SCREEN, model: 'n4pro' };
+const N4_KEY = 112, N4_FONT: [number, number] = [MIN_FONT, 24];
 
 /** Valores plausíveis de uma tela informada pela placa (ou null). */
 export function parseScreen(w: unknown, h: unknown, ppi: unknown): Screen | null {
@@ -34,7 +39,8 @@ export function parseScreen(w: unknown, h: unknown, ppi: unknown): Screen | null
 }
 
 /** O que a tela comporta: colunas/linhas até onde o botão ainda tem o tamanho mínimo para o dedo, e a faixa de fontes (em px, proporcional à densidade). */
-export function limitsFor(sc: Screen) {
+export function limitsFor(sc: Screen, model?: Model) {
+  if (model) return { cols: [5, 5] as [number, number], rows: [2, 2] as [number, number], font: N4_FONT };
   const minW = MIN_BTN_MM.w * sc.ppi / 25.4, minH = MIN_BTN_MM.h * sc.ppi / 25.4;
   const fit = (room: number, min: number, max: number) => Math.max(2, Math.min(max, Math.floor((room + GAP) / (min + GAP))));
   const k = sc.ppi / DEFAULT_SCREEN.ppi;
@@ -57,8 +63,9 @@ const inRange = (v: unknown, [lo, hi]: readonly [number, number] | readonly numb
 
 /** Valida um pedido (campos que faltam ficam como estão; a tela não é editável por aqui: vem da placa). Devolve o erro em português, ou os valores. */
 export function parseSettings(d: any, cur: Settings): Settings | string {
-  const out = { ...cur }, lim = limitsFor(cur.screen);
-  if ('status' in d) { if (typeof d.status !== 'boolean') return 'faixa de status: verdadeiro ou falso'; out.status = d.status; }
+  const out = { ...cur }, lim = limitsFor(cur.screen, cur.model);
+  if (cur.model && (('cols' in d && d.cols !== cur.cols) || ('rows' in d && d.rows !== cur.rows))) return 'a grade deste aparelho é fixa';
+  if ('status' in d && !cur.model) { if (typeof d.status !== 'boolean') return 'faixa de status: verdadeiro ou falso'; out.status = d.status; }
   if ('lang' in d) { if (!isLang(d.lang)) return 'idioma inválido'; out.lang = d.lang; }
   for (const k of ['cols', 'rows', 'font'] as const) {
     if (!(k in d)) continue;
@@ -68,7 +75,12 @@ export function parseSettings(d: any, cur: Settings): Settings | string {
   return out;
 }
 
-export function loadSettings(file: string = SETTINGS_FILE): Settings {
+export function loadSettings(file: string = SETTINGS_FILE, model?: Model): Settings {
+  if (model) {   // só fonte e idioma vêm do arquivo
+    let out: Settings = { ...N4_SETTINGS };
+    try { const raw = JSON.parse(fs.readFileSync(file, 'utf8')); const r = parseSettings({ ...(raw.font !== undefined ? { font: raw.font } : {}), ...(raw.lang !== undefined ? { lang: raw.lang } : {}) }, out); if (typeof r !== 'string') out = r; } catch { /* padrão */ }
+    return out;
+  }
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8')), screen = parseScreen(raw?.screen?.w, raw?.screen?.h, raw?.screen?.ppi) ?? DEFAULT_SCREEN;
     const r = parseSettings(raw, { ...DEFAULT_SETTINGS, screen });
@@ -80,6 +92,11 @@ export function saveSettings(s: Settings, file: string = SETTINGS_FILE): void {
 }
 
 export function geometry(s0: Settings): Geom {
+  if (s0.model) {
+    const font = Math.min(Math.max(s0.font, N4_FONT[0]), N4_FONT[1]), [a, d] = metrics(font), lh = a + d, lines = N4_KEY - 2 * lh >= 36 ? 2 : 1, sizes: number[] = [];
+    for (let px = font; px >= MIN_FONT; px--) sizes.push(px);
+    return { cols: 5, rows: 2, count: 10, top: 0, w: N4_KEY, h: N4_KEY, font, lines, bar: lines * lh, textW: N4_KEY - 7, maxLines: lines, sizes };
+  }
   const lim = limitsFor(s0.screen), s = { ...s0, cols: Math.min(s0.cols, lim.cols[1]), rows: Math.min(s0.rows, lim.rows[1]), font: Math.min(Math.max(s0.font, lim.font[0]), lim.font[1]) };   // se a tela mudou, a escolha antiga é ajustada ao que cabe
   const sc = s.screen, top = s.status ? TOP_STATUS : TOP_FULL;
   const gridH = LEGACY_GRID_H && sc.h === 240 ? LEGACY_GRID_H + (TOP_STATUS - top) : sc.h - top - BOTTOM;

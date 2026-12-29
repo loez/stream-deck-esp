@@ -1,0 +1,6 @@
+# MiraBox N4 Pro (USB 5548:1021, 1023 e 1008; só o 1021 foi testado): deixa o usuário da sessão abrir o aparelho no Linux sem root.
+# sudo cp tools/99-mirabox.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
+# Depois, desconecte e conecte o cabo.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="1021", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="1023", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="1008", TAG+="uaccess"

@@ -43,6 +43,12 @@ async function main() {
   for (const m of html.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) keys.add(m[1]!.replace(/\\'/g, "'").replace(/\\n/g, '\n').replace(/\\"/g, '"'));
   const missing = [...keys].filter((k) => !(k in EN));
   check(keys.size > 100 && !missing.length, `todas as ${keys.size} chaves t('...') da página têm tradução`, missing.join(' | '));
+  // MiraBox N4 (web/n4.js): as chaves t('...') e os textos das tabelas passadas a t()
+  const n4 = fs.readFileSync(path.join(ROOT, 'web', 'n4.js'), 'utf8'), n4keys = new Set<string>();
+  for (const m of n4.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) n4keys.add(m[1]!.replace(/\\'/g, "'"));
+  for (const block of n4.matchAll(/(?:const (?:N4_STATE|N4_WORDS|SIDES|TYPES_DIAL|KNOB_GROUP)\b[^\n]*?=|opts\()\s*([\s\S]*?)(?:;\n|, mode\))/g)) for (const m of block[1]!.matchAll(/(?:name:|:|\['\w+',) ?'([A-ZÀ-Ú][^'\n]*)'/g)) n4keys.add(m[1]!);
+  const n4missing = [...n4keys].filter((k) => !(k in EN));
+  check(n4keys.size > 60 && !n4missing.length, `todas as ${n4keys.size} chaves da página do N4 têm tradução`, n4missing.join(' | '));
   const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort().join(',');
   const bad = Object.entries(EN).filter(([k, v]) => vars(k) !== vars(v));
   check(!bad.length, 'as variáveis {x} são as mesmas no original e na tradução', bad.map(([k]) => k).join(' | '));

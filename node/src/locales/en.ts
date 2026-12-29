@@ -1,6 +1,11 @@
 // Inglês. A chave é o texto em português (ver i18n.ts); DICT serve ao servidor e à página, PATTERNS só ao servidor (mensagens com valores).
 // Atalho: node test/i18n.ts confere se toda chave usada na página tem tradução.
+import { N4_CORE } from './n4-core.ts';
+import { N4_UI } from './n4-ui.ts';
+import { N4_PLUGINS } from './n4-plugins.ts';
+
 export const EN: Record<string, string> = {
+  ...N4_CORE, ...N4_UI, ...N4_PLUGINS,
   "Página {n}": "Page {n}",
   "{k} de {n} falharam: {m}": "{k} of {n} failed: {m}",
   "{n} ações ao mesmo tempo": "{n} actions at once",
@@ -757,6 +762,12 @@ export const EN: Record<string, string> = {
   "Ícone do site aplicado.": "Site icon applied.",
   "não encontrei o ícone deste site": "could not find this site's icon",
   "arquivo grande demais": "file too large",
+  "Páginas": "Pages",
+  "este aparelho não permite juntar botões": "this device does not support merging buttons",
+  "estes controles não podem trocar de lugar": "these controls cannot swap places",
+  "dispositivo indisponível": "device unavailable",
+  "evento inválido": "invalid event",
+  "a grade deste aparelho é fixa": "the grid of this device is fixed",
 };
 
 export const EN_PATTERNS: [string, string][] = [

@@ -2,6 +2,7 @@
 import type { Button } from './config.ts';
 import type { Raster } from './resample.ts';
 import type { GifFrames } from './anim.ts';
+import type { DialEvent } from './n4/types.ts';
 
 export type Result = [boolean, string];
 export const hooks: {
@@ -12,6 +13,8 @@ export const hooks: {
   pluginAnim?: (b: Button) => { ver: number; gif: GifFrames } | undefined;   // GIF animado que o plugin mandou para o botão (estados tipo 3/4), já decodificado
   pluginVersion?: (b: Button) => number;                      // muda quando o ícone/texto do plugin muda (invalida o cache de imagens)
   pluginPress?: (pid: number, i: number) => Promise<Result>;  // toque no botão
+  pluginKey?: (pid: number, i: number, down: boolean, cancel?: boolean) => void;   // apertar/soltar de verdade (N4)
+  pluginDial?: (pid: number, i: number, ev: DialEvent) => Promise<Result>;   // knob de plugin (i = slot do knob)
   stateKick?: () => void;                                      // depois de uma ação: o servidor relê o estado dos botões com estado (luz ligada/desligada, mudo)
   pluginValidate?: (a: Record<string, any>) => Record<string, any>;   // valida/normaliza a ação "plugin" vinda da página (lança Error com mensagem)
 } = {};

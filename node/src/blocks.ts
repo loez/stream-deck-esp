@@ -3,6 +3,9 @@
 //  - MODELOS de página: "Painel" (dashboard de widgets) e "Mixer de áudio": uma página nova montada pelo empacotador, que usa o que couber na grade e evita a barra fixa.
 //  - PERFIS por app: uma página nova com os atalhos do app (VS Code, Figma, Photoshop, Premiere, Chrome), vinculada ao app para trocar sozinha quando ele vem para a frente.
 // Tudo é só configuração do servidor (nenhum firmware novo): a placa recebe botões juntados e deslizantes como sempre.
+import type { DeviceLayout } from './layout.ts';
+import { CTL, controlOf, applyDefaultControls } from './layout.ts';
+import { tr } from './i18n.ts';
 import { newPage, STRIDE } from './config.ts';
 import type { Action, Button, Page, Store } from './config.ts';
 import { platform } from './platform/index.ts';
@@ -34,7 +37,10 @@ export const BLOCKS: BlockDef[] = [
   { id: 'mixer', name: 'Mixer de áudio', desc: 'Um deslizante por app (geral, Spotify...); cada um pode trocar de app depois', sizes: [[5, 4], [4, 4], [3, 3], [3, 2], [2, 2]],
     make: (c, r) => mixerChannels().slice(0, c).map((ch, k) => ({ dx: k, dy: 0, c: 1, r, action: ch.action, label: ch.label })) },
 ];
-export const blockById = (id: unknown): BlockDef | undefined => BLOCKS.find((b) => b.id === id);
+/** Aparelho com telas separadas: só as peças de 1x1 (deslizantes ficam de fora: não há arrasto; volume é nos knobs). */
+const N4_BLOCKS: BlockDef[] = BLOCKS.filter((b) => ['clock', 'weather', 'nowplaying', 'resources', 'notifications'].includes(b.id))
+  .map((b) => ({ ...b, sizes: [[1, 1]] as [number, number][], make: b.id === 'resources' ? one({ type: 'resources', res: 'all' }) : b.make }));
+export const blockById = (id: unknown, layout: DeviceLayout | null = null): BlockDef | undefined => blocksFor(layout).find((b) => b.id === id);
 
 // ---------- ocupação da grade ----------
 /** Células da grade visível que a barra fixa toma (na página da própria barra: só as células dela). */
@@ -69,10 +75,15 @@ function put(store: Store, pg: Page, occ: boolean[], col: number, row: number, i
 
 /** Insere um bloco com o canto superior esquerdo em `slot` (o maior tamanho que couber). Devolve o erro (pt-BR) ou os slots mexidos. */
 export function insertBlock(store: Store, pid: number, slot: number, id: unknown): { slots: number[] } | { erro: string } {
-  const def = blockById(id), pg = store.getPage(pid);
+  const def = blockById(id, store.layout), pg = store.getPage(pid);
   if (!def) return { erro: 'bloco desconhecido' };
   if (!pg || !Number.isInteger(slot) || slot < 0 || slot >= pg.buttons.length) return { erro: 'posição inválida' };
   if (pg.dock) return { erro: 'blocos prontos não valem na barra fixa' };
+  if (store.layout && controlOf(slot).kind === 'zone') {   // trecho da faixa de toque: recebe a peça direto
+    const b = pg.buttons[slot]!; if (!isEmpty(b)) return { erro: 'não cabe aqui: escolha um canto com botões vazios (ou limpe os botões da área)' };
+    const it = def.make(1, 1)[0]!; b.action = it.action; b.label = it.label ?? ''; b.imgrev++;
+    return { slots: [slot] };
+  }
   const g = store.geom, col = slot % STRIDE, row = Math.floor(slot / STRIDE);
   if (col >= g.cols || row >= g.rows) return { erro: 'esta posição está fora da grade' };
   const occ = occupancy(store, pg);
@@ -91,7 +102,8 @@ export function insertBlock(store: Store, pid: number, slot: number, id: unknown
 export function pack(store: Store, pg: Page, blocks: { id: string }[]): number {
   const g = store.geom, occ = occupancy(store, pg); let placed = 0;
   for (const b of blocks) {
-    const def = blockById(b.id); if (!def) continue;
+    if (store.layout && b.id.startsWith('n4-')) { placed += putControls(pg, b.id); continue; }
+    const def = blockById(b.id, store.layout); if (!def) continue;
     let done = false;
     for (const [c, r] of def.sizes) {
       if (done) break;
@@ -103,6 +115,42 @@ export function pack(store: Store, pg: Page, blocks: { id: string }[]): number {
   }
   return placed;
 }
+
+// ---------- knobs e faixa (N4) ----------
+type Knob = { label: string; turn: Action; press?: { label: string; action: Action } };
+const hotkey = (keys: string): Action => ({ type: 'hotkey', keys });
+const turnKeys = (label: string, left: string, right: string, press?: { label: string; keys: string }): Knob =>
+  ({ label, turn: { type: 'rotate', left: hotkey(left), right: hotkey(right) }, ...(press ? { press: { label: press.label, action: hotkey(press.keys) } } : {}) });
+const volumeKnob = (label = 'Volume'): Knob => ({ label, turn: { type: 'slider', mode: 'volume' }, press: { label: 'Mudo', action: { type: 'media', key: 'mute' } } });
+const pagesKnob: Knob = { label: 'Páginas', turn: { type: 'rotate', left: null, right: null, mode: 'pages' }, press: { label: 'Início', action: { type: 'page', op: 'home' } } };
+function putKnob(pg: Page, i: number, k: Knob): void {
+  const set = (slot: number, label: string, action: Action) => { const b = pg.buttons[slot]; if (b) { b.label = tr(label); b.action = structuredClone(action); b.imgrev++; } };
+  set(CTL.dial + i, k.label, k.turn);
+  if (k.press) set(CTL.dialPress + i, k.press.label, k.press.action);
+}
+/** Peças de modelo que vão nos knobs ou na faixa. Devolve quantas entraram. */
+function putControls(pg: Page, id: string): number {
+  if (id === 'n4-zones') {   // widgets na faixa de toque
+    ['clock', 'weather', 'nowplaying', 'notifications'].forEach((kind, i) => { const b = pg.buttons[CTL.zone + i]!; b.action = widget(kind); b.imgrev++; });
+    return 4;
+  }
+  const knobs: Knob[] = id === 'n4-mixer'
+    ? mixerChannels().slice(0, 4).map((ch) => (ch.action.mode === 'volume' ? volumeKnob(ch.label)
+      : ch.action.mode === 'appvolume' ? { label: ch.label, turn: { type: 'slider', mode: 'appvolume', app: ch.action.app }, press: { label: 'Play/Pausa', action: { type: 'media', key: 'playpause' } } }
+      : { label: ch.label, turn: { type: 'slider', mode: 'brightness' } }))
+    : [volumeKnob(), { label: 'Brilho', turn: { type: 'rotate', left: null, right: null, mode: 'deckBrightness' } },
+      { label: 'Faixa', turn: { type: 'rotate', left: { type: 'media', key: 'prev' }, right: { type: 'media', key: 'next' } }, press: { label: 'Play/Pausa', action: { type: 'media', key: 'playpause' } } }, pagesKnob];
+  knobs.forEach((k, i) => putKnob(pg, i, k));
+  return knobs.length;
+}
+/** Knobs de um perfil de app: 1 = volume, 2 = desfazer/refazer, 3 = o mais útil do app, 4 = trocar de página. */
+const PROFILE_KNOB: Record<string, Knob> = {
+  vscode: turnKeys('Abas', 'cmd+option+left', 'cmd+option+right', { label: 'Fechar aba', keys: 'cmd+w' }),
+  figma: turnKeys('Zoom', 'cmd+-', 'cmd+=', { label: 'Zoom 100%', keys: 'shift+0' }),
+  photoshop: turnKeys('Zoom', 'cmd+-', 'cmd+=', { label: 'Ajustar tela', keys: 'cmd+0' }),
+  premiere: turnKeys('Quadro', 'left', 'right', { label: 'Play/Pausa', keys: 'space' }),
+  chrome: turnKeys('Abas', 'ctrl+shift+tab', 'ctrl+tab', { label: 'Nova aba', keys: 'cmd+t' }),
+};
 /** Botões 1x1 nas próximas células livres (atalhos de um perfil). Devolve quantos couberam. */
 export function packKeys(store: Store, pg: Page, keys: { label: string; keys: string }[]): number {
   const g = store.geom, occ = occupancy(store, pg); let n = 0, k = 0;
@@ -111,6 +159,8 @@ export function packKeys(store: Store, pg: Page, keys: { label: string; keys: st
     if (k >= g.count) break;
     put(store, pg, occ, k % g.cols, Math.floor(k / g.cols), { dx: 0, dy: 0, c: 1, r: 1, action: { type: 'hotkey', keys: key.keys }, label: key.label }); n++;
   }
+  const pr = store.layout ? PROFILES.find((p) => p.keys.length === keys.length && p.keys.every((x, i) => x.keys === keys[i]!.keys)) : undefined;
+  if (pr) [volumeKnob(), turnKeys('Desfazer', 'cmd+z', 'cmd+shift+z'), PROFILE_KNOB[pr.id]!, pagesKnob].forEach((kn, i) => putKnob(pg, i, kn));
   return n;
 }
 
@@ -120,7 +170,14 @@ export const TEMPLATES: Template[] = [
   { id: 'dashboard', name: 'Painel (dashboard)', desc: 'Tocando agora, relógio, clima, recursos, notificações e volume', pageName: 'Painel', blocks: ['nowplaying', 'clock', 'weather', 'volume', 'resources', 'notifications', 'brightness'] },
   { id: 'mixer', name: 'Mixer de áudio', desc: 'Um deslizante de volume por app', pageName: 'Mixer', blocks: ['mixer', 'nowplaying', 'clock'] },
 ];
-export const templateById = (id: unknown): Template | undefined => TEMPLATES.find((t) => t.id === id);
+export const N4_TEMPLATES: Template[] = [
+  { id: 'n4-dashboard', name: 'Painel N4', desc: 'Widgets na faixa de toque e knobs de volume, brilho, faixa e páginas', pageName: 'Painel', blocks: ['n4-zones', 'n4-knobs', 'resources'] },
+  { id: 'n4-mixer', name: 'Mixer N4', desc: 'Volume por app nos 4 knobs', pageName: 'Mixer', blocks: ['n4-mixer', 'nowplaying', 'clock'] },
+];
+/** Blocos e modelos oferecidos a um aparelho (layout null = placa ESP). */
+export function blocksFor(layout: DeviceLayout | null): BlockDef[] { return layout ? N4_BLOCKS : BLOCKS; }
+export function templatesFor(layout: DeviceLayout | null): Template[] { return layout ? N4_TEMPLATES : TEMPLATES; }
+export const templateById = (id: unknown): Template | undefined => [...TEMPLATES, ...N4_TEMPLATES].find((t) => t.id === id);
 
 // ---------- perfis por aplicativo ----------
 // `cmd` vira Ctrl fora do Mac (só atalhos iguais nos dois sistemas). `match`: pedaços do nome do app (minúsculas) para achar o app instalado/em foco.
@@ -162,8 +219,9 @@ export function appForProfile<T extends { name: string }>(apps: T[], pr: Profile
 
 /** Cria (e devolve) uma página nova montada pelo modelo ou pelo perfil. */
 export function buildPage(store: Store, name: string, fill: (pg: Page) => number): { page: Page; placed: number } {
-  const page = newPage(store.cfg.next_id++, name, store.slots);
+  const page = newPage(store.cfg.next_id++, name, store.pageLen);
   const placed = fill(page);
+  if (store.layout) applyDefaultControls(page.buttons);   // os knobs que o modelo/perfil não usou
   const g = store.geom;
   if (!store.dockPage()) { const home = (g.rows - 1) * STRIDE + g.cols - 1, b = page.buttons[home]; if (b && !occupancy(store, page)[g.count - 1]) b.action = { type: 'page', op: 'home' }; }   // sem barra fixa: o último botão volta ao início (como numa página nova)
   return { page, placed };

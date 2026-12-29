@@ -1,5 +1,6 @@
 // LEGADO — adapta um plugin feito para o Ulanzi Studio (que usa o pacote `plugin-common-node`) para rodar sobre o SDK do projeto.
-// Uso: node sdk/adaptar-plugin.mjs <pasta-do-plugin> [--desfazer|--refazer]
+// Uso: node sdk/adaptar-plugin.mjs <pasta-do-plugin> [--atualizar|--desfazer|--refazer]
+// --atualizar: num plugin JÁ adaptado, só troca os arquivos de deck-sdk/ pelos atuais; não toca no código do plugin (use depois de atualizar o app).
 // O que faz: copia deck-plugin.mjs e ulanzi-compat.mjs para <plugin>/deck-sdk/ e troca os imports de `plugin-common-node` por esse módulo (guarda <arquivo>.pre-deck-sdk).
 // Não mexe na lógica do plugin nem nas telas de configuração (HTML). Plugins sem esse import (ex.: bundle próprio) são deixados como estão.
 import fs from 'node:fs';
@@ -8,8 +9,16 @@ import { fileURLToPath } from 'node:url';
 
 const SDK = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.resolve(process.argv[2] || '');
-const undo = process.argv.includes('--desfazer'), redo = process.argv.includes('--refazer');   // --refazer: volta ao original e adapta de novo (usar depois de atualizar o SDK)
-if (!process.argv[2] || !fs.existsSync(path.join(dir, 'manifest.json'))) { console.error('uso: node sdk/adaptar-plugin.mjs <pasta-do-plugin com manifest.json> [--desfazer|--refazer]'); process.exit(2); }
+const undo = process.argv.includes('--desfazer'), redo = process.argv.includes('--refazer');   // --refazer: volta à cópia .pre-deck-sdk e adapta de novo (cuidado: se o plugin foi atualizado depois de adaptado, essa cópia é antiga; prefira --atualizar)
+if (!process.argv[2] || !fs.existsSync(path.join(dir, 'manifest.json'))) { console.error('uso: node sdk/adaptar-plugin.mjs <pasta-do-plugin com manifest.json> [--atualizar|--desfazer|--refazer]'); process.exit(2); }
+
+const SDK_FILES = ['deck-plugin.mjs', 'ulanzi-compat.mjs'];
+if (process.argv.includes('--atualizar')) {
+  const dst = path.join(dir, 'deck-sdk');
+  if (!fs.existsSync(dst)) { console.error('esse plugin não foi adaptado (não há deck-sdk/): rode sem --atualizar'); process.exit(1); }
+  for (const f of SDK_FILES) fs.copyFileSync(path.join(SDK, f), path.join(dst, f));
+  console.log('SDK atualizado (deck-sdk/). Reinicie o plugin ou o app para aplicar.'); process.exit(0);
+}
 
 const SKIP = new Set(['node_modules', 'plugin-common-node', 'property-inspector', 'pi', 'deck-sdk', '.git']);
 const files = [];
@@ -63,5 +72,5 @@ for (const f of files) {
 }
 if (!changed) { console.log('nada a adaptar: nenhum import de plugin-common-node (plugin já usa outro SDK ou um bundle próprio).'); process.exit(0); }
 fs.mkdirSync(path.join(dir, 'deck-sdk'), { recursive: true });
-for (const f of ['deck-plugin.mjs', 'ulanzi-compat.mjs']) fs.copyFileSync(path.join(SDK, f), path.join(dir, 'deck-sdk', f));
+for (const f of SDK_FILES) fs.copyFileSync(path.join(SDK, f), path.join(dir, 'deck-sdk', f));
 console.log(`pronto: ${changed} arquivo(s) usam o SDK do projeto (deck-sdk/). Reinicie o app para aplicar. Desfazer: node sdk/adaptar-plugin.mjs ${process.argv[2]} --desfazer`);

@@ -94,6 +94,11 @@ const mac: Platform = {
     }
     return paused;
   },
+  // Um giro de knob numa chamada só (cada osascript custa ~0,1 s): lê, soma, grava (aumentar tira do mudo, como a tecla física) e devolve antes e depois.
+  async volumeStep(delta) {
+    const [rc, o] = await runCmd(['osascript', '-e', `set v to output volume of (get volume settings)\nset w to v + (${Math.round(delta)})\nif w > 100 then set w to 100\nif w < 0 then set w to 0\n${delta > 0 ? 'set volume output volume w without output muted' : 'set volume output volume w'}\nreturn (v as text) & "," & (w as text) & "," & (output volume of (get volume settings) as text)`]);
+    const n = strip(o).split(',').map(Number); return rc === 0 && n.length === 3 && n.every(Number.isFinite) ? { before: n[0]!, want: n[1]!, after: n[2]! } : null;
+  },
   async volumeGet() { const [rc, o] = await runCmd(['osascript', '-e', 'output volume of (get volume settings)']); const v = Number(strip(o)); return rc === 0 && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null; },
   async volumeSet(pct) { const [rc] = await runCmd(['osascript', '-e', `set volume output volume ${Math.round(Math.max(0, Math.min(100, pct)))}`]); return rc === 0; },
   async appVolumeGet(app) {   // só lê se o app já estiver aberto (nunca abre o app)

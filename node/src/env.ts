@@ -36,3 +36,8 @@ export const SETTINGS_FILE = path.join(DATA, 'settings.json');
 // Padrão: o nome só aparece (com a faixa preta) se o usuário preencheu o título. DECK_DEFAULT_NAMES=1 volta ao comportamento antigo
 // (nome derivado da ação, ex.: "Safari", "Vazio"): só o teste de paridade com o servidor Python usa.
 export const DEFAULT_NAMES = Boolean(process.env.DECK_DEFAULT_NAMES);
+
+// ---------- MiraBox N4 (USB HID) ----------
+export const N4_MOCK = process.env.DECK_N4 === 'mock';              // aparelho virtual no lugar do USB
+/** Abrir HID de verdade? Instâncias de teste (DECK_DRYRUN ou DECK_NOMDNS) só com DECK_HID=1 explícito; DECK_NOHID sempre vence. */
+export const HID_ALLOWED = !process.env.DECK_NOHID && Boolean(process.env.DECK_HID || !(DRY || NOMDNS));

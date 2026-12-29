@@ -6,12 +6,13 @@
 //   ui.save({ cor: 'azul' });          // grava a configuração do botão
 //   ui.send({ type: 'teste' });        // manda uma mensagem ao serviço do plugin (onMessage do botão)
 //   DeckUI.formValue(form) · DeckUI.setFormValue(valores, form) · DeckUI.debounce(fn, ms) · DeckUI.query('nome')
-// Protocolo: docs/PROTOCOLO-PLUGIN.md. A página recebe na URL: port, address, id (do botão), plugin, action, key, language.
+// Protocolo: docs/PROTOCOLO-PLUGIN.md. A página recebe na URL: port, address, id (do botão), plugin, action, key, language (em aparelhos com knobs, também controller e device).
 (function () {
   class DeckUI {
     constructor() {
       const q = new URLSearchParams(location.search);
       this.id = q.get('id'); this.plugin = q.get('plugin'); this.action = q.get('action'); this.key = q.get('key'); this.language = q.get('language') || 'pt_BR';   // 'pt_BR' | 'en' (idioma do app)
+      this.controller = q.get('controller') || 'Keypad';   // 'Keypad' (tecla ou faixa) | 'Encoder' (knob)
       this.settings = {}; this._set = []; this._msg = []; this._glob = [];
       this._loadedFlag = false;
       this.ready = new Promise((res) => { this._res = res; });

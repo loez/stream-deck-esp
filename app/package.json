@@ -17,6 +17,7 @@
   "dependencies": {
     "@napi-rs/canvas": "^1.2.0",
     "bonjour-service": "^1.4.4",
+    "node-hid": "^3.5.0",
     "omggif": "^1.0.10",
     "opentype.js": "^2.0.0",
     "pngjs": "^7.0.0",

@@ -69,6 +69,7 @@ O nome da pasta não precisa terminar em `.deckplugin` ao importar (o app dá o 
 | `actions[]` | pelo menos 1 | cada ação é um item arrastável da biblioteca |
 | `actions[].id` | sim | id único; no código você usa o nome curto (o que vem depois do último ponto) |
 | `actions[].name`, `tooltip`, `icon` | não | nome, dica e ícone na biblioteca |
+| `actions[].controllers` | não | onde a ação pode ficar em aparelhos com knobs: `["Keypad"]` (padrão: tecla e faixa), `["Encoder"]` (knob) ou os dois |
 | `actions[].ui` | não | HTML da tela de configuração (seção 8) |
 | `actions[].states[]` | não | ícones prontos (`image`); o `[0]` é o ícone padrão antes do plugin mandar um; use os outros com `image: {state: n}` (seção 7) |
 | `locales` | não | traduções do que o **app** mostra do seu plugin (seção 10) |
@@ -98,6 +99,7 @@ plugin.action('contador', {                // nome curto (depois do último pont
   onRemove:   (b) => {},
   onPress:    (b) => { b.state.n = (b.state.n || 0) + 1; b.set({ text: `Toques\n${b.state.n}` }); b.toast('ok'); },
   onDown:     (b) => {}, onUp: (b) => {},    // pressionar / soltar (a cada toque: down, press, up)
+  onRotate:   (b, ticks, apertado) => {},    // knob girado (ticks > 0 = horário); ação com controllers "Encoder"
   onSettings: (b, settings) => {},           // a configuração do botão mudou (aqui ou na tela)
   onActive:   (b, ativo) => {},              // a página do botão entrou/saiu da placa: pause trabalho caro quando false
   onMessage:  (b, payload) => {},            // mensagem da tela de configuração
@@ -220,7 +222,7 @@ O servidor embute `ws` e `@napi-rs/canvas`, mas isso **não vale para o plugin**
 
 ## 16. Plugins do Ulanzi Studio (legado)
 Pastas `*.ulanziPlugin` (com `manifest.json` e o SDK da Ulanzi dentro) continuam sendo importadas e rodam aqui, falando a língua antiga que o host traduz (`node/src/plugin-protocol.ts`). Só plugins cujo serviço é JavaScript (Type `JavaScript`, `CodePath` `.js`); o que roda no navegador deles (HTML, ex.: OpenWeather) **não** é suportado.
-Para tirar o SDK da Ulanzi de dentro deles use `sdk/adaptar-plugin.mjs` (e `sdk/migrar-tela.mjs` para as telas); detalhes em [`PROTOCOLO-PLUGIN.md`](PROTOCOLO-PLUGIN.md), seção 7. Dial/encoder, `selectdialog` e `openview` não existem aqui.
+Para tirar o SDK da Ulanzi de dentro deles use `sdk/adaptar-plugin.mjs` (e `sdk/migrar-tela.mjs` para as telas); detalhes em [`PROTOCOLO-PLUGIN.md`](PROTOCOLO-PLUGIN.md), seção 7. Knobs (encoder) funcionam nos aparelhos que os têm; `selectdialog` e `openview` não existem aqui.
 
 ## 17. Limites e boas práticas
 - **Segurança:** o plugin roda com as permissões do usuário; só instale de quem confia. O WebSocket do host fica só em `127.0.0.1`, aceita páginas só com `Origin` do próprio app e **uma conexão por plugin** (a primeira vence, e só de plugins que o app iniciou).

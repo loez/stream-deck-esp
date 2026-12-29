@@ -1,6 +1,8 @@
 // Servidor do Stream Deck em TypeScript. Uso: npm start   (variáveis: DECK_PORT, DECK_DATA, DECK_NOMDNS=1, DECK_DRYRUN=1)
 import fs from 'node:fs';
-import { PORT, DATA, UPLOADS, CACHE } from './env.ts';
+import { PORT, DATA, UPLOADS, CACHE, N4_MOCK, HID_ALLOWED, DEFAULT_NAMES } from './env.ts';
+import { Workspaces } from './workspaces.ts';
+import { createN4Manager } from './n4/manager.ts';
 import { Store } from './config.ts';
 import { Profiles } from './profiles.ts';
 import { NOPLUGINS, NOFOCUS } from './env.ts';
@@ -16,16 +18,21 @@ process.on('uncaughtException', (e: NodeJS.ErrnoException) => {
 fs.mkdirSync(UPLOADS, { recursive: true }); fs.mkdirSync(CACHE, { recursive: true });
 const store = new Store();
 const profiles = new Profiles(store);   // perfil por tamanho de tela de placa (profiles.json); volta ao perfil que estava ativo
-let host: PluginHost | null = NOPLUGINS ? null : new PluginHost(store);
-if (host && !(await host.start())) host = null;   // porta dos plugins ocupada: segue sem plugins
 const focus = NOFOCUS ? null : new AutoSwitch(store);
+const workspaces = new Workspaces({ store, profiles, focus }, { makeFocus: (st) => { if (NOFOCUS) return null; const f = new AutoSwitch(st); f.start(); return f; } });
+let host: PluginHost | null = NOPLUGINS ? null : new PluginHost(store, workspaces);
+if (host && !(await host.start())) host = null;   // porta dos plugins ocupada: segue sem plugins
 focus?.start();
-const server = createServer(store, host, focus, profiles);
+// MiraBox N4: o manager procura o aparelho (ou usa o virtual, DECK_N4=mock) e cria o workspace dele quando aparece
+const n4 = DEFAULT_NAMES ? null : createN4Manager({ workspaces, host, dir: workspaces.n4Dir, allowHid: HID_ALLOWED, mock: N4_MOCK });
+const server = createServer(store, host, focus, profiles, { workspaces, n4 });
+/** Limpa e fecha o N4 antes de sair (no máximo 800 ms). */
+const closeN4 = () => Promise.race([n4?.stop() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 800))]).catch(() => {});
 // Rodando dentro do app (Electron): se o app morrer sem avisar, o servidor não fica órfão segurando a porta
 const parent = Number(process.env.DECK_PARENT_PID || 0);
-if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { console.log('app encerrado: servidor saindo'); process.exit(0); } }, 4000).unref();
+if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { console.log('app encerrado: servidor saindo'); void closeN4().finally(() => process.exit(0)); } }, 4000).unref();
 server.listen(PORT, '0.0.0.0', () => {
   const stop = advertise(PORT), ips = lanIps();
   console.log(`Stream Deck (Node) rodando.\n  Configurar: http://localhost:${PORT}\n  Rede: ${ips.map((ip) => `${ip}:${PORT}`).join(', ')}  ${stop ? '(anunciado como _streamdeck._tcp)' : '(sem anúncio mDNS)'}\n  Dados: ${DATA}`);
-  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { stop?.(); host?.stop(); focus?.stop(); server.close(); setTimeout(() => process.exit(0), 200); });
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { stop?.(); for (const w of workspaces.all()) w.focus?.stop(); server.close(); void closeN4().finally(() => { host?.stop(); setTimeout(() => process.exit(0), 200); }); });   // o N4 solta as teclas dos plugins antes de o host parar
 });

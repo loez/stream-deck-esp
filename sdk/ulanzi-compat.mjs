@@ -19,14 +19,20 @@ export class UlanziBridge {
   }
   _emit(o) { if (this.onmessage) this.onmessage(o); }
   _in(m) {   // v2 -> Ulanzi
-    const U = { uuid: m.action, key: m.key, actionid: m.id };
+    const U = { uuid: m.action, key: m.key, actionid: m.id, ...(m.controller ? { controller: m.controller } : {}) };
+    const dial = m.controller === 'Encoder';
     switch (m.type) {
       case 'button.add': return this._emit({ cmd: 'add', ...U, param: m.settings });
       case 'button.remove': return this._emit({ cmd: 'clear', param: [U] });
       case 'button.active': return this._emit({ cmd: 'setactive', ...U, active: m.active });
-      case 'button.down': return this._emit({ cmd: 'keydown', ...U });
+      case 'button.down': return this._emit({ cmd: dial ? 'dialdown' : 'keydown', ...U });
       case 'button.press': return this._emit({ cmd: 'run', ...U, param: m.settings });
-      case 'button.up': return this._emit({ cmd: 'keyup', ...U });
+      case 'button.up': return this._emit({ cmd: dial ? 'dialup' : 'keyup', ...U });
+      case 'button.rotate': {   // o Ulanzi manda um `dialrotate` por passo, com o sentido em rotateEvent
+        const rotateEvent = (m.pressed ? 'hold-' : '') + (m.ticks < 0 ? 'left' : 'right');
+        for (let n = Math.min(Math.abs(Math.trunc(m.ticks) || 0), 20); n > 0; n--) this._emit({ cmd: 'dialrotate', ...U, rotateEvent });
+        return;
+      }
       case 'button.settings': this._emit({ cmd: 'paramfromapp', ...U, param: m.settings }); return this._emit({ cmd: 'didReceiveSettings', ...U, settings: m.settings });
       case 'message': return this._emit({ cmd: 'sendToPlugin', ...U, payload: m.payload });
       case 'global.settings': return this._emit({ cmd: 'didReceiveGlobalSettings', uuid: this.uuid, settings: m.settings });
@@ -110,6 +116,10 @@ export default class UlanziApi extends EventEmitter {
 // onXxx(fn): registra o tratador do evento e devolve a instância (encadeável), como no original
 const ON = { onConnected: E.CONNECTED, onClose: E.CLOSE, onError: E.ERROR, onAdd: E.ADD, onParamFromApp: E.PARAMFROMAPP, onParamFromPlugin: E.PARAMFROMPLUGIN, onRun: E.RUN, onSetActive: E.SETACTIVE, onClear: E.CLEAR,
   onSelectdialog: E.SELECTDIALOG, onDidReceiveSettings: E.DIDRECEIVESETTINGS, onDidReceiveGlobalSettings: E.DIDRECEIVEGLOBALSETTINGS, onSendToPropertyInspector: E.SENDTOPROPERTYINSPECTOR, onSendToPlugin: E.SENDTOPLUGIN,
-  onKeyDown: E.KEYDOWN, onKeyUp: E.KEYUP, onDialDown: E.DIALDOWN, onDialUp: E.DIALUP, onDialRotateLeft: E.DIALROTATE + 'left', onDialRotateRight: E.DIALROTATE + 'right', onDialRotateHoldLeft: E.DIALROTATE + 'holdleft', onDialRotateHoldRight: E.DIALROTATE + 'holdright', onDialRotate: E.DIALROTATE };
-for (const [name, ev] of Object.entries(ON)) UlanziApi.prototype[name] = function (fn) { if (typeof fn !== 'function') throw new Error(`${name}: tratador obrigatório`); this.on(ev, (j) => fn(j)); return this; };   // dial: a placa não tem, nunca dispara
+  onKeyDown: E.KEYDOWN, onKeyUp: E.KEYUP, onDialDown: E.DIALDOWN, onDialUp: E.DIALUP, onDialRotate: E.DIALROTATE };
+for (const [name, ev] of Object.entries(ON)) UlanziApi.prototype[name] = function (fn) { if (typeof fn !== 'function') throw new Error(`${name}: tratador obrigatório`); this.on(ev, (j) => fn(j)); return this; };
+// Giro: o evento é sempre `dialrotate`; o sentido vem em rotateEvent (como no plugin-common-node)
+for (const [name, dir] of Object.entries({ onDialRotateLeft: 'left', onDialRotateRight: 'right', onDialRotateHoldLeft: 'hold-left', onDialRotateHoldRight: 'hold-right' })) {
+  UlanziApi.prototype[name] = function (fn) { if (typeof fn !== 'function') throw new Error(`${name}: tratador obrigatório`); this.on(E.DIALROTATE, (j) => { if (j.rotateEvent === dir) fn(j); }); return this; };
+}
 export { UlanziApi };

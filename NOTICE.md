@@ -13,7 +13,10 @@ The brand logos are trademarks of their respective owners; they are included onl
 
 ## Downloaded at build time (not stored here)
 - **LVGL** (MIT) and **ArduinoJson** (MIT), through PlatformIO (`platformio.ini`); Arduino-ESP32 / ESP-IDF (LGPL/Apache-2.0).
-- **npm packages** (see `node/package.json`, `app/package.json`): `@napi-rs/canvas`, `bonjour-service`, `omggif`, `opentype.js`, `pngjs`, `serialport`, `ws`, `electron` and `@electron/packager` — all MIT or compatible licenses.
+- **npm packages** (see `node/package.json`, `app/package.json`): `@napi-rs/canvas`, `bonjour-service`, `node-hid` (with HIDAPI), `omggif`, `opentype.js`, `pngjs`, `serialport`, `ws`, `electron` and `@electron/packager` — all MIT or compatible licenses.
+
+## Protocol references (MiraBox N4 Pro)
+The N4 Pro support was written from scratch. Community projects and the vendor SDK were consulted for the USB protocol; no code from them is included. The list, with licenses, is in [docs/en/N4PRO.md](docs/en/N4PRO.md#references).
 
 ## Trademarks
-"Stream Deck" is a trademark of Corsair Memory, Inc. / Elgato; "Ulanzi" is a trademark of its owner. This project is an independent, community project, **not affiliated with, endorsed or sponsored by** Elgato, Corsair or Ulanzi. Plugins made for Ulanzi Studio can be imported only for compatibility; no Ulanzi code or assets are distributed here.
+"Stream Deck" is a trademark of Corsair Memory, Inc. / Elgato; "Ulanzi" is a trademark of its owner. This project is an independent, community project, **not affiliated with, endorsed or sponsored by** Elgato, Corsair or Ulanzi. The optional MiraBox N4 Pro support is an independent implementation, not affiliated with MiraBox; no vendor SDK, code or binaries are included. Plugins made for Ulanzi Studio can be imported only for compatibility; no Ulanzi code or assets are distributed here.

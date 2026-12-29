@@ -8,9 +8,16 @@ import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { Bonjour } from 'bonjour-service';
 import { PORT, DATA, WEB, UPLOADS, TOKEN_FILE, NOMDNS, DEFAULT_NAMES } from './env.ts';
-import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage, DOCK_POS } from './config.ts';
+import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage, DOCK_POS, rebaseIds } from './config.ts';
+import { Workspaces } from './workspaces.ts';
+import type { Workspace } from './workspaces.ts';
+import { CTL, controlOf, applyDefaultControls, staleDefaultName } from './layout.ts';
+import { turn } from './dial.ts';
+import { press, lastPressOf } from './press.ts';
+import { renderSurfacePreview } from './n4/surface.ts';
+import type { DeviceEvent, N4Manager, N4Status } from './n4/types.ts';
 import { Profiles, boardKey } from './profiles.ts';
-import { BLOCKS, TEMPLATES, PROFILES, templateById, insertBlock, pack, packKeys, buildPage, profileFor, appForProfile } from './blocks.ts';
+import { PROFILES, blocksFor, templatesFor, templateById, insertBlock, pack, packKeys, buildPage, profileFor, appForProfile } from './blocks.ts';
 import { limitsFor, parseSettings, parseScreen } from './settings.ts';
 import { tr, trBody, getLang, dictFor, LANG_NAMES } from './i18n.ts';
 import { hooks } from './hooks.ts';
@@ -36,7 +43,7 @@ import { listApps, bundleIdOf } from './apps.ts';
 import { fetchSiteIcon, composeIcon, FaviconError } from './favicon.ts';
 import type { PluginHost } from './plugins.ts';
 import type { AutoSwitch } from './focus.ts';
-import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAction, runCmd, toastFor } from './actions.ts';
+import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAction, runCmd } from './actions.ts';
 import { stateKey, stateRefresh } from './state.ts';
 import { exportBackup, parseBackup } from './backup.ts';
 import { iconIndex, iconSvg, renderIcon, HEX, ICON_ID } from './icones.ts';
@@ -82,7 +89,7 @@ export function displayOp(op: string, value?: number): boolean {
   return true;
 }
 const takePowerOff = (): { pwr?: true } => { if (Date.now() < powerOffUntil) { powerOffUntil = 0; return { pwr: true }; } return {}; };
-const board: { ip: string | null; ts: number; press: unknown; unpaired_ip?: string; unpaired_ts?: number; caps: Set<string>; fill: number; batMv: number; saRev?: string } = { ip: null, ts: 0, press: null, caps: new Set(), fill: 0, batMv: 0 };   // caps: o que o firmware da placa sabe fazer ("tiles" = botões juntados), informado em /api/deck?cap=
+const board: { ip: string | null; ts: number; unpaired_ip?: string; unpaired_ts?: number; caps: Set<string>; fill: number; batMv: number; saRev?: string } = { ip: null, ts: 0, caps: new Set(), fill: 0, batMv: 0 };   // caps: o que o firmware da placa sabe fazer ("tiles" = botões juntados), informado em /api/deck?cap=
 const now = () => Date.now() / 1000;
 
 export function lanIps(): string[] {
@@ -103,7 +110,23 @@ function deflated(raw: Buffer): Buffer {
   return z;
 }
 
-export function createServer(store: Store, host: PluginHost | null = null, focus: AutoSwitch | null = null, profiles: Profiles = new Profiles(store)): http.Server {
+/** Eventos aceitos em POST /api/n4/mock/event (aparelho virtual). */
+function deviceEvent(d: any): DeviceEvent | null {
+  const idx = (v: unknown, n: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
+  if (d?.t === 'key' && idx(d.i, 10) && typeof d.down === 'boolean') return { t: 'key', i: d.i, down: d.down };
+  if (d?.t === 'zoneTap' && idx(d.i, 4)) return { t: 'zoneTap', i: d.i };
+  if (d?.t === 'swipe' && (d.dir === 'left' || d.dir === 'right')) return { t: 'swipe', dir: d.dir };
+  if (d?.t === 'dialPress' && idx(d.i, 4) && typeof d.down === 'boolean') return { t: 'dialPress', i: d.i, down: d.down };
+  if (d?.t === 'dialTurn' && idx(d.i, 4) && Number.isInteger(d.delta) && d.delta !== 0 && Math.abs(d.delta) <= 20) return { t: 'dialTurn', i: d.i, delta: d.delta };
+  return null;
+}
+/** Rotas da placa ESP (token) e a ponte: sempre no workspace esp, mesmo com ?dev=. */
+const BOARD_ROUTE = /^\/api\/(deck$|pair$|sa$|(anim|sa|img|press|slide|swipe)\/)/;
+const N4_OFF: N4Status = { enabled: false, state: 'off', serial: null, firmware: null, error: null };
+
+export function createServer(espStore: Store, host: PluginHost | null = null, espFocus: AutoSwitch | null = null, espProfiles: Profiles = new Profiles(espStore),
+  extra: { workspaces?: Workspaces; n4?: N4Manager | null } = {}): http.Server {
+  const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null;
   const send = (res: http.ServerResponse, code: number, body: unknown = '', ctype = 'application/json') => {
     const buf = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(trBody(body)));   // trBody: mensagens (erro, msg, why, toast) no idioma escolhido
     res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', Connection: 'close' });
@@ -133,7 +156,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
     send(res, 400, { erro: 'tipo de conteúdo inválido' }); return false;
   };
   /** Versão do ícone/texto de cada botão de plugin ("pagina:slot" -> versão): a página de configuração recarrega só a prévia do botão que mudou. */
-  const pluginVers = (): Record<string, number> => {
+  const pluginVers = (store: Store): Record<string, number> => {
     const o: Record<string, number> = {};
     for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0; });
     return o;
@@ -141,59 +164,61 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
   /** Monitor de Recursos: enquanto existir algum botão desse tipo, lê o sistema a cada 2 s e, quando o valor que um botão mostra muda, sobe a versão dele (a placa e a prévia redesenham). */
   const resSeen = new Map<string, string>();
   const resTick = async () => {
-    const slots: { pid: number; slot: number; kind: string }[] = [];
-    for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'resources') slots.push({ pid: pg.id, slot, kind: String(b.action.res ?? 'all') }); });
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [];
+    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'resources') slots.push({ store, pid: pg.id, slot, kind: String(b.action.res ?? 'all') }); });
     if (!slots.length) { resSeen.clear(); return; }
     const r = await readResources().catch(() => null); if (!r) return;
-    let changed = false;
-    for (const { pid, slot, kind } of slots) {
+    const changed = new Set<Store>();
+    for (const { store, pid, slot, kind } of slots) {
       const k = `${pid}:${slot}`, key = resKey(kind, r);
       if (resSeen.get(k) === key) continue;
       resSeen.set(k, key); resVer.set(k, (resVer.get(k) ?? 0) + 1);
-      if (store.bumpSlot(pid, slot)) changed = true;
+      if (store.bumpSlot(pid, slot)) changed.add(store);
     }
-    if (changed) store.cfg.rev++;
+    for (const store of changed) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) setInterval(() => { void resTick(); }, 2000).unref();
   /** Relógio e Clima (widgets.ts): a cada 15 s confere o que cada botão mostra (relógio: o minuto; clima: leitura nova, com cache de 10 min) e sobe a versão dele se mudou. */
   const wdSeen = new Map<string, string>();
   const widgetTick = async (fast = false) => {   // fast: só o "Tocando agora" (a cada 3 s); o normal cuida do relógio e do clima
-    const slots: { pid: number; slot: number; kind: string }[] = [];
-    for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'widget' && (String(b.action.kind) === 'nowplaying') === fast) slots.push({ pid: pg.id, slot, kind: String(b.action.kind) }); });
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [];
+    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'widget' && (String(b.action.kind) === 'nowplaying') === fast) slots.push({ store, pid: pg.id, slot, kind: String(b.action.kind) }); });
     if (!slots.length) { if (!fast) wdSeen.clear(); return; }
     for (const kind of new Set(slots.map((s) => s.kind))) await widgetRefresh(kind).catch(() => {});
-    let changed = false;
-    for (const { pid, slot, kind } of slots) {
+    const changed = new Set<Store>();
+    for (const { store, pid, slot, kind } of slots) {
       const k = `${pid}:${slot}`, key = widgetKey(kind) + '|' + getStandalone().clock.h24 + getStandalone().tz + (getStandalone().weather?.name ?? '');
       if (wdSeen.get(k) === key) continue;
       wdSeen.set(k, key); resVer.set(k, (resVer.get(k) ?? 0) + 1);
-      if (store.bumpSlot(pid, slot)) changed = true;
+      if (store.bumpSlot(pid, slot)) changed.add(store);
     }
-    if (changed) store.cfg.rev++;
+    for (const store of changed) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void widgetTick(); }, 15_000).unref(); setTimeout(() => { void widgetTick(); }, 1500).unref(); setInterval(() => { void widgetTick(true); }, 3000).unref(); }
   /** Notificações do navegador (notify.ts): a cada novidade, o botão "Notificações" e a página de histórico (se for a atual) redesenham na hora. */
   setNotifListener(() => {
-    let changed = false;
-    for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
-      if (!(b.action?.type === 'notif' || (b.action?.type === 'widget' && b.action.kind === 'notifications'))) return;
-      const k = `${pg.id}:${slot}`; resVer.set(k, (resVer.get(k) ?? 0) + 1);
-      if (store.bumpSlot(pg.id, slot)) changed = true;
-    });
-    if (changed) store.cfg.rev++;
+    for (const { store } of workspaces.all()) {
+      let changed = false;
+      for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
+        if (!(b.action?.type === 'notif' || (b.action?.type === 'widget' && b.action.kind === 'notifications'))) return;
+        const k = `${pg.id}:${slot}`; resVer.set(k, (resVer.get(k) ?? 0) + 1);
+        if (store.bumpSlot(pg.id, slot)) changed = true;
+      });
+      if (changed) store.cfg.rev++;
+    }
   });
   /** Botões com estado (luz do Home Assistant, mudo): a cada 4 s relê o estado dos botões da página atual e, se mudou, redesenha só esses botões. Também roda ~1 s depois de qualquer toque. */
   const stateTick = async () => {
-    const shown = [store.getPage(store.cfg.current), store.dockPage()].filter((x): x is NonNullable<typeof x> => !!x);   // a página atual e a barra fixa
-    const changed = await stateRefresh(shown.flatMap((pg) => pg.buttons.map((b) => b.action)).filter((x): x is NonNullable<typeof x> => !!x));
+    const shown = workspaces.all().flatMap(({ store }) => [store.getPage(store.cfg.current), store.dockPage()].flatMap((pg) => (pg ? [{ store, pg }] : [])));   // a página atual e a barra fixa de cada aparelho
+    const changed = await stateRefresh(shown.flatMap(({ pg }) => pg.buttons.map((b) => b.action)).filter((x): x is NonNullable<typeof x> => !!x));
     if (!changed.size) return;
-    for (const pg of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(b.action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
-    store.cfg.rev++;
+    for (const { store, pg } of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(b.action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
+    for (const store of new Set(shown.map((x) => x.store))) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void stateTick(); }, 4000).unref(); setTimeout(() => { void stateTick(); }, 2000).unref(); hooks.stateKick = () => { setTimeout(() => { void stateTick(); }, 900).unref(); }; }
   /** Controles deslizantes absolutos (volume): relê o nível do sistema a cada 3 s enquanto houver um na página atual (a placa e a prévia acompanham mudanças feitas por outro lado). */
   const sliderTick = async () => {
-    for (const pg of [store.getPage(store.cfg.current), store.dockPage()]) {
+    for (const { store } of workspaces.all()) for (const pg of [store.getPage(store.cfg.current), store.dockPage()]) {
       if (!pg) continue;
       for (let slot = 0; slot < pg.buttons.length; slot++) { const a = pg.buttons[slot]!.action; if (a?.type !== 'slider' || !isAbsolute(a)) continue; const k = `${pg.id}:${slot}`, before = levelOf(k); await refreshLevel(k, a as unknown as SliderAct); if (levelOf(k) !== before) store.cfg.rev++; }
     }
@@ -203,7 +228,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
   const usb: UsbBridge | null = process.env.DECK_NOUSB || process.env.DECK_DRYRUN || (NOMDNS && !process.env.DECK_USB) ? null : startUsbBridge({ port: PORT, token: () => token, dataDir: DATA });
   /** Revisão do perfil autônomo (memoizada pela revisão da configuração + as configurações do modo autônomo): "0" = sem perfil. */
   let saMemo: { key: string; rev: string } | null = null;
-  const saRev = (): string => { const key = profiles.reg.active + '|' + store.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + store.geom.cols + 'x' + store.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(store)?.rev ?? '0' }; return saMemo.rev; };
+  const saRev = (): string => { const key = espProfiles.reg.active + '|' + espStore.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + espStore.geom.cols + 'x' + espStore.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(espStore)?.rev ?? '0' }; return saMemo.rev; };
   /** Chamadas da placa exigem o token no cabeçalho X-Deck (sem ele: 401; uma placa ainda não pareada aparece como "aguardando pareamento"). */
   const boardOk = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
     if (safeEq(String(req.headers['x-deck'] || ''), token)) {
@@ -214,25 +239,28 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
     if (isBoard(req)) { board.unpaired_ip = remote(req); board.unpaired_ts = now(); }
     send(res, 401, { erro: 'não pareado' }); return false;
   };
-  /** /api/<prefix>/<pid>/<i><tail> -> [pid, i] ou null */
-  const ids = (p: string, prefix: string, tail = ''): [number, number] | null => {
-    let rest = p.slice(prefix.length);
-    if (tail) { if (!rest.endsWith(tail)) return null; rest = rest.slice(0, -tail.length); }
-    const parts = rest.split('/'); if (parts.length !== 2) return null;
-    const pid = intOf(parts[0]!), i = intOf(parts[1]!);
-    return pid !== null && i !== null && i >= 0 && i < store.slots && store.getPage(pid) ? [pid, i] : null;   // aqui i é o slot da página (a placa usa o índice da grade, convertido)
-  };
-  const pageName = (id: number) => store.getPage(id)?.name;
-  const headerText = (): string => {
-    const pg = store.getPage(store.cfg.current)!, top = store.topPages(), n = top.length, idx = top.indexOf(pg) + 1;
-    const suf = n > 1 && pg.parent === undefined ? `  ${idx}/${n}` : ''; let name = pg.name;   // subpasta: só o nome, sem "2/3"
-    while (name && textWidth(name + suf, 12) > 150) name = strip(slice(name, 0, [...name].length - 1));
-    return name + suf;
-  };
-
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://x'), p = url.pathname, method = req.method || 'GET';
     try {
+      // Aparelho do pedido: rotas locais aceitam ?dev=n4 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
+      const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
+      if (dev === 'n4' && !workspaces.has('n4')) { if (!localOnly(req, res)) return; return send(res, 404, { erro: 'dispositivo indisponível' }); }
+      const ws: Workspace = workspaces.get(dev), { store, profiles, focus } = ws;
+      /** /api/<prefix>/<pid>/<i><tail> -> [pid, i] ou null */
+      const ids = (p: string, prefix: string, tail = ''): [number, number] | null => {
+        let rest = p.slice(prefix.length);
+        if (tail) { if (!rest.endsWith(tail)) return null; rest = rest.slice(0, -tail.length); }
+        const parts = rest.split('/'); if (parts.length !== 2) return null;
+        const pid = intOf(parts[0]!), i = intOf(parts[1]!);
+        return pid !== null && i !== null && store.getPage(pid) && store.validSlot(i) ? [pid, i] : null;   // aqui i é o slot da página (a placa usa o índice da grade, convertido)
+      };
+      const pageName = (id: number) => store.getPage(id)?.name;
+      const headerText = (): string => {
+        const pg = store.getPage(store.cfg.current)!, top = store.topPages(), n = top.length, idx = top.indexOf(pg) + 1;
+        const suf = n > 1 && pg.parent === undefined ? `  ${idx}/${n}` : ''; let name = pg.name;   // subpasta: só o nome, sem "2/3"
+        while (name && textWidth(name + suf, 12) > 150) name = strip(slice(name, 0, [...name].length - 1));
+        return name + suf;
+      };
       // ================= GET =================
       if (method === 'GET') {
         if (p === '/api/deck') {   // placa: sempre a página atual
@@ -288,8 +316,15 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (!localOnly(req, res)) return;
         if (p === '/' || p === '/index.html') return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), 'text/html');
-        if (p === '/api/i18n') return send(res, 200, { lang: getLang(), auto: store.settings.lang === undefined, langs: LANG_NAMES, dict: dictFor() });   // dicionário da página (auto: idioma ainda não escolhido)
+        if (p === '/api/i18n') return send(res, 200, { lang: getLang(), auto: espStore.settings.lang === undefined, langs: LANG_NAMES, dict: dictFor() });   // dicionário da página (auto: idioma ainda não escolhido)
         if (p === '/api/config') return send(res, 200, { ...store.cfg, ops: PAGE_OPS, modes: MULTI_MODES });
+        if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
+        if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
+        if (p === '/api/devices') {
+          const ago = board.ts ? now() - board.ts : null, st = n4?.status() ?? N4_OFF;
+          return send(res, 200, [{ id: 'esp', name: 'Stream Deck ESP', connected: ago !== null && ago < 8 },
+            ...(workspaces.has('n4') ? [{ id: 'n4', name: 'MiraBox N4 Pro', connected: st.state === 'connected', status: st }] : [])]);
+        }
         if (p === '/deck-ui.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'deck-ui.js')), 'text/javascript');   // SDK das telas de configuração dos plugins
         if (p.startsWith('/plugins/')) {   // arquivos da tela de configuração dos plugins (HTML, scripts, imagens; nunca arquivos de dados/segredos)
           const f = host?.staticFile(p); if (!f) return send(res, 404, { erro: 'não encontrado' });
@@ -308,17 +343,22 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p === '/api/apps') return send(res, 200, listApps());
         if (p === '/api/blocks') return send(res, 200, {   // blocos prontos, modelos de página e perfis por app (blocks.ts); os nomes já vêm no idioma escolhido
-          blocks: BLOCKS.map((b) => ({ id: b.id, name: tr(b.name), desc: tr(b.desc), c: b.sizes[0]![0], r: b.sizes[0]![1] })),
-          templates: TEMPLATES.map((t) => ({ id: t.id, name: tr(t.name), desc: tr(t.desc) })),
+          blocks: blocksFor(store.layout).map((b) => ({ id: b.id, name: tr(b.name), desc: tr(b.desc), c: b.sizes[0]![0], r: b.sizes[0]![1] })),
+          templates: templatesFor(store.layout).map((t) => ({ id: t.id, name: tr(t.name), desc: tr(t.desc) })),
           profiles: PROFILES.map((x) => ({ id: x.id, name: x.name, keys: x.keys.length })) });
         if (p === '/api/audio-apps') return send(res, 200, { apps: await (platform.audioApps?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]) });   // apps com som agora (sugestões do mixer)
         if (p === '/api/standalone') { void ensureLocation().catch(() => {}); const s = getStandalone(); return send(res, 200, { ...s, tzEffective: s.tz || Intl.DateTimeFormat().resolvedOptions().timeZone, rev: saRev(), boardRev: board.saRev ?? null, report: offlineReport(store) }); }   // configurações do modo autônomo / relógio / clima
         if (p === '/api/standalone/geocode') { if (!localOnly(req, res)) return; try { return send(res, 200, await geocode(url.searchParams.get('q') ?? '')); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); } }
         if (p === '/api/usb') return send(res, 200, usb?.status() ?? { enabled: false, state: 'off', port: null, board: null, requests: 0, error: null });   // estado da conexão por cabo
         if (p === '/api/resources') return send(res, 200, await readResources());   // CPU/RAM/GPU do computador (plugin "Monitor de Recursos")
+        if (p === '/api/status' && ws.id === 'n4') {
+          const st = n4?.status() ?? N4_OFF;
+          return send(res, 200, { connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+            profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
+        }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: board.press, ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -339,10 +379,11 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p.startsWith('/api/preview/') && p.endsWith('.png')) {
           const k = ids(p, '/api/preview/', '.png'); if (!k) return send(res, 404, { erro: '?' });
-          return send(res, 200, await renderPreview(store, k[0], k[1]), 'image/png');
+          return send(res, 200, await (store.layout ? renderSurfacePreview : renderPreview)(store, k[0], k[1]), 'image/png');
         }
         if (p === '/api/profiles') return send(res, 200, { active: profiles.active.id, board: boardKey(store.settings.screen), profiles: profiles.list(), notice: profiles.notice });
-        if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen), stride: STRIDE, dock: store.cfg.dock ?? null });   // grade e fonte atuais + geometria resultante
+        if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
+          ...(store.layout ? { lang: espStore.settings.lang, model: store.layout.model, layout: store.layout, ctl: CTL, ...ws.display!.get() } : {}) });   // grade e fonte atuais + geometria resultante
         if (p === '/api/fit') return send(res, 200, fitLabel(slice(url.searchParams.get('text') ?? '', 0, 200), false, store.geom));   // como o texto ficará na placa
         return send(res, 404, { erro: 'não encontrado' });
       }
@@ -373,12 +414,8 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           if (!boardOk(req, res)) return;
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
           if (bi === null || !src) return send(res, 404, { erro: '?' });
-          const pid = src.pid, i = src.slot, kind = store.getButton(pid, i)?.action?.type, quiet = kind === 'page' || kind === 'folder';
-          const [ok, msg] = await runAction(store, pid, i, url.searchParams.get('long') === '1'); board.press = { i: bi, ok, msg, t: now() };   // ?long=1: botão segurado (ação alternativa)
-          const here = store.getPage(pid);   // subpasta com "voltar automaticamente": depois de uma ação de verdade, volta à página de origem
-          if (ok && here?.autoBack && here.parent !== undefined && store.getPage(here.parent) && kind !== 'page' && kind !== 'folder' && store.cfg.current === pid) store.switchTo(here.parent, false);
-          console.log(`[botao ${bi}] ${ok ? 'ok' : 'ERRO'} ${!ok ? msg : ''}`);
-          return send(res, ok ? 200 : 500, { ok, msg, quiet: quiet && ok, toast: toastFor(store, pid, i, ok, msg) });   // quiet: navegação, a placa não mostra aviso
+          const r = await press(store, src.pid, src.slot, { hold: url.searchParams.get('long') === '1', index: bi });   // ?long=1: botão segurado (ação alternativa)
+          return send(res, r.ok ? 200 : 500, r);   // quiet: navegação, a placa não mostra aviso
         }
         if (p === '/api/notify') {   // extensão do Chrome (extension/): token próprio no X-Deck-Notify; só aceita pedidos do próprio computador
           const host = (req.headers.host || '').split(':')[0]!;
@@ -390,6 +427,19 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           return send(res, n ? 200 : 429, n ? { ok: true, id: n.id } : { erro: 'aviso vazio ou limite por minuto' });
         }
         if (!localOnly(req, res)) return;
+        if (p === '/api/n4' || p === '/api/n4/display' || p === '/api/n4/mock/event') {   // MiraBox N4: ligar/desligar, brilho/LEDs/repouso, evento no aparelho virtual
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (p === '/api/n4') { if (!n4 || typeof d.enabled !== 'boolean') return send(res, 400, { erro: 'pedido inválido' }); n4.setEnabled(d.enabled); return send(res, 200, { ok: true, ...n4.status() }); }
+          if (p === '/api/n4/display') {
+            const prefs = workspaces.has('n4') ? workspaces.get('n4').display! : null;
+            if (!prefs) return send(res, 404, { erro: 'dispositivo indisponível' });
+            return prefs.set(d) ? send(res, 200, { ok: true, ...prefs.get() }) : send(res, 400, { erro: 'pedido inválido' });
+          }
+          const ev = deviceEvent(d);
+          if (!ev) return send(res, 400, { erro: 'evento inválido' });
+          return n4?.inject(ev) ? send(res, 200, { ok: true }) : send(res, 404, { erro: 'dispositivo indisponível' });
+        }
         if (p === '/api/notifications/clear') { clearNotices(); return send(res, 200, { ok: true }); }
         if (p === '/api/notifications/dismiss') { let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); } return send(res, dismissNotice(Number(d?.id)) ? 200 : 404, { ok: true }); }
         if (p === '/api/notify/token/reset') { notifyToken = newToken(); fs.writeFileSync(NOTIFY_TOKEN_FILE, notifyToken, { mode: 0o600 }); fs.chmodSync(NOTIFY_TOKEN_FILE, 0o600); return send(res, 200, { token: notifyToken }); }
@@ -411,6 +461,11 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (p.startsWith('/api/swap/')) {   // arrastar e soltar na grade: troca dois botões de lugar (um deles pode estar vazio = mover)
           const m = /^\/api\/swap\/(\d+)\/(\d+)\/(\d+)$/.exec(p); const pg = m && store.getPage(Number(m[1]));
           const a = m ? Number(m[2]) : -1, b = m ? Number(m[3]) : -1;
+          if (m && pg && store.layout) {   // controles do N4: só entre tipos compatíveis (o knob leva junto o aperto e o trecho da faixa)
+            const r = store.swapControls(pg.id, a, b); if ('erro' in r) return send(res, 400, r);
+            for (const i of r.slots) { pg.buttons[i]!.imgrev++; invalidateRaw(pg.id, i); store.bumpSlot(pg.id, i); }
+            store.cfg.rev++; store.save(); return send(res, 200, { ok: true });
+          }
           if (!m || !pg || a === b || a >= store.slots || b >= store.slots) return send(res, 400, { erro: 'posições inválidas' });
           const sa = store.spanOf(pg.id, a), sb = store.spanOf(pg.id, b), big = sa.c > 1 || sa.r > 1 || sb.c > 1 || sb.r > 1;
           if (big) {   // botão juntado: troca só com outro do mesmo tamanho, ou vai para um retângulo livre
@@ -438,17 +493,22 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p.startsWith('/api/test/')) {
           const k = ids(p, '/api/test/'); if (!k) return send(res, 404, { erro: '?' });
+          const t = url.searchParams.get('turn');   // ?turn=1|-1: testa o giro de um knob pela página
+          if (t !== null) {
+            if (!store.layout || controlOf(k[1]).kind !== 'dial' || (t !== '1' && t !== '-1')) return send(res, 400, { erro: 'pedido inválido' });
+            const r = await turn(store, k[0], k[1], Number(t), false); return send(res, 200, { ok: !r.err, msg: r.err || r.text || 'ok', ...(r.level !== undefined ? { level: r.level } : {}) });
+          }
           const [ok, msg] = await runAction(store, k[0], k[1]); return send(res, 200, { ok, msg });
         }
         if (p === '/api/backup') {   // importa um backup (?mode=new: como perfil novo; senão substitui o perfil em uso). O backup é encaixado na grade da placa conectada; se não couber, recusa sem mudar nada
           if (!needType(req, res, /application\/json/i)) return;
           let parsed: ReturnType<typeof parseBackup>;
-          try { parsed = parseBackup(await readJson(req, 300 * 1024 * 1024), store.slots); } catch (e) { return send(res, 400, { erro: e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'arquivo de backup inválido' }); }
+          try { parsed = parseBackup(await readJson(req, 300 * 1024 * 1024), store.slots, store.layout); rebaseIds(parsed.cfg, parsed.files, store.idBase); } catch (e) { return send(res, 400, { erro: e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'arquivo de backup inválido' }); }
           const asNew = url.searchParams.get('mode') === 'new', sc = store.settings.screen, bs = parsed.settings as Record<string, unknown>;
-          const okFields = parseSettings({ font: bs.font, status: bs.status, ...(bs.lang !== undefined ? { lang: bs.lang } : {}) }, store.settings), grid = (v: unknown, cur: number) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 12 ? (v as number) : cur);
+          const okFields = parseSettings({ font: bs.font, status: bs.status, ...(bs.lang !== undefined && !store.layout ? { lang: bs.lang } : {}) }, store.settings), grid = (v: unknown, cur: number) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 12 ? (v as number) : cur);
           const base = { ...(typeof okFields === 'string' ? store.settings : okFields), cols: grid(bs.cols, store.settings.cols), rows: grid(bs.rows, store.settings.rows) };
           const fitted = profiles.fit(parsed.cfg, base, sc);
-          if ('nofit' in fitted) return send(res, 400, { erro: 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
+          if ('nofit' in fitted) return send(res, 400, { erro: store.layout ? 'o backup não cabe na grade do N4 (5x2)' : 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
           const dir = path.join(DATA, 'backups'); fs.mkdirSync(dir, { recursive: true });
           fs.writeFileSync(path.join(dir, `antes-da-importacao-${Date.now()}.json`), JSON.stringify(exportBackup(store, true, { name: profiles.active.name, board: boardKey(sc) })));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
           fs.mkdirSync(UPLOADS, { recursive: true });
@@ -467,7 +527,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           let d: any; try { d = await readJson(req, 2000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           const b = store.getButton(k[0], k[1])!, site = typeof d?.url === 'string' && d.url ? d.url : b.action?.type === 'url' ? b.action.url : '';
           let png: Buffer;
-          try { const sp = store.spanOf(k[0], k[1]), tb = store.tileBox(sp.c, sp.r); png = composeIcon(await fetchSiteIcon(site), tb.w, tb.h, b.label.trim() ? tb.bar : 0); }
+          try { const tb = store.boxOf(k[0], k[1]); png = composeIcon(await fetchSiteIcon(site), tb.w, tb.h, b.label.trim() ? tb.bar : 0); }
           catch (e) { return send(res, 400, { erro: e instanceof FaviconError ? e.message : 'não encontrei o ícone deste site' }); }
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
@@ -478,7 +538,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         if (p.startsWith('/api/button/') && p.endsWith('/icon')) {   // ícone do pacote local -> imagem do botão (PNG em uploads/, como o envio de imagem)
           const k = ids(p, '/api/button/', '/icon'); if (!k) return send(res, 404, { erro: '?' });
           let d: any; try { d = await readJson(req, 10_000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-          const sp = store.spanOf(k[0], k[1]), tb = store.tileBox(sp.c, sp.r), id = pyStr(d.id), color = pyStr(d.color || '#ffffff'), bg = pyStr(d.bg || '#2b2f3f');
+          const tb = store.boxOf(k[0], k[1]), id = pyStr(d.id), color = pyStr(d.color || '#ffffff'), bg = pyStr(d.bg || '#2b2f3f');
           let png: Buffer | null = null; try { png = await renderIcon(id, color, bg, Number(d.stroke) || 2, tb.w, tb.h, d.bar ? tb.bar : 0); } catch { /* ícone inválido */ }
           if (!png) return send(res, 400, { erro: 'ícone inválido' });
           fs.mkdirSync(UPLOADS, { recursive: true });
@@ -500,7 +560,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
             store.save(); if (gold && gold !== gname) fs.rmSync(path.join(UPLOADS, gold), { force: true });   // nunca apaga o arquivo que acabou de gravar
             return send(res, 200, { ok: true, gif: true });
           }
-          try { png = await processUpload(body, store.tileBox(store.spanOf(k[0], k[1]).c, store.spanOf(k[0], k[1]).r).w, store.tileBox(store.spanOf(k[0], k[1]).c, store.spanOf(k[0], k[1]).r).h); } catch { return send(res, 400, { erro: 'imagem inválida' }); }
+          try { const tb = store.boxOf(k[0], k[1]); png = await processUpload(body, tb.w, tb.h); } catch { return send(res, 400, { erro: 'imagem inválida' }); }
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${pid}_b${i}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const b = store.getButton(pid, i)!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
@@ -542,8 +602,8 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
           let name: string;
           try { const d = await readJson(req, 10_000); name = slice(strip(pyStr('name' in d ? d.name : '')), 0, PAGE_NAME_MAX); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           if (store.topPages().length >= MAX_PAGES) return send(res, 400, { erro: `máximo de ${MAX_PAGES} páginas` });
-          const pid = store.cfg.next_id++, pg = newPage(pid, name || tr('Página {n}', { n: store.topPages().length + 1 }), store.slots);
-          pg.buttons[(store.settings.rows - 1) * STRIDE + store.settings.cols - 1]!.action = { type: 'page', op: 'home' }; store.cfg.pages.push(pg); store.cfg.rev++; store.save();
+          const pid = store.cfg.next_id++, pg = newPage(pid, name || tr('Página {n}', { n: store.topPages().length + 1 }), store.pageLen);
+          pg.buttons[(store.settings.rows - 1) * STRIDE + store.settings.cols - 1]!.action = { type: 'page', op: 'home' }; if (store.layout) applyDefaultControls(pg.buttons); store.cfg.pages.push(pg); store.cfg.rev++; store.save();
           return send(res, 200, { ok: true, id: pid });
         }
         if (p === '/api/plugins/import') {   // copia um plugin da pasta do Ulanzi Studio (ação explícita do usuário na página)
@@ -611,7 +671,7 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p === '/api/standalone') {   // salva as configurações do modo autônomo (a página); os botões de relógio/clima redesenham sozinhos
           let d: any; try { d = await readJson(req, 4000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-          try { const s = setStandalone(d); store.bumpAll(); return send(res, 200, { ok: true, ...s }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
+          try { const s = setStandalone(d); for (const w of workspaces.all()) w.store.bumpAll(); return send(res, 200, { ok: true, ...s }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
         }
         if (p === '/api/standalone/locate') {   // "usar minha localização": cidade aproximada pelo IP público
           const ok = await ensureLocation(true);
@@ -676,8 +736,15 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         }
         if (p === '/api/settings') {   // grade e fonte (a placa relê tudo e refaz a tela sozinha)
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (store.layout && 'lang' in d) {   // o idioma é do app: mora nas configurações do esp
+            const l = parseSettings({ lang: d.lang }, espStore.settings); if (typeof l === 'string') return send(res, 400, { erro: l });
+            espStore.setSettings(l); delete d.lang;
+          }
           const r = parseSettings(d, store.settings); if (typeof r === 'string') return send(res, 400, { erro: r });
-          store.setSettings(r); return send(res, 200, { ok: true, ...store.settings, geom: store.geom });
+          const lang = espStore.settings.lang;
+          store.setSettings(r);
+          if (!store.layout && r.lang !== lang) for (const w of workspaces.all()) if (w.store !== store) { w.store.bumpAll(); }   // os outros aparelhos redesenham no idioma novo
+          return send(res, 200, { ok: true, ...store.settings, geom: store.geom });
         }
         if (p.startsWith('/api/page/')) {   // renomear / mover
           let pid: number | null, d: any;
@@ -711,26 +778,29 @@ export function createServer(store: Store, host: PluginHost | null = null, focus
         const [pid, i] = k; let d: any;
         try { d = await readJson(req, 100_000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
         const b = store.getButton(pid, i)!; let imgChanged = false;
-        const lbl = strip(slice(pyStr('label' in d ? d.label : b.label), 0, LABEL_MAX));
+        let lbl = strip(slice(pyStr('label' in d ? d.label : b.label), 0, LABEL_MAX));
         let incoming = 'action' in d ? d.action : b.action;
         // plugin já atribuído: a página não é dona das configurações dele (a tela do plugin as grava): mantém o que está salvo
         if (incoming?.type === 'plugin' && b.action?.type === 'plugin' && incoming.actionid === b.action.actionid) { const { showText: _drop, ...keep } = b.action; incoming = { ...keep, ...(incoming.showText === true ? { showText: true } : {}) }; }   // só "mostrar texto" vem da página
+        const kind = store.layout ? controlOf(i).kind : undefined, actx = kind ? { kind } : undefined;   // knob, faixa etc. aceitam ações diferentes
         let act;
-        try { act = cleanAction(incoming); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }
+        try { act = cleanAction(incoming, false, actx); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }
         if (act?.type === 'folder') {   // subpasta: cria (ou reaproveita) a página oculta da pasta, já com o botão "Voltar" no 1º slot
           if (store.cfg.pages.length >= 200) return send(res, 400, { erro: 'subpastas demais' });
           const here = store.getPage(pid)!, name = slice(lbl || tr('Pasta'), 0, PAGE_NAME_MAX);
           let fp = act.page !== undefined ? store.getPage(Number(act.page)) : undefined;
           if (!fp || fp.parent !== pid) {   // nova (ou a página apontada não é uma pasta desta página)
-            const fid = store.cfg.next_id++; fp = newPage(fid, name, store.slots); fp.parent = pid;
+            const fid = store.cfg.next_id++; fp = newPage(fid, name, store.pageLen); fp.parent = pid;
             fp.buttons[0] = { label: tr('Voltar'), action: { type: 'page', op: 'up' }, color: null, image: null, imgrev: 1 };
+            if (store.layout) applyDefaultControls(fp.buttons);
             store.cfg.pages.push(fp);
           }
           fp.name = name; act.page = fp.id;
         }
+        if (store.layout && lbl === b.label && staleDefaultName(i, b, act)) lbl = '';   // "Volume" não fica num knob que virou outra coisa
         let alt = 'alt' in d ? d.alt : (b.alt ?? null);   // ação ao segurar (opcional)
-        try { alt = cleanAction(alt); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }
-        if (alt && (NO_HOLD.includes(alt.type) || alt.type === 'plugin')) return send(res, 400, { erro: 'esta ação não pode ser usada ao segurar o botão' });
+        try { alt = cleanAction(alt, false, actx); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }
+        if (alt && (NO_HOLD.includes(alt.type) || alt.type === 'plugin' || kind === 'dial' || kind === 'swipe')) return send(res, 400, { erro: 'esta ação não pode ser usada ao segurar o botão' });
         let color = 'color' in d ? d.color : b.color; color = typeof color === 'string' && hexRgb(color) ? color : null;
         if (!isDeepStrictEqual(act, b.action) || color !== b.color || (!DEFAULT_NAMES && !lbl !== !b.label)) imgChanged = true;   // título que aparece/some muda a faixa e o tamanho do ícone
         if (pyBool(d.clearImage) && b.image) { fs.rmSync(path.join(UPLOADS, b.image), { force: true }); b.image = null; imgChanged = true; }
