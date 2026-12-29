@@ -48,9 +48,9 @@ await check('abertura: DIS, LIG, CLE FF, STP', async () => {
   assert.deepEqual(trace(t.writes), ['DIS', 'LIG:50', 'CLE:255', 'STP']); assert.equal(d.info.serial, 'abc'); await d.close();
 });
 await check('fila única: imagens, LEDs e keepalive nunca se misturam', async () => {
-  const { t, d } = await open({ keepaliveMs: 3 }, new Slow());
+  const { t, d } = await open({ keepaliveMs: 100 }, new Slow());   // não baixar: o timer do Windows (~16 ms) viraria "o computador dormiu" (buraco > 2,5x o intervalo)
   await Promise.all([d.setImage(K(0), img(K(0))), d.setLeds([1, 2, 3, 4], 60), d.setImage(K(5), img(K(5))), d.setBrightness(70), d.commit()]);
-  await sleep(30);
+  await sleep(350);
   const tr = trace(t.writes);
   for (const x of ['BAT:11', 'BAT:6', 'SETLB', 'STP', 'CONNECT']) assert.ok(tr.includes(x), x);
   assert.ok(tr.indexOf('STP') > tr.indexOf('BAT:6'), 'commit depois das imagens');
@@ -77,14 +77,14 @@ await check('LEDs: tudo apagado só zera o brilho (senão o firmware liga o arco
   t.writes.length = 0; await d.setLeds([0xff0000, null, null, null], 40); assert.deepEqual(trace(t.writes), ['SETLB', 'LBLIG:40']); await d.close();
 });
 await check('keepalive: só CONNECT, como o app oficial', async () => {
-  const { t, d } = await open({ keepaliveMs: 15 }); await sleep(25);
+  const { t, d } = await open({ keepaliveMs: 100 }); await sleep(250);
   const tr = trace(t.writes);
   assert.ok(tr.length && tr.every((x) => x === 'CONNECT'), tr.join()); await d.close();
 });
 await check('dormir guarda tudo, mantém CONNECT e acordar reenvia', async () => {
-  const { t, d } = await open({ keepaliveMs: 15 });
+  const { t, d } = await open({ keepaliveMs: 100 });
   await d.setImage(K(0), img(K(0))); await d.setLeds([5, 5, 5, 5], 50); t.writes.length = 0;
-  await d.sleep(); await d.setImage(K(1), img(K(1))); await d.commit(); await d.setBrightness(30); await sleep(40);
+  await d.sleep(); await d.setImage(K(1), img(K(1))); await d.commit(); await d.setBrightness(30); await sleep(250);
   const tr = trace(t.writes);
   assert.deepEqual(tr.slice(0, 4), ['LBLIG:0', 'LIG:0', 'CLE:255', 'STP']); assert.ok(tr.length > 4 && tr.slice(4).every((x) => x === 'CONNECT'), tr.join()); assert.ok(!tr.includes('HAN'));
   t.writes.length = 0; await d.wake();
