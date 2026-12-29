@@ -92,6 +92,13 @@ await key(10, true); await key(10, false);
 check(lastPressOf(store)?.i === 10 && lastPressOf(store)?.ok === true, 'toque na barra fixa funciona na outra página');
 await key(13, true); await key(13, false);
 check(lastPressOf(store)?.i === 13 && lastPressOf(store)?.ok === true, 'toque na janela larga da barra fixa funciona');
+// embaixo (só as 3 teclas): janela larga muda conforme a página enquanto os 3 botões ficam fixos
+store.getPage(two)!.buttons[19] = { ...emptyButton(), label: 'Pagina2', action: { type: 'text', text: 'p2' } };
+store.setDock('bottom', false); await go(400);
+const p2WideImg = Buffer.from(dev.images.get(13)!.data);
+check(Buffer.from(dev.images.get(10)!.data).equals(dockKeyImg) && !p2WideImg.equals(dockWideImg), 'só as 3 teclas: teclas 10..12 ficam fixas e a janela larga vem da página');
+store.switchTo(one); await go(400);
+check(Buffer.from(dev.images.get(10)!.data).equals(dockKeyImg) && !Buffer.from(dev.images.get(13)!.data).equals(p2WideImg), 'trocar de página muda a janela larga mantendo as 3 teclas fixas');
 store.setDock(null); store.switchTo(one); await go(400);
 
 const before = Buffer.from(dev.images.get(2)!.data);

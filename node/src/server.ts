@@ -836,11 +836,11 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const name = slice(strip(pyStr(d.name ?? '')), 0, 40);
           return profiles.rename(decodeURIComponent(p.slice(14)), name) ? send(res, 200, { ok: true }) : send(res, 400, { erro: 'perfil inexistente ou nome vazio' });
         }
-        if (p === '/api/dock') {   // barra fixa: {pos: 'off' | 'bottom' | 'top' | 'left' | 'right'}
+        if (p === '/api/dock') {   // barra fixa: {pos: 'off' | 'bottom' | 'top' | 'left' | 'right', wide?: boolean}
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           if (ws.id === 'd200' && d.pos === 'right') return send(res, 400, { erro: 'no D200 a barra fixa não pode ficar à direita (a janela larga não se divide)' });
           if (d.pos === 'off') store.setDock(null);
-          else if ((DOCK_POS as readonly string[]).includes(d.pos)) store.setDock(d.pos);
+          else if ((DOCK_POS as readonly string[]).includes(d.pos)) store.setDock(d.pos, d.wide !== false);
           else return send(res, 400, { erro: 'posição da barra inválida' });
           return send(res, 200, { ok: true, dock: store.cfg.dock ?? null });
         }

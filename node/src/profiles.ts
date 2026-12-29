@@ -33,16 +33,16 @@ export function adaptConfig(cfg: Config, tgt: Settings, src?: Settings): Adapted
   const dk = out.dock, blocked = new Set<number>(), absent = new Set<number>();   // células da grade tomadas pela barra fixa (índice linha*cols+coluna)
   if (tgt.model === 'd200') absent.add((Math.floor(D200_WIDE_SLOT / STRIDE)) * cols + (D200_WIDE_SLOT % STRIDE) + 1);
   for (const k of absent) blocked.add(k);
-  if (dk) for (const c of dockCellsFor(dk.pos, cols, rows, tgt.model)) blocked.add(c.k);
+  if (dk) for (const c of dockCellsFor(dk.pos, cols, rows, tgt.model, dk.wide !== false)) blocked.add(c.k);
   const grow = (pg: Page) => { while (pg.buttons.length < slots) pg.buttons.push(emptyButton()); };
   let moved = 0;
   for (const pg of out.pages) {
     const items = pg.buttons.map((b, slot) => ({ b, slot })).filter((x) => x.slot < CTL_BASE && used(x.b));   // controles (slots >= CTL_BASE) não entram no encaixe
     if (pg.dock) {   // a barra fixa guarda os botões na linha/coluna dela (no D200 nos próprios slots das teclas)
       if (!dk) { grow(pg); continue; }
-      const dockSlots = dockCellsFor(dk.pos, cols, rows, tgt.model).map((c) => c.slot), allowed = new Set(dockSlots);
+      const dockSlots = dockCellsFor(dk.pos, cols, rows, tgt.model, dk.wide !== false).map((c) => c.slot), allowed = new Set(dockSlots);
       const anyPos = (slot: number) => (tgt.model === 'd200' ? D200_DOCK_SLOTS.has(slot) : slot < cols || (slot % STRIDE === 0 && slot / STRIDE < rows));
-      const ok = items.every((x) => allowed.has(x.slot)) || (sameGrid && items.every((x) => anyPos(x.slot)) && items.some((x) => allowed.has(x.slot)));
+      const ok = items.every((x) => allowed.has(x.slot)) || (sameGrid && items.every((x) => anyPos(x.slot)) && items.some((x) => allowed.has(x.slot) || (tgt.model === 'd200' && x.slot === D200_WIDE_SLOT)));
       if (ok) { grow(pg); continue; }
       if (items.length > dockSlots.length) { nofit.push({ page: pg.name, need: items.length, have: dockSlots.length }); continue; }
       const ctl = pg.buttons.slice(CTL_BASE);
@@ -73,7 +73,7 @@ export function adaptConfig(cfg: Config, tgt: Settings, src?: Settings): Adapted
     const ctl = pg.buttons.slice(CTL_BASE);
     pg.buttons = buttons; keepControls(pg, ctl);
   }
-  if (tgt.model === 'd200' && dk && !sameGrid) { const pg = out.pages.find((p) => p.id === dk.id); if (pg) { grow(pg); ensureDockExit(pg, dockCellsFor(dk.pos, cols, rows, tgt.model)); } }   // barra vinda de outra placa (que tinha o deslizar)
+  if (tgt.model === 'd200' && dk && !sameGrid) { const pg = out.pages.find((p) => p.id === dk.id); if (pg) { grow(pg); ensureDockExit(pg, dockCellsFor(dk.pos, cols, rows, tgt.model, dk.wide !== false)); } }   // barra vinda de outra placa (que tinha o deslizar)
   return nofit.length ? { nofit } : { cfg: out, moved };
 }
 
