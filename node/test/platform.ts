@@ -5,6 +5,9 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 const FRONT_TMP = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-plat-')), 'front'); process.env.DECK_FRONT_FILE = FRONT_TMP;   // app em foco simulado
 
 import { isDeepStrictEqual } from 'node:util';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { autostartFile, desktopEntry, targetExec, isLinuxAutostartEnabled, setLinuxAutostart } = require('../../app/linux-autostart.cjs');
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
 const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
@@ -141,6 +144,22 @@ const chromeP = PROFILES.find((x) => x.id === 'chrome')!, ap = (...n: string[]) 
 eq(appForProfile(ap('Brave Browser', 'Chrome Remote Desktop', 'Google Chrome', 'Microsoft Edge'), chromeP)?.name, 'Google Chrome', 'Google Chrome vence Brave, Edge e Chrome Remote Desktop');
 eq(appForProfile(ap('Brave Browser', 'Microsoft Edge'), chromeP)?.name, 'Brave Browser', 'sem o Chrome: usa o próximo da lista (Brave)');
 eq(appForProfile(ap('Chrome Remote Desktop', 'Safari'), chromeP), undefined, 'só utilitário/outro app: sem vínculo');
+
+console.log('\n== Linux: início automático via XDG Autostart (app/linux-autostart.cjs)');
+const autoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-autostart-'));
+const autoEnv = { XDG_CONFIG_HOME: path.join(autoHome, 'cfg') };
+check(isLinuxAutostartEnabled(autoEnv, autoHome) === false, 'desativado quando o .desktop não existe');
+setLinuxAutostart(true, { execPath: '/opt/Stream Deck ESP/Stream Deck ESP', iconPath: '/opt/Stream Deck ESP/icon.png', env: autoEnv, home: autoHome });
+check(isLinuxAutostartEnabled(autoEnv, autoHome) === true, 'ativar cria o .desktop e reporta ligado');
+const autoTxt = fs.readFileSync(autostartFile(autoEnv, autoHome), 'utf8');
+check(autoTxt.includes('Exec="/opt/Stream Deck ESP/Stream Deck ESP" --hidden') && autoTxt.includes('X-KDE-autostart-after=panel'), '.desktop cita caminhos com espaço e passa --hidden', autoTxt);
+eq(targetExec('/tmp/.mount_abc/app', { APPIMAGE: '/home/u/App.AppImage' }), '/home/u/App.AppImage', 'AppImage usa o caminho real em vez de /tmp/.mount');
+check(desktopEntry('/a/b "c"$d').includes('Exec="/a/b \\"c\\"\\$d" --hidden'), 'quoteExecArg escapa aspas e $');
+fs.writeFileSync(autostartFile(autoEnv, autoHome), autoTxt + 'Hidden=true\n');
+check(isLinuxAutostartEnabled(autoEnv, autoHome) === false, 'Hidden=true conta como desativado');
+setLinuxAutostart(false, { env: autoEnv, home: autoHome });
+check(!fs.existsSync(autostartFile(autoEnv, autoHome)), 'desativar remove o .desktop');
+fs.rmSync(autoHome, { recursive: true, force: true });
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);
