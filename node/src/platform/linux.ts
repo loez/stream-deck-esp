@@ -1,5 +1,6 @@
-// Linux: xdg-open, arquivos .desktop (lista de apps e ícones), xdotool (atalhos, digitar e app em foco; só X11/XWayland), wtype como alternativa no Wayland,
-// playerctl/pactl/brightnessctl (mídia, volume, brilho) com teclas XF86 do xdotool como reserva, zenity/kdialog (seletor); o .zip é aberto em JS puro (unzip.ts).
+// Linux: xdg-open, arquivos .desktop (lista de apps e ícones), xdotool (X11/XWayland), wtype/ydotool (atalhos e digitar no Wayland),
+// kdotool/hyprctl/swaymsg (app em foco no Wayland), playerctl/pactl/brightnessctl (mídia, volume, brilho) com teclas XF86 do xdotool como reserva,
+// zenity/kdialog (seletor); o .zip é aberto em JS puro (unzip.ts).
 // Ferramentas que faltam geram uma mensagem dizendo qual instalar (ver docs/PLATAFORMAS.md).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,16 +17,57 @@ const out = (cmd: string, args: string[]) => new Promise<string>((r) => execFile
 const missing = (tool: string, how: string): Result => [false, `instale ${tool}${how ? ` (${how})` : ''}`];
 const fail = (e: string): Result => [false, strip(e.split(/\r?\n/).filter(Boolean).pop() ?? 'erro').slice(0, 80)];
 
-// ---------- atalhos (xdotool) ----------
+// ---------- atalhos (xdotool no X11; wtype / ydotool no Wayland) ----------
 const XSPECIAL: Record<string, string> = { enter: 'Return', tab: 'Tab', space: 'space', backspace: 'BackSpace', escape: 'Escape', delete: 'Delete', left: 'Left', right: 'Right', down: 'Down', up: 'Up',
   home: 'Home', end: 'End', pageup: 'Prior', pagedown: 'Next' };
 const XPUNCT: Record<string, string> = { '-': 'minus', '=': 'equal', '[': 'bracketleft', ']': 'bracketright', ';': 'semicolon', "'": 'apostrophe', ',': 'comma', '.': 'period', '/': 'slash', '`': 'grave' };
+const linuxMods = (mods: string[]): string[] => {
+  const m = new Set(mods.map((x) => (x === 'command' ? 'control' : x)));
+  return [m.has('control') ? 'ctrl' : '', m.has('option') ? 'alt' : '', m.has('shift') ? 'shift' : ''].filter(Boolean);
+};
+const linuxSym = (key: Key): string => {
+  const k = keyName(key);
+  return XSPECIAL[k] ?? (/^f([1-9]|1[0-2])$/.test(k) ? k.toUpperCase() : XPUNCT[k] ?? k);
+};
 /** Argumento do `xdotool key` (ex.: "ctrl+shift+a"); "command" vira Ctrl: o Linux não tem Cmd. */
 export function xdotoolKey(mods: string[], key: Key): string {
-  const m = new Set(mods.map((x) => (x === 'command' ? 'control' : x)));
-  const k = keyName(key);
-  const sym = XSPECIAL[k] ?? (/^f([1-9]|1[0-2])$/.test(k) ? k.toUpperCase() : XPUNCT[k] ?? k);
-  return [m.has('control') ? 'ctrl' : '', m.has('option') ? 'alt' : '', m.has('shift') ? 'shift' : '', sym].filter(Boolean).join('+');
+  return [...linuxMods(mods), linuxSym(key)].join('+');
+}
+/** Argumentos do `wtype` para um atalho no Wayland (wlroots: Sway, Hyprland…). */
+export function wtypeKeyArgs(mods: string[], key: Key): string[] {
+  const held = linuxMods(mods);
+  return [...held.flatMap((x) => ['-M', x]), '-k', linuxSym(key), ...[...held].reverse().flatMap((x) => ['-m', x])];
+}
+// Códigos evdev (linux/input-event-codes.h) para `ydotool key` (funciona em todos os compositores Wayland, incluindo KDE Plasma e GNOME).
+const YMODS: Record<string, number> = { ctrl: 29, alt: 56, shift: 42 };
+const YKEYS: Record<string, number> = {
+  escape: 1, '1': 2, '2': 3, '3': 4, '4': 5, '5': 6, '6': 7, '7': 8, '8': 9, '9': 10, '0': 11, '-': 12, '=': 13, backspace: 14, tab: 15,
+  q: 16, w: 17, e: 18, r: 19, t: 20, y: 21, u: 22, i: 23, o: 24, p: 25, '[': 26, ']': 27, enter: 28,
+  a: 30, s: 31, d: 32, f: 33, g: 34, h: 35, j: 36, k: 37, l: 38, ';': 39, "'": 40, '`': 41, '\\': 43,
+  z: 44, x: 45, c: 46, v: 47, b: 48, n: 49, m: 50, ',': 51, '.': 52, '/': 53, space: 57,
+  f1: 59, f2: 60, f3: 61, f4: 62, f5: 63, f6: 64, f7: 65, f8: 66, f9: 67, f10: 68, f11: 87, f12: 88,
+  home: 102, up: 103, pageup: 104, left: 105, right: 106, end: 107, down: 108, pagedown: 109, delete: 111,
+};
+/** Argumentos do `ydotool key` (ex.: ["29:1", "46:1", "46:0", "29:0"] para ctrl+c). */
+export function ydotoolKeyArgs(mods: string[], key: Key): string[] {
+  const code = YKEYS[keyName(key)];
+  if (code === undefined) return [];
+  const held = linuxMods(mods).map((x) => YMODS[x]!);
+  return [...held.map((c) => `${c}:1`), `${code}:1`, `${code}:0`, ...[...held].reverse().map((c) => `${c}:0`)];
+}
+/** Classe da janela em foco a partir do JSON de `hyprctl activewindow -j`. */
+export function parseHyprFront(text: string): string {
+  try { const j = JSON.parse(text); return String(j?.class || j?.initialClass || '').trim(); } catch { return ''; }
+}
+/** Classe/app_id da janela em foco a partir do JSON de `swaymsg -t get_tree`. */
+export function parseSwayFront(text: string): string {
+  const walk = (n: any): string => {
+    if (!n || typeof n !== 'object') return '';
+    if (n.focused) return String(n.app_id || n.window_properties?.class || '').trim();
+    for (const list of [n.nodes, n.floating_nodes]) if (Array.isArray(list)) for (const c of list) { const r = walk(c); if (r) return r; }
+    return '';
+  };
+  try { return walk(JSON.parse(text)); } catch { return ''; }
 }
 // ---------- volume por aplicativo (PulseAudio/PipeWire: "sink inputs") ----------
 export type SinkInput = { index: number; name: string; bin: string; key: string; pct: number };
@@ -43,8 +85,14 @@ export function parseSinkInputs(text: string): SinkInput[] {
 export const matchSinkInputs = (list: SinkInput[], app: string): SinkInput[] => { const k = app.toLowerCase(); return k ? list.filter((i) => i.name.toLowerCase().includes(k) || i.bin.toLowerCase().includes(k)) : []; };
 const sinkInputs = async (): Promise<SinkInput[]> => { const [rc, o] = await runCmd(['pactl', 'list', 'sink-inputs'], undefined, 3000); return rc === 0 ? parseSinkInputs(o) : []; };
 
-const wayland = () => (process.env.XDG_SESSION_TYPE || '').toLowerCase() === 'wayland';
-const NOX = 'xdotool (X11/XWayland; no Wayland puro use wtype)';
+const wayland = () => (process.env.XDG_SESSION_TYPE || '').toLowerCase() === 'wayland' || (!process.env.XDG_SESSION_TYPE && !!process.env.WAYLAND_DISPLAY);
+const isKde = () => !!process.env.KDE_FULL_SESSION || /\bkde\b/i.test(process.env.XDG_CURRENT_DESKTOP || '');
+/** KDE (KWin) e GNOME (Mutter) não implementam o protocolo virtual-keyboard do wtype: prioriza ydotool. */
+const noVirtualKeyboard = () => isKde() || /\bgnome\b/i.test(process.env.XDG_CURRENT_DESKTOP || '');
+type InputBackend = 'wtype' | 'ydotool' | 'xdotool';
+const inputOrder = (): InputBackend[] => (wayland() ? (noVirtualKeyboard() ? ['ydotool', 'wtype', 'xdotool'] : ['wtype', 'ydotool', 'xdotool']) : ['xdotool']);
+const NOX = 'xdotool (X11/XWayland; no Wayland use wtype ou ydotool)';
+const NOWAYLAND = 'wtype ou ydotool (Wayland; no KDE/GNOME use ydotool)';
 
 // ---------- mídia ----------
 const MEDIA: Record<string, { cmds: string[][]; xf86: string }> = {
@@ -122,15 +170,38 @@ const linux: Platform = {
   },
   async openUrl(u) { const [rc, , err] = await runCmd(['xdg-open', u]); return rc === 127 ? missing('xdg-utils', '') : [rc === 0, strip(err) || 'ok']; },
   async hotkey(mods, key) {
-    const [rc, , err] = await runCmd(['xdotool', 'key', '--clearmodifiers', xdotoolKey(mods, key)]);
-    return rc === 0 ? [true, 'ok'] : rc === 127 ? missing(NOX, '') : fail(err);
+    let last = '', sawAny = false;
+    for (const backend of inputOrder()) {
+      let cmd: string[];
+      if (backend === 'wtype') cmd = ['wtype', ...wtypeKeyArgs(mods, key)];
+      else if (backend === 'ydotool') {
+        const args = ydotoolKeyArgs(mods, key);
+        if (!args.length) continue;
+        cmd = ['ydotool', 'key', ...args];
+      } else cmd = ['xdotool', 'key', '--clearmodifiers', xdotoolKey(mods, key)];
+      const [rc, , err] = await runCmd(cmd);
+      if (rc === 0) return [true, 'ok'];
+      if (rc !== 127) { sawAny = true; if (err) last = err; }
+    }
+    return sawAny ? fail(last) : missing(wayland() ? NOWAYLAND : NOX, '');
   },
   async typeText(t, enter) {
-    let [rc, , err] = await runCmd(['xdotool', 'type', '--clearmodifiers', '--delay', '5', '--', t]);
-    if (rc === 127 && wayland()) { [rc, , err] = await runCmd(['wtype', '--', t]); if (rc === 127) return missing('wtype ou xdotool', 'Wayland/X11'); }
-    else if (rc === 127) return missing(NOX, '');
-    if (rc === 0 && enter) [rc, , err] = await runCmd(['xdotool', 'key', 'Return']);
-    return rc === 0 ? [true, 'ok'] : fail(err);
+    let last = '', sawAny = false;
+    for (const backend of inputOrder()) {
+      const [cmd, input, enterCmd]: [string[], string | undefined, string[]] = backend === 'wtype'
+        ? [['wtype', '--', t], undefined, ['wtype', '-k', 'Return']]
+        : backend === 'ydotool'
+          ? [['ydotool', 'type', '--file', '-'], t, ['ydotool', 'key', '28:1', '28:0']]
+          : [['xdotool', 'type', '--clearmodifiers', '--delay', '5', '--', t], undefined, ['xdotool', 'key', 'Return']];
+      const [rc, , err] = await runCmd(cmd, input);
+      if (rc === 0) {
+        if (!enter) return [true, 'ok'];
+        const [rc2, , err2] = await runCmd(enterCmd);
+        return rc2 === 0 ? [true, 'ok'] : fail(err2);
+      }
+      if (rc !== 127) { sawAny = true; if (err) last = err; }
+    }
+    return sawAny ? fail(last) : missing(wayland() ? NOWAYLAND : NOX, '');
   },
   async media(k) {
     const m = MEDIA[k]; if (!m) return [false, 'tecla de mídia inválida'];
@@ -140,8 +211,14 @@ const linux: Platform = {
     if (rc === 0) return [true, 'ok'];
     return rc === 127 ? missing(`${m.cmds[0]![0]} (ou xdotool)`, '') : fail(last || err);
   },
-  async front() {   // X11/XWayland: classe da janela ativa (= StartupWMClass do .desktop)
-    const cls = (await out('xdotool', ['getactivewindow', 'getwindowclassname'])).trim();
+  async front() {   // classe da janela ativa (= StartupWMClass do .desktop): Wayland (hyprctl/swaymsg/kdotool) ou X11/XWayland (xdotool)
+    let cls = '';
+    if (wayland()) {
+      if (process.env.HYPRLAND_INSTANCE_SIGNATURE) cls = parseHyprFront(await out('hyprctl', ['activewindow', '-j']));
+      else if (process.env.SWAYSOCK) cls = parseSwayFront(await out('swaymsg', ['-t', 'get_tree']));
+      else if (isKde()) cls = (await out('kdotool', ['getactivewindow', 'getwindowclassname'])).trim();
+    }
+    if (!cls) cls = (await out('xdotool', ['getactivewindow', 'getwindowclassname'])).trim();
     if (!cls) return null;
     return { bundle: cls.toLowerCase(), name: cls };
   },

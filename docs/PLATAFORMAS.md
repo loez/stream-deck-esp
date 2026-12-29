@@ -10,11 +10,11 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 |---|---|---|---|
 | Abrir / fechar app | `open`, `osascript` | `Start-Process`, `CloseMainWindow` (PowerShell) | `gio launch`/`gtk-launch` (.desktop), `pkill -x` |
 | Abrir site | `open` | `Start-Process` | `xdg-open` |
-| Atalho de teclado | System Events (precisa de **Acessibilidade**) | `SendKeys` | `xdotool key` (X11/XWayland) |
-| Digitar texto | cola com Cmd+V | cola com Ctrl+V | `xdotool type` (ou `wtype` no Wayland) |
+| Atalho de teclado | System Events (precisa de **Acessibilidade**) | `SendKeys` | `xdotool key` (X11/XWayland); `wtype` ou `ydotool` (Wayland) |
+| Digitar texto | cola com Cmd+V | cola com Ctrl+V | `xdotool type` (X11/XWayland); `wtype` ou `ydotool` (Wayland) |
 | Mídia / volume | veja a tabela abaixo | `keybd_event` | `playerctl`, `pactl`/`wpctl`; reserva: teclas XF86 do `xdotool` |
 | Brilho do monitor (ação de mídia) | tecla de brilho | WMI (só tela interna de notebook) | `brightnessctl` |
-| App em foco (troca de página) | `lsappinfo` | `GetForegroundWindow` (um PowerShell residente) | `xdotool getactivewindow` (só X11/XWayland) |
+| App em foco (troca de página) | `lsappinfo` | `GetForegroundWindow` (um PowerShell residente) | `xdotool` (X11/XWayland); `kdotool` (KDE), `hyprctl` (Hyprland) ou `swaymsg` (Sway) no Wayland |
 | Lista de apps e ícones | `/Applications`, `plutil`, JXA, `sips` | atalhos do Menu Iniciar (.lnk), `System.Drawing` | arquivos `.desktop` e tema de ícones |
 | Escolher pasta / .zip | `osascript` | diálogos do Windows Forms | `zenity` ou `kdialog` (senão, colar o caminho) |
 | Abrir .zip de plugin | `ditto` (reserva: JS) | JS puro | JS puro |
@@ -27,8 +27,8 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 
 ## O que instalar
 - **Windows:** nada (PowerShell 5.1 já vem no sistema). O firewall pergunta uma vez se o app pode usar a rede privada: permita (a placa precisa).
-- **Linux:** `xdotool` (atalhos, digitar e app em foco), `playerctl` e `pactl` (mídia/volume; `wpctl` serve no PipeWire), `brightnessctl` (brilho), `zenity` (seletor de pasta), `xdg-utils`.
-  No **Wayland puro** `xdotool` só enxerga janelas XWayland: a troca automática de página e os atalhos podem não funcionar (use `wtype` para digitar). No GNOME/KDE com X11 funciona tudo.
+- **Linux:** `xdotool` (X11/XWayland), `playerctl` e `pactl` (mídia/volume; `wpctl` serve no PipeWire), `brightnessctl` (brilho), `zenity` ou `kdialog` (seletor de pasta), `xdg-utils`.
+  No **Wayland**: para atalhos e digitar texto, use `wtype` (Sway, Hyprland e compositores wlroots) ou `ydotool` com `ydotoold` rodando (funciona em todos, inclusive **KDE Plasma** e **GNOME**, que não implementam o protocolo do `wtype`). Para troca automática de página por app em foco, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) ou `swaymsg` (Sway). Quando ausentes, cai em `xdotool` para janelas XWayland.
   O ícone da bandeja precisa de uma extensão AppIndicator no GNOME. Avahi (`avahi-daemon`) ajuda o mDNS, mas não é obrigatório.
 - **macOS:** permissões de Acessibilidade (atalhos, digitar, mídia) e Rede Local, como antes.
 

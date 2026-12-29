@@ -6,7 +6,7 @@ const FRONT_TMP = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-plat-'))
 
 import { isDeepStrictEqual } from 'node:util';
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
-const { default: linux, xdotoolKey, parseDesktop, execName } = await import('../src/platform/linux.ts');
+const { default: linux, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
 const { parseHotkey, ACTIONS } = await import('../src/actions.ts');
 const { appForProfile, PROFILES } = await import('../src/blocks.ts');
@@ -31,12 +31,28 @@ eq(sendKeysString(...(hk('enter').slice(0, 2) as [string[], any])), '{ENTER}', '
 eq(sendKeysString(...(hk('ctrl+left').slice(0, 2) as [string[], any])), '^{LEFT}', 'ctrl+left -> ^{LEFT}');
 eq(sendKeysString([], ['char', '['] as any), '{[}', 'caractere especial entre chaves');
 
-console.log('\n== Linux: atalhos (xdotool)');
+console.log('\n== Linux: atalhos (xdotool, wtype e ydotool)');
 eq(xdotoolKey(...(hk('cmd+c').slice(0, 2) as [string[], any])), 'ctrl+c', 'cmd+c -> ctrl+c');
 eq(xdotoolKey(...(hk('ctrl+alt+left').slice(0, 2) as [string[], any])), 'ctrl+alt+Left', 'ctrl+alt+left -> ctrl+alt+Left');
 eq(xdotoolKey(...(hk('shift+f12').slice(0, 2) as [string[], any])), 'shift+F12', 'shift+f12 -> shift+F12');
 eq(xdotoolKey(...(hk('ctrl+[').slice(0, 2) as [string[], any])), 'ctrl+bracketleft', 'pontuação vira keysym');
 eq(xdotoolKey(...(hk('pagedown').slice(0, 2) as [string[], any])), 'Next', 'pagedown -> Next');
+eq(wtypeKeyArgs(...(hk('cmd+c').slice(0, 2) as [string[], any])), ['-M', 'ctrl', '-k', 'c', '-m', 'ctrl'], 'wtype: cmd+c');
+eq(wtypeKeyArgs(...(hk('ctrl+alt+shift+z').slice(0, 2) as [string[], any])), ['-M', 'ctrl', '-M', 'alt', '-M', 'shift', '-k', 'z', '-m', 'shift', '-m', 'alt', '-m', 'ctrl'], 'wtype: múltiplos modificadores soltos na ordem inversa');
+eq(wtypeKeyArgs(...(hk('ctrl+[').slice(0, 2) as [string[], any])), ['-M', 'ctrl', '-k', 'bracketleft', '-m', 'ctrl'], 'wtype: pontuação vira keysym');
+eq(wtypeKeyArgs(...(hk('enter').slice(0, 2) as [string[], any])), ['-k', 'Return'], 'wtype: tecla sem modificador');
+eq(ydotoolKeyArgs(...(hk('cmd+c').slice(0, 2) as [string[], any])), ['29:1', '46:1', '46:0', '29:0'], 'ydotool: cmd+c');
+eq(ydotoolKeyArgs(...(hk('ctrl+alt+left').slice(0, 2) as [string[], any])), ['29:1', '56:1', '105:1', '105:0', '56:0', '29:0'], 'ydotool: ctrl+alt+left');
+eq(ydotoolKeyArgs(...(hk('shift+f12').slice(0, 2) as [string[], any])), ['42:1', '88:1', '88:0', '42:0'], 'ydotool: shift+f12');
+eq(ydotoolKeyArgs(...(hk('enter').slice(0, 2) as [string[], any])), ['28:1', '28:0'], 'ydotool: enter');
+
+console.log('\n== Linux: app em foco no Wayland (parsers)');
+eq(parseHyprFront('{"class":"firefox","title":"Docs"}'), 'firefox', 'hyprctl: lê class');
+eq(parseHyprFront('{"class":"","initialClass":"org.kde.dolphin"}'), 'org.kde.dolphin', 'hyprctl: fallback para initialClass');
+eq(parseHyprFront('invalido'), '', 'hyprctl: JSON inválido devolve vazio');
+eq(parseSwayFront('{"nodes":[{"nodes":[{"focused":true,"app_id":"Alacritty"}]}]}'), 'Alacritty', 'swaymsg: lê app_id da janela em foco');
+eq(parseSwayFront('{"floating_nodes":[{"focused":true,"window_properties":{"class":"Steam"}}]}'), 'Steam', 'swaymsg: fallback para window_properties.class em XWayland');
+eq(parseSwayFront('{"nodes":[]}'), '', 'swaymsg: sem janela focada devolve vazio');
 
 console.log('\n== macOS: script igual ao de sempre');
 eq(keystrokeScript(...(hk('cmd+shift+4').slice(0, 2) as [string[], any])), 'tell application "System Events" to keystroke "4" using {command down, shift down}', 'cmd+shift+4');
@@ -62,8 +78,29 @@ let l = await capture(() => win.openUrl('https://exemplo.com/?a=1&b=2'));
 check(l.length === 1 && l[0]!.includes("'powershell'") && !l[0]!.includes('exemplo'), 'Windows: abrir site via PowerShell com a URL em base64', l.join('|'));
 l = await capture(() => linux.openUrl('https://exemplo.com/?a=1&b=2'));
 eq(l, ["[dryrun] ['xdg-open', 'https://exemplo.com/?a=1&b=2'] "], 'Linux: xdg-open com a URL como argumento');
-l = await capture(() => linux.hotkey(...(hk('cmd+c').slice(0, 2) as [string[], any])));
-eq(l, ["[dryrun] ['xdotool', 'key', '--clearmodifiers', 'ctrl+c'] "], 'Linux: atalho via xdotool');
+async function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void>) {
+  const prev: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(vars)) { prev[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  try { await fn(); } finally { for (const [k, v] of Object.entries(prev)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+}
+await withEnv({ XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: undefined, XDG_CURRENT_DESKTOP: undefined, KDE_FULL_SESSION: undefined }, async () => {
+  l = await capture(() => linux.hotkey(...(hk('cmd+c').slice(0, 2) as [string[], any])));
+  eq(l, ["[dryrun] ['xdotool', 'key', '--clearmodifiers', 'ctrl+c'] "], 'Linux X11: atalho via xdotool');
+  l = await capture(() => linux.typeText('oi', true));
+  eq(l, ["[dryrun] ['xdotool', 'type', '--clearmodifiers', '--delay', '5'] ", "[dryrun] ['xdotool', 'key', 'Return'] "], 'Linux X11: digitar + Enter via xdotool');
+});
+await withEnv({ XDG_SESSION_TYPE: 'wayland', XDG_CURRENT_DESKTOP: 'sway', KDE_FULL_SESSION: undefined }, async () => {
+  l = await capture(() => linux.hotkey(...(hk('cmd+c').slice(0, 2) as [string[], any])));
+  eq(l, ["[dryrun] ['wtype', '-M', 'ctrl', '-k', 'c'] "], 'Linux Wayland (wlroots): atalho via wtype');
+  l = await capture(() => linux.typeText('oi', true));
+  eq(l, ["[dryrun] ['wtype', '--', 'oi'] ", "[dryrun] ['wtype', '-k', 'Return'] "], 'Linux Wayland (wlroots): digitar + Enter via wtype');
+});
+await withEnv({ XDG_SESSION_TYPE: 'wayland', XDG_CURRENT_DESKTOP: 'KDE', KDE_FULL_SESSION: 'true' }, async () => {
+  l = await capture(() => linux.hotkey(...(hk('cmd+c').slice(0, 2) as [string[], any])));
+  eq(l, ["[dryrun] ['ydotool', 'key', '29:1', '46:1', '46:0'] "], 'Linux Wayland (KDE): atalho via ydotool');
+  l = await capture(() => linux.typeText('oi', true));
+  eq(l, ["[dryrun] ['ydotool', 'type', '--file', '-'] oi", "[dryrun] ['ydotool', 'key', '28:1', '28:0'] "], 'Linux Wayland (KDE): digitar (stdin) + Enter via ydotool');
+});
 l = await capture(() => linux.media('volup'));
 check(l.length === 1 && l[0]!.includes("'pactl'") && l[0]!.includes('+5%'), 'Linux: volume + via pactl', l.join('|'));
 l = await capture(() => linux.openApp('Firefox', ''));
