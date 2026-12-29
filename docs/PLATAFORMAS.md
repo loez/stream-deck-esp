@@ -33,6 +33,16 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 
 Quando falta uma ferramenta, o botão mostra a mensagem `instale xdotool ...` em vez de falhar sem explicar.
 
+## MiraBox N4 Pro por sistema
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Uso com o aparelho | testado | **não testado** | **não testado** |
+| Acesso USB | Monitoramento de Entrada, se o app não conseguir abrir | nada a instalar (esperado) | regra udev `tools/99-mirabox.rules` |
+| Apagar quando o computador dorme | testado | implementado, não testado | implementado, não testado |
+| Apagar com a tela bloqueada | testado | implementado, não testado | não há (o Electron não avisa o bloqueio) |
+
+Apagar no repouso e no bloqueio depende do app de desktop. Ver [N4PRO.md](N4PRO.md).
+
 ## Rodar e empacotar
 - Servidor sozinho: `node/iniciar.sh` (macOS/Linux) ou `node\iniciar.cmd` (Windows); ou `cd node && npm ci && npm start`.
 - App (bandeja): `cd app && npm ci && npm run dist` empacota **para o sistema em que roda** (saída em `app/dist/`). Os módulos nativos (`@napi-rs/canvas`) são

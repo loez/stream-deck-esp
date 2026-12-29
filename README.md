@@ -5,7 +5,7 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 
 *[Leia em português](README.pt-BR.md)*
 
-> Independent community project. Not affiliated with, endorsed or sponsored by Elgato, Corsair or Ulanzi (see [NOTICE.md](NOTICE.md)).
+> Independent community project. Not affiliated with, endorsed or sponsored by Elgato, Corsair, Ulanzi or MiraBox (see [NOTICE.md](NOTICE.md)).
 
 ## What it does
 - **Buttons with image and name**, in a grid from 2×2 up to 8×6 (what fits depends on the screen size, so fingers can hit them). Buttons can be merged into bigger ones and can show animated GIFs.
@@ -19,6 +19,15 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 - **Standalone mode:** if the computer is off, the board shows a desk clock/weather and still runs webhook / Home Assistant / MQTT buttons by itself.
 - **USB cable mode** (HTTP tunnelled over the serial port) as an alternative to Wi-Fi.
 - **Plugins** (own `*.deckplugin` format; Ulanzi Studio plugins can be imported for compatibility), backup/restore of the whole setup, UI in English and Brazilian Portuguese.
+
+## MiraBox N4 Pro (experimental)
+Besides the ESP32 boards, the same app drives the **MiraBox N4 Pro**, a commercial USB deck, without the official software. The ESP board and the N4 can run together, each with its own pages and profiles.
+- **10 keys** with image, tap action and hold action.
+- **Touch strip** with 4 zones (they show the knobs' state or act as buttons) and swipe to change page.
+- **4 knobs** with LEDs: system or Spotify/Apple Music volume (macOS), brightness, timeline, per-direction actions, page switching, plugins.
+- Turns off when the computer sleeps or the screen is locked.
+
+Tested on macOS only. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.4.0 on ([how to use](docs/en/INSTALL.md#mirabox-n4-pro)). Full usage and references: [docs/en/N4PRO.md](docs/en/N4PRO.md).
 
 ## How it works
 ```
