@@ -5,14 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DATA, UPLOADS } from './env.ts';
-import { Store, emptyButton, newPage, loadCfg, STRIDE } from './config.ts';
+import { Store, emptyButton, newPage, loadCfg, defaultCfg, STRIDE } from './config.ts';
+import { CTL_BASE } from './layout.ts';
 import type { Config, Page, Button } from './config.ts';
-import { DEFAULT_SETTINGS, DEFAULT_SCREEN, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
+import { DEFAULT_SETTINGS, DEFAULT_SCREEN, N4_SETTINGS, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
 import type { Settings, Screen } from './settings.ts';
 
 const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color);
 export type NoFit = { page: string; need: number; have: number };
 export type Adapted = { cfg: Config; moved: number } | { nofit: NoFit[] };
+
+/** Recoloca a faixa dos controles (slots >= CTL_BASE) numa página refeita. */
+function keepControls(pg: Page, ctl: Button[]): void { if (!ctl.length) return; while (pg.buttons.length < CTL_BASE) pg.buttons.push(emptyButton()); pg.buttons.length = CTL_BASE; pg.buttons.push(...ctl); }
 
 /** Monta a configuração para a grade `tgt`: páginas cujos botões já cabem ficam como estão; nas outras, os botões com conteúdo são reposicionados em ordem,
  *  ocupando o primeiro espaço livre (botões juntados são reduzidos se preciso). Não altera `cfg`. Se algum botão não couber, devolve onde faltou lugar. */
@@ -23,14 +27,16 @@ export function adaptConfig(cfg: Config, tgt: Settings): Adapted {
   const grow = (pg: Page) => { while (pg.buttons.length < slots) pg.buttons.push(emptyButton()); };
   let moved = 0;
   for (const pg of out.pages) {
-    const items = pg.buttons.map((b, slot) => ({ b, slot })).filter((x) => used(x.b));
+    const items = pg.buttons.map((b, slot) => ({ b, slot })).filter((x) => x.slot < CTL_BASE && used(x.b));   // controles (slots >= CTL_BASE) não entram no encaixe
     if (pg.dock) {   // a barra fixa guarda os botões numa linha (ou coluna) da página dela
       const horiz = dk?.pos === 'bottom' || dk?.pos === 'top', n = horiz ? cols : rows, pos = (slot: number) => (horiz ? slot : slot / STRIDE);
       const ok = items.every((x) => Number.isInteger(pos(x.slot)) && pos(x.slot) < n);
       if (ok) { grow(pg); continue; }
       if (items.length > n) { nofit.push({ page: pg.name, need: items.length, have: n }); continue; }
+      const ctl = pg.buttons.slice(CTL_BASE);
       pg.buttons = Array.from({ length: slots }, emptyButton);
       items.forEach((x, j) => { const b = x.b; delete b.span; pg.buttons[horiz ? j : j * STRIDE] = b; moved++; });
+      keepControls(pg, ctl);
       continue;
     }
     const fits = items.every(({ b, slot }) => { const c = slot % STRIDE, r = Math.floor(slot / STRIDE), s = b.span ?? { c: 1, r: 1 }; return c + s.c <= cols && r + s.r <= rows && !blocked.has(r * cols + c); });
@@ -52,7 +58,8 @@ export function adaptConfig(cfg: Config, tgt: Settings): Adapted {
       buttons[at.row * STRIDE + at.col] = b; moved++;
     }
     if (fail) { nofit.push({ page: pg.name, need: items.length, have: cols * rows - blocked.size }); continue; }
-    pg.buttons = buttons;
+    const ctl = pg.buttons.slice(CTL_BASE);
+    pg.buttons = buttons; keepControls(pg, ctl);
   }
   return nofit.length ? { nofit } : { cfg: out, moved };
 }
@@ -73,6 +80,8 @@ export class Profiles {
   reg: Registry; notice: Notice | null = null;
   private regFile: string;
   readonly store: Store; readonly dir: string;
+  /** Imagens usadas fora destes perfis (os outros aparelhos; workspaces.ts): uploads/ é compartilhada. */
+  extraUsed: () => Set<string> = () => new Set();
   constructor(store: Store, dir: string = DATA) {
     this.store = store; this.dir = dir;
     this.regFile = path.join(dir, 'profiles.json');
@@ -91,14 +100,17 @@ export class Profiles {
   /** Dados de um perfil (o ativo vem da memória, os outros do disco). */
   read(id: string): { cfg: Config; settings: Settings } {
     if (id === this.reg.active) return { cfg: this.store.cfg, settings: this.store.settings };
-    const f = this.files(id), settings = { ...loadSettings(f.settings), ...(this.store.settings.lang ? { lang: this.store.settings.lang } : {}) };
-    return { cfg: loadCfg(f.cfg, slotCount(settings)), settings };
+    const f = this.files(id), settings = { ...loadSettings(f.settings, this.store.layout?.model), ...(this.store.settings.lang ? { lang: this.store.settings.lang } : {}) };
+    return { cfg: loadCfg(f.cfg, slotCount(settings), this.storeOpts()), settings };
   }
   list() {
     return this.reg.profiles.map((p) => { const d = this.read(p.id); return { id: p.id, name: p.name, active: p.id === this.reg.active, screen: boardKey(d.settings.screen), grid: `${d.settings.cols}x${d.settings.rows}`, pages: d.cfg.pages.filter((x) => !x.dock && x.parent === undefined).length, boards: Object.entries(this.reg.boards).filter(([, id]) => id === p.id).map(([k]) => k) }; });
   }
-  /** Todos os arquivos de imagem usados por perfis (para a limpeza de sobras não apagar imagens de outro perfil). */
-  usedImages(): Set<string> { const s = new Set<string>(); for (const p of this.reg.profiles) for (const pg of this.read(p.id).cfg.pages) for (const b of pg.buttons) if (b.image) s.add(b.image); return s; }
+  private storeOpts() { return { ...(this.store.layout ? { layout: this.store.layout } : {}), idBase: this.store.idBase }; }
+  /** Todos os arquivos de imagem em uso, por estes perfis e pelos outros aparelhos (a limpeza de sobras não pode apagar nenhum). */
+  usedImages(): Set<string> { const s = this.ownImages(); for (const f of this.extraUsed()) s.add(f); return s; }
+  /** Só os arquivos de imagem destes perfis. */
+  ownImages(): Set<string> { const s = new Set<string>(); for (const p of this.reg.profiles) for (const pg of this.read(p.id).cfg.pages) for (const b of pg.buttons) if (b.image) s.add(b.image); return s; }
 
   private uniqueName(base: string): string { let n = base, i = 2; while (this.reg.profiles.some((p) => p.name === n)) n = `${base} ${i++}`; return n; }
   /** Grava um perfil novo e devolve o id. As imagens enviadas são copiadas (cada perfil tem os próprios arquivos). */
@@ -114,6 +126,7 @@ export class Profiles {
   }
   /** Grades candidatas para a tela `sc`, da mais confortável à maior que o tamanho mínimo do dedo permite (telas bem maiores que a de origem usam só a maior). */
   private candidates(base: Settings, sc: Screen): Settings[] {
+    if (this.store.layout) return [{ ...base, ...N4_SETTINGS, font: base.font, lang: base.lang }];
     const lim = limitsFor(sc), font = Math.min(Math.max(base.font, lim.font[0]), lim.font[1]), mk = (cols: number, rows: number): Settings => ({ ...base, screen: sc, cols, rows, font });
     if (sc.w * sc.h > base.screen.w * base.screen.h) return [mk(lim.cols[1], lim.rows[1])];
     const cmf = mk(Math.min(base.cols, defaultGrid(sc).cols), Math.min(base.rows, defaultGrid(sc).rows)), max = mk(Math.min(base.cols, lim.cols[1]), Math.min(base.rows, lim.rows[1]));
@@ -121,7 +134,7 @@ export class Profiles {
   }
   /** Encaixa uma configuração (importada) na grade da placa `sc`: usa a grade do próprio `base` se a tela comporta; senão tenta a confortável e a maior permitida. Não grava nada. */
   fit(cfg: Config, base: Settings, sc: Screen): { cfg: Config; settings: Settings; moved: number } | { nofit: NoFit[] } {
-    const lim = limitsFor(sc), own: Settings = { ...base, screen: sc, font: Math.min(Math.max(base.font, lim.font[0]), lim.font[1]) };
+    const lim = limitsFor(sc, this.store.layout?.model), own: Settings = { ...base, screen: sc, font: Math.min(Math.max(base.font, lim.font[0]), lim.font[1]), ...(this.store.layout ? { cols: N4_SETTINGS.cols, rows: N4_SETTINGS.rows, status: false, model: this.store.layout.model } : {}) };
     const list = base.cols <= lim.cols[1] && base.rows <= lim.rows[1] ? [own] : this.candidates(own, sc); let last: NoFit[] = [];
     for (const s of list) { const r = adaptConfig(cfg, s); if (!('nofit' in r)) return { cfg: r.cfg, settings: s, moved: r.moved }; last = r.nofit; }
     return { nofit: last };
@@ -132,6 +145,7 @@ export class Profiles {
   }
   /** Perfil vazio já no tamanho da tela. */
   createEmpty(name: string, sc: Screen): string {
+    if (this.store.layout) { const settings: Settings = { ...N4_SETTINGS, lang: this.store.settings.lang }; return this.write(name, defaultCfg(slotCount(settings), this.storeOpts()), settings); }
     const { cols, rows } = defaultGrid(sc), settings: Settings = { ...DEFAULT_SETTINGS, lang: this.store.settings.lang, screen: sc, cols, rows, font: Math.min(Math.max(DEFAULT_SETTINGS.font, limitsFor(sc).font[0]), limitsFor(sc).font[1]) };
     return this.write(name, { rev: 1, next_id: 2, current: 1, pages: [newPage(1, 'Principal', slotCount(settings))], stride: STRIDE }, settings);
   }

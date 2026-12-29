@@ -1,0 +1,18 @@
+// Toque num botão (placa ESP ou N4): executa a ação (ou a de segurar), registra o último toque, volta da subpasta "autoBack" e monta o aviso curto.
+import { runAction, toastFor } from './actions.ts';
+import type { Store } from './config.ts';
+
+export type LastPress = { i: number; ok: boolean; msg: string; t: number };
+export type PressResult = { ok: boolean; msg: string; quiet: boolean; toast: string };   // quiet: navegação que deu certo (não mostrar aviso)
+const last = new WeakMap<Store, LastPress>();
+export const lastPressOf = (store: Store): LastPress | null => last.get(store) ?? null;
+
+/** opts.hold = segurado; opts.index = número do botão no aparelho (o que aparece no log e no /api/status; padrão: o slot). */
+export async function press(store: Store, pid: number, slot: number, opts: { hold?: boolean; index?: number } = {}): Promise<PressResult> {
+  const index = opts.index ?? slot, kind = store.getButton(pid, slot)?.action?.type, quiet = kind === 'page' || kind === 'folder';
+  const [ok, msg] = await runAction(store, pid, slot, opts.hold); last.set(store, { i: index, ok, msg, t: Date.now() / 1000 });
+  const here = store.getPage(pid);   // subpasta com "voltar automaticamente": depois de uma ação de verdade, volta à página de origem
+  if (ok && here?.autoBack && here.parent !== undefined && store.getPage(here.parent) && kind !== 'page' && kind !== 'folder' && store.cfg.current === pid) store.switchTo(here.parent, false);
+  console.log(`[botao ${index}] ${ok ? 'ok' : 'ERRO'} ${!ok ? msg : ''}`);
+  return { ok, msg, quiet: quiet && ok, toast: toastFor(store, pid, slot, ok, msg) };
+}

@@ -36,6 +36,8 @@ const EN = {
   'Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.': 'It is probably the project\'s node/iniciar.sh. I can open its window, or you can close that one and open the app again.',
   'O servidor não iniciou': 'The server did not start', 'Veja o log em:\n{log}': 'See the log at:\n{log}',
   'Iniciando…': 'Starting…', 'Servidor parado': 'Server stopped', 'Placa conectada ({ip})': 'Board connected ({ip})', 'Placa aguardando pareamento': 'Board waiting to pair', 'Aguardando a placa': 'Waiting for the board',
+  'MiraBox N4 Pro conectado': 'MiraBox N4 Pro connected', 'MiraBox N4 Pro: procurando': 'MiraBox N4 Pro: searching', 'MiraBox N4 Pro: desligado': 'MiraBox N4 Pro: off',
+  'MiraBox N4 Pro: feche o programa oficial (Stream Dock)': 'MiraBox N4 Pro: close the official app (Stream Dock)', 'MiraBox N4 Pro: USB indisponível': 'MiraBox N4 Pro: USB unavailable',
   'Abrir Stream Deck ESP': 'Open Stream Deck ESP', 'Parear a placa (90 s)': 'Pair the board (90 s)', 'Abrir ao ligar o Mac': 'Open when the Mac starts', 'Abrir ao iniciar o sistema': 'Open at system startup',
   'Mostrar a pasta de dados': 'Show the data folder', 'Mostrar o log do servidor': 'Show the server log', 'Sair do Stream Deck ESP': 'Quit Stream Deck ESP',
 };
@@ -78,7 +80,7 @@ const post = (p) => new Promise((resolve) => { const r = http.request({ host: '1
 const waitServer = async (ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await get('/api/status'); if (r && r.status === 200) return true; await new Promise((s) => setTimeout(s, 250)); } return false; };
 
 function startServer() {
-  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
   child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe'] });
   log(`servidor iniciado (pid ${child.pid})`);
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logStream.write(d));
@@ -121,7 +123,8 @@ function openWindow() {
 }
 
 // ---------- ícone da barra de menu ----------
-let tray = null, shown = '', status = { connected: false, key: 'Iniciando…' };
+let tray = null, shown = '', status = { connected: false, key: 'Iniciando…' }, n4Key = '';   // n4Key: linha do MiraBox N4 (vazia = nunca visto)
+const N4_STATES = { connected: 'MiraBox N4 Pro conectado', searching: 'MiraBox N4 Pro: procurando', off: 'MiraBox N4 Pro: desligado', busy: 'MiraBox N4 Pro: feche o programa oficial (Stream Dock)', unavailable: 'MiraBox N4 Pro: USB indisponível' };
 function trayIcon() {
   if (process.platform === 'darwin') {   // modelo (só o alfa importa): o macOS pinta conforme o tema
     const img = nativeImage.createFromPath(path.join(__dirname, 'build', 'trayTemplate.png'));
@@ -137,6 +140,7 @@ function buildMenu() {
   return Menu.buildFromTemplate([
     { label: L('Abrir Stream Deck ESP'), click: openWindow },
     { label: statusText(), enabled: false },
+    ...(n4Key ? [{ label: L(n4Key), enabled: false }] : []),
     { type: 'separator' },
     { label: L('Parear a placa (90 s)'), click: async () => { await post('/api/pairing/start'); openWindow(); } },
     { label: process.platform === 'darwin' ? L('Abrir ao ligar o Mac') : L('Abrir ao iniciar o sistema'), type: 'checkbox', checked: login, enabled: app.isPackaged && process.platform !== 'linux', click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked, openAsHidden: true }) },
@@ -148,11 +152,13 @@ function buildMenu() {
   ]);
 }
 async function refreshStatus() {
-  const r = await get('/api/status', 1200);
+  const [r, devs] = await Promise.all([get('/api/status', 1200), get('/api/devices', 1200)]);
+  const n4 = Array.isArray(devs?.json) ? devs.json.find((d) => d.id === 'n4') : null;   // só aparece depois que o N4 foi visto
+  n4Key = (n4 && N4_STATES[n4.status?.state]) || '';
   const s = r && r.json;
   status = !s ? { connected: false, key: 'Servidor parado' } : s.connected ? { connected: true, key: 'Placa conectada ({ip})', vars: { ip: s.board_ip } } : s.unpaired_ip ? { connected: false, key: 'Placa aguardando pareamento' } : { connected: false, key: 'Aguardando a placa' };
-  const now = lang() + '|' + statusText();   // o idioma entra na comparação: trocar de idioma refaz o menu
-  if (tray && now !== shown) { shown = now; tray.setToolTip(`Stream Deck ESP: ${statusText()}`); tray.setContextMenu(buildMenu()); }   // só refaz o menu se mudou (um menu aberto não fecha)
+  const now = lang() + '|' + statusText() + '|' + n4Key;   // o idioma entra na comparação: trocar de idioma refaz o menu
+  if (tray && now !== shown) { shown = now; tray.setToolTip([`Stream Deck ESP: ${statusText()}`, n4Key && L(n4Key)].filter(Boolean).join('\n')); tray.setContextMenu(buildMenu()); }   // só refaz o menu se mudou (um menu aberto não fecha)
 }
 
 // ---------- ciclo de vida ----------

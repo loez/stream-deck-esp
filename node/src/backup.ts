@@ -7,6 +7,8 @@ import { UPLOADS } from './env.ts';
 import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
 import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, DOCK_POS } from './config.ts';
 import type { Action, Button, Config, Page, Store } from './config.ts';
+import { TOTAL_SLOTS, controlOf } from './layout.ts';
+import type { DeviceLayout } from './layout.ts';
 
 export const BACKUP_FORMAT = 'streamdeck-esp-backup';
 const IMG = /^p\d+_b\d+_\d+\.(png|gif)$/;
@@ -38,7 +40,7 @@ export function exportBackup(store: Store, secrets: boolean, profile?: BackupPro
 }
 
 /** Confere o arquivo e devolve a configuração limpa + as imagens; lança Error com a razão (em português). */
-export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: Record<string, Buffer>; settings: Record<string, unknown>; profile: Partial<BackupProfile> } {
+export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | null = null): { cfg: Config; files: Record<string, Buffer>; settings: Record<string, unknown>; profile: Partial<BackupProfile> } {
   const d = raw as any;
   if (!d || typeof d !== 'object' || d.format !== BACKUP_FORMAT) throw new Error('este arquivo não é um backup do Stream Deck ESP');
   if (d.version !== 1) throw new Error('versão de backup não suportada');
@@ -49,7 +51,8 @@ export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: 
   for (const p of c.pages) {
     if (!p || !Number.isInteger(p.id) || p.id < 1 || ids.has(p.id) || !Array.isArray(p.buttons)) throw new Error('página inválida no backup');
     ids.add(p.id);
-    const buttons: Button[] = (from !== STRIDE ? restride(p.buttons, from, STRIDE) : p.buttons).slice(0, MAX_SLOTS).map((b: any): Button => {
+    const buttons: Button[] = (from !== STRIDE ? restride(p.buttons, from, STRIDE) : p.buttons).slice(0, layout ? TOTAL_SLOTS : MAX_SLOTS).map((b: any, slot: number): Button => {
+      const ctx = layout ? { kind: controlOf(slot).kind } : undefined;
       const o = emptyButton();
       if (!b || typeof b !== 'object') return o;
       o.label = typeof b.label === 'string' ? b.label.slice(0, 30) : '';
@@ -58,13 +61,13 @@ export function parseBackup(raw: unknown, slots: number): { cfg: Config; files: 
       if (b.span && Number.isInteger(b.span.c) && Number.isInteger(b.span.r) && b.span.c >= 1 && b.span.r >= 1 && b.span.c <= 8 && b.span.r <= 6) o.span = { c: b.span.c, r: b.span.r };
       if (b.action && typeof b.action === 'object') {
         if (b.action.type === 'plugin') o.action = b.action as Action;   // o host de plugins confere; sem o plugin instalado a ação fica inerte
-        else { try { o.action = cleanAction(b.action); } catch (e) { if (!(e instanceof ValueError)) throw e; o.action = null; } }
+        else { try { o.action = cleanAction(b.action, false, ctx); } catch (e) { if (!(e instanceof ValueError)) throw e; o.action = null; } }
       }
-      if (b.alt && typeof b.alt === 'object' && !NO_HOLD.includes(b.alt.type) && b.alt.type !== 'plugin') { try { const al = cleanAction(b.alt); if (al) o.alt = al; } catch (e) { if (!(e instanceof ValueError)) throw e; } }
+      if (b.alt && typeof b.alt === 'object' && ctx?.kind !== 'dial' && ctx?.kind !== 'swipe' && !NO_HOLD.includes(b.alt.type) && b.alt.type !== 'plugin') { try { const al = cleanAction(b.alt, false, ctx); if (al) o.alt = al; } catch (e) { if (!(e instanceof ValueError)) throw e; } }
       o.imgrev = randomInt(1, 2 ** 30);   // versão nova: o cache de imagens e a placa não confundem com as de antes
       return o;
     });
-    while (buttons.length < slots) buttons.push(emptyButton());
+    while (buttons.length < (layout ? TOTAL_SLOTS : slots)) buttons.push(emptyButton());
     const pg: Page = { id: p.id, name: typeof p.name === 'string' && p.name.trim() ? p.name.slice(0, 20) : `Página ${p.id}`, buttons };
     if (Array.isArray(p.apps)) pg.apps = p.apps.filter((a: any) => a && typeof a.name === 'string' && typeof a.bundle === 'string').slice(0, 10).map((a: any) => ({ name: a.name.slice(0, 100), bundle: a.bundle.slice(0, 200) }));
     if (Number.isInteger(p.parent)) pg.parent = p.parent;

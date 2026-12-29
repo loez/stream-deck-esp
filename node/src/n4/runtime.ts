@@ -1,0 +1,453 @@
+// Comportamento do N4: eventos do aparelho -> ações; configuração -> imagens e LEDs. Sem HTTP.
+// Knobs: nada depende do "soltar" (há firmware que só manda o apertar). Sem precisar esperar, a ação sai no apertar; quando o knob tem ação de segurar
+// ou de girar apertado, espera até HOLD_MS. Só depois de o aparelho mandar um "soltar" de knob é que segurar vale como segurar.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createCanvas } from '@napi-rs/canvas';
+import { execStep } from '../actions.ts';
+import { decodeGif, pickFrames } from '../anim.ts';
+import type { GifFrames } from '../anim.ts';
+import { press } from '../press.ts';
+import { turn, bindDisplay } from '../dial.ts';
+import { levelOf, sliderVer } from '../slider.ts';
+import { stateOf, stateTag } from '../state.ts';
+import { hooks } from '../hooks.ts';
+import type { Result } from '../hooks.ts';
+import { toastFor } from '../actions.ts';
+import { tr } from '../i18n.ts';
+import { UPLOADS } from '../env.ts';
+import { CTL, keySlot } from '../layout.ts';
+import { renderSurface, showsKnob, drawToast, drawLabel, drawStateDot, toCanvas, rgbOf, displays, ACCENT, ALERT, BG } from './surface.ts';
+import type { KnobInfo, Toast } from './surface.ts';
+import type { Workspace } from '../workspaces.ts';
+import type { DeckDevice, DeviceEvent, PluginApi, Rgba, Surface, Timers } from './types.ts';
+
+export type RuntimeOpts = { host: PluginApi | null; now?: () => number; timers?: Timers };
+export const HOLD_MS = 600, TURN_MS = 30, TICK_MS = 90, TOAST_MS = 1500;
+const STUCK_MS = 10_000;          // "soltar" perdido: esquece o controle apertado
+const PLUGIN_UP_MS = 300;         // aparelho sem "soltar": o plugin recebe o soltar logo depois
+const WAKE_GESTURE_MS = 800;      // o toque que acorda não pode virar também um clique/deslizar
+const ANIM_PER_TICK = 3;          // ~30 quadros/s somando todas as telas
+const ANIM_MIN_DELAY = 100, ANIM_MAX_FRAMES = 64;
+
+type Timer = ReturnType<typeof setTimeout>;
+type KeyHeld = { pid: number; slot: number; plugin: boolean; fired: boolean; timer?: Timer };
+type DialHeld = { pid: number; plugin: boolean; fired: boolean; turned: boolean; timer?: Timer };
+type Turn = { pid: number; delta: number; held: boolean };
+type Shown = { s: Surface; pid: number; slot: number } | { s: Surface; pid: null; slot: number };
+type Anim = { sig: string; gif: GifFrames; upload: boolean; idx: number[]; delay: number[]; frame: number; next: number; cache: Map<number, Rgba>; pid: number; slot: number; s: Surface; toast?: Toast };
+
+const keyOf = (s: Surface) => `${s.kind}${s.i}`;
+const SURFACES: Surface[] = [...Array.from({ length: 10 }, (_, i): Surface => ({ kind: 'key', i })), ...Array.from({ length: 4 }, (_, i): Surface => ({ kind: 'zone', i }))];
+const gifCache = new Map<string, GifFrames | null>();
+function uploadGif(file: string): { gif: GifFrames; sig: string } | null {
+  let mtime: number; try { mtime = fs.statSync(file).mtimeMs; } catch { return null; }
+  const sig = `${file}:${mtime}`;
+  if (!gifCache.has(sig)) {
+    let g: GifFrames | null = null; try { g = decodeGif(fs.readFileSync(file)); } catch { /* GIF inválido: fica a imagem parada */ }
+    gifCache.set(sig, g); while (gifCache.size > 8) gifCache.delete(gifCache.keys().next().value!);
+  }
+  const gif = gifCache.get(sig); return gif ? { gif, sig } : null;
+}
+
+export class Runtime {
+  readonly ws: Workspace; readonly device: DeckDevice; readonly opts: RuntimeOpts;
+  private now: () => number;
+  private timers: Timers;
+  private running = false;
+  private interval?: ReturnType<typeof setInterval>;
+  private keys = new Map<number, KeyHeld>();
+  private dials = new Map<number, DialHeld>();
+  private releaseSeen = false;                       // o aparelho manda "soltar" de knob?
+  private turns = new Map<number, Turn[]>();
+  private turnTimers = new Map<number, Timer>();
+  private turning = new Set<number>();
+  private pending = new Set<Promise<unknown>>();
+  private toasts = new Map<string, Toast & { pid: number; until: number }>();
+  private levels = new Map<string, KnobInfo & { until: number }>();   // "pid:knob" -> o que o último giro devolveu
+  private hashes = new Map<string, string>();
+  private anims = new Map<string, Anim>();
+  private lastSig = '';
+  private lastLeds = '';
+  private lastDisplay = '';
+  private dirty = true;
+  private job: Promise<void> | null = null;
+  private animTurn = 0;
+  private lastInput = 0;
+  private asleep = false;
+  private gestureUntil = 0;
+
+  constructor(ws: Workspace, device: DeckDevice, opts: RuntimeOpts) {
+    this.ws = ws; this.device = device; this.opts = opts;
+    bindDisplay(ws.store, ws.display!); displays.set(ws.store, ws.display!);   // o knob de brilho mexe no aparelho; a prévia mostra o valor
+    this.now = opts.now ?? (() => Date.now());
+    this.timers = opts.timers ?? { setTimeout, clearTimeout, setInterval, clearInterval };
+  }
+
+  /** Liga os eventos e o laço de desenho; pinta tudo. */
+  start(): void {
+    if (this.running) return;
+    this.running = true; this.lastInput = this.now(); this.dirty = true;
+    this.device.on((e) => { if (this.running) { try { this.input(e); } catch (err) { console.error('[n4] entrada', err); } } });
+    this.interval = this.timers.setInterval(() => this.tick(), TICK_MS); (this.interval as { unref?: () => void })?.unref?.();
+    this.tick();
+  }
+
+  /** Para os temporizadores (não fecha o aparelho: quem abriu fecha). */
+  async stop(): Promise<void> {
+    if (!this.running) return;
+    this.running = false;
+    this.timers.clearInterval(this.interval);
+    this.releaseAll();
+    for (const t of this.turnTimers.values()) this.clear(t);
+    this.turns.clear(); this.turnTimers.clear(); this.anims.clear();
+    if (this.job) { let t: Timer | undefined; await Promise.race([this.job, new Promise<void>((r) => { t = setTimeout(r, 500); })]); clearTimeout(t); }   // aparelho travado não segura a saída
+  }
+
+  /** Solta o que ficou apertado SEM executar ação nenhuma. */
+  private releaseAll(): void {
+    for (const k of this.keys.values()) { this.clear(k.timer); if (k.plugin) this.opts.host?.pluginKey(k.pid, k.slot, false, true); }
+    this.keys.clear();
+    for (const i of [...this.dials.keys()]) this.dropDial(i, true);
+  }
+
+  /** Espera o que está em andamento (entradas e desenho) terminar: para testes. */
+  async flush(): Promise<void> {
+    for (;;) {
+      for (const [i, t] of [...this.turnTimers]) { this.clear(t); this.turnTimers.delete(i); this.runTurns(i); }
+      if (this.pending.size) { await Promise.allSettled([...this.pending]); continue; }
+      if (this.job) { await this.job; continue; }
+      this.tick();
+      if (!this.job && !this.pending.size) return;
+    }
+  }
+
+  // ---------- entradas ----------
+  private get store() { return this.ws.store; }
+  private clear(t: Timer | undefined): void { if (t !== undefined) this.timers.clearTimeout(t); }
+  private later(fn: () => void, ms: number): Timer { return this.timers.setTimeout(() => { try { fn(); } catch (e) { console.error('[n4]', e); } }, ms); }
+  private track(p: Promise<unknown>): void {
+    const q = p.catch((e) => console.error('[n4]', e)).finally(() => this.pending.delete(q)); this.pending.add(q);
+  }
+
+  private input(e: DeviceEvent): void {
+    const now = this.now(); this.lastInput = now;
+    if (this.asleep) {   // qualquer entrada só acorda; o resto do gesto é engolido
+      if (e.t === 'dialPress' && (e.down ? e.release : !e.synthetic)) this.releaseSeen = true;
+      if ((e.t === 'key' || e.t === 'dialPress') && !e.down) return;
+      if (e.t === 'touch') this.gestureUntil = now + WAKE_GESTURE_MS;
+      this.wake(); return;
+    }
+    if (now < this.gestureUntil && (e.t === 'zoneTap' || e.t === 'swipe' || e.t === 'touch')) return;
+    switch (e.t) {
+      case 'key': if (e.i >= 0 && e.i < 10) { if (e.down) this.keyDown(e.i); else this.keyUp(e.i); } break;
+      case 'zoneTap': if (e.i >= 0 && e.i < 4) this.zoneTap(e.i); break;
+      case 'swipe': this.swipe(e.dir); break;
+      case 'dialPress': if (e.i >= 0 && e.i < 4) { if (e.down) { if (e.release) this.releaseSeen = true; this.dialDown(e.i); } else this.dialUp(e.i, !!e.synthetic); } break;
+      case 'dialTurn': if (e.i >= 0 && e.i < 4 && e.delta) this.dialTurn(e.i, e.delta); break;
+      case 'touch': break;   // informativo
+    }
+  }
+
+  /** Executa a ação do botão e mostra o aviso em `on` (null = só avisa se der erro, no primeiro trecho). */
+  private press(pid: number, slot: number, hold: boolean, on: Surface | null, index?: number): void {
+    this.track((async () => {
+      const r = await press(this.store, pid, slot, { hold, ...(index === undefined ? {} : { index }) });
+      if (!r.ok && r.toast) this.toast(on ?? { kind: 'zone', i: 0 }, pid, { text: r.toast, err: true });   // sucesso não vira mensagem: a tela só avisa o que deu errado
+      this.dirty = true; this.tick();
+    })());
+  }
+
+  private toast(s: Surface, pid: number, t: Toast): void {
+    const on = s.kind === 'zone' ? this.store.cfg.current : this.store.boardSource(s.i)?.pid ?? pid;   // a tela agora pode ser outra (pasta que volta sozinha)
+    this.toasts.set(keyOf(s), { ...t, pid: on, until: this.now() + TOAST_MS }); this.dirty = true;
+  }
+
+  /** Resposta de um plugin: só o erro vira aviso. */
+  private pluginToast(s: Surface, pid: number, slot: number, [ok, msg]: Result): void {
+    if (ok || !this.store.getButton(pid, slot)) return;
+    this.toast(s, pid, { text: toastFor(this.store, pid, slot, ok, msg), err: true }); this.tick();
+  }
+
+  private autoBack(pid: number): void {
+    const here = this.store.getPage(pid);
+    if (here?.autoBack && here.parent !== undefined && this.store.getPage(here.parent) && this.store.cfg.current === pid) this.store.switchTo(here.parent, false);
+  }
+
+  private keyDown(i: number): void {
+    const old = this.keys.get(i); if (old) { this.clear(old.timer); if (old.plugin) this.opts.host?.pluginKey(old.pid, old.slot, false, true); }
+    this.keys.delete(i);
+    const src = this.store.boardSource(i); if (!src) return;
+    const b = this.store.getButton(src.pid, src.slot); if (!b) return;
+    const k: KeyHeld = { pid: src.pid, slot: src.slot, plugin: !!this.opts.host && b.action?.type === 'plugin' && !b.alt, fired: false };
+    this.keys.set(i, k);
+    if (k.plugin) this.opts.host!.pluginKey(k.pid, k.slot, true);
+    else if (b.alt) k.timer = this.later(() => { k.fired = true; this.press(k.pid, k.slot, true, { kind: 'key', i }, i); }, HOLD_MS);
+    else { k.fired = true; this.press(k.pid, k.slot, false, { kind: 'key', i }, i); }   // sem ação de segurar não há o que esperar: age já no aperto
+  }
+
+  private keyUp(i: number): void {
+    const k = this.keys.get(i); if (!k) return;
+    this.keys.delete(i); this.clear(k.timer);
+    if (k.plugin) {
+      const host = this.opts.host!;
+      host.pluginKey(k.pid, k.slot, false);
+      const answer = host.pluginPress(k.pid, k.slot);   // logo depois do soltar: devolve o aviso do plugin sem repetir o `run`
+      this.track((async () => { const r = await answer; this.pluginToast({ kind: 'key', i }, k.pid, k.slot, r); if (r[0]) this.autoBack(k.pid); this.dirty = true; this.tick(); })());
+    }
+    else if (!k.fired) this.press(k.pid, k.slot, false, { kind: 'key', i }, i);
+  }
+
+  private zoneTap(i: number): void {
+    const pid = this.store.cfg.current, slot = CTL.zone + i;
+    if (this.store.getButton(pid, slot)?.action) { this.press(pid, slot, false, { kind: 'zone', i }); return; }
+    const dp = CTL.dialPress + i;   // trecho sem ação = o aperto do knob de baixo
+    if (this.store.getButton(pid, dp)?.action) this.press(pid, dp, false, { kind: 'zone', i });
+    else if (this.opts.host && this.store.getButton(pid, CTL.dial + i)?.action?.type === 'plugin') {
+      const host = this.opts.host;
+      this.track((async () => { await host.pluginDial(pid, CTL.dial + i, { t: 'down' }); this.pluginToast({ kind: 'zone', i }, pid, CTL.dial + i, await host.pluginDial(pid, CTL.dial + i, { t: 'up' })); })());
+    }
+  }
+
+  private swipe(dir: 'left' | 'right'): void {
+    const pid = this.store.cfg.current, slot = CTL.swipe + (dir === 'left' ? 0 : 1);
+    if (this.store.getButton(pid, slot)?.action) { this.press(pid, slot, false, null); return; }
+    this.track((async () => { await execStep({ type: 'page', op: dir === 'left' ? 'next' : 'prev' }, { store: this.store }); this.dirty = true; this.tick(); })());
+  }
+
+  private dialDown(i: number): void {
+    this.dropDial(i);
+    const pid = this.store.cfg.current, dp = this.store.getButton(pid, CTL.dialPress + i), a = this.store.getButton(pid, CTL.dial + i)?.action;
+    const host = this.opts.host, plugin = !!host && a?.type === 'plugin' && !dp?.action;
+    const d: DialHeld = { pid, plugin, fired: false, turned: false };
+    this.dials.set(i, d);
+    if (plugin) {
+      this.track(host!.pluginDial(pid, CTL.dial + i, { t: 'down' }));
+      d.timer = this.later(() => this.dropDial(i, this.releaseSeen), this.releaseSeen ? STUCK_MS : PLUGIN_UP_MS);   // "soltar" perdido não executa nada
+      return;
+    }
+    const needsRelease = !!dp?.alt || (a?.type === 'rotate' && !!(a.holdLeft || a.holdRight));
+    if (!needsRelease) {
+      d.fired = true;
+      if (dp?.action) this.press(pid, CTL.dialPress + i, false, { kind: 'zone', i });
+      d.timer = this.later(() => this.dropDial(i), this.releaseSeen ? STUCK_MS : HOLD_MS);
+      return;
+    }
+    d.timer = this.later(() => {
+      if (!this.releaseSeen) {   // não dá para saber se continua apertado: vale como toque
+        this.dials.delete(i);
+        if (!d.turned && dp?.action) this.press(pid, CTL.dialPress + i, false, { kind: 'zone', i });
+        return;
+      }
+      if (!d.turned && dp?.alt) { d.fired = true; this.press(pid, CTL.dialPress + i, true, { kind: 'zone', i }); }
+      d.timer = this.later(() => this.dials.delete(i), STUCK_MS);
+    }, HOLD_MS);
+  }
+
+  private dropDial(i: number, cancel = false): void {
+    const d = this.dials.get(i); if (!d) return;
+    this.dials.delete(i); this.clear(d.timer);
+    if (!d.plugin) return;
+    const answer = this.opts.host!.pluginDial(d.pid, CTL.dial + i, cancel ? { t: 'up', cancel } : { t: 'up' });
+    this.track(answer.then((r) => { if (r[0] && this.running) this.pluginToast({ kind: 'zone', i }, d.pid, CTL.dial + i, r); }));
+  }
+
+  private dialUp(i: number, synthetic: boolean): void {
+    if (!synthetic) this.releaseSeen = true;
+    const d = this.dials.get(i); if (!d) return;
+    this.dropDial(i);
+    if (!d.plugin && !d.fired && !d.turned && this.store.getButton(d.pid, CTL.dialPress + i)?.action) this.press(d.pid, CTL.dialPress + i, false, { kind: 'zone', i });
+  }
+
+  private dialTurn(i: number, delta: number): void {
+    const d = this.dials.get(i), held = !!d;
+    if (d) d.turned = true;
+    const pid = this.store.cfg.current, q = this.turns.get(i) ?? [], last = q[q.length - 1];
+    if (last && last.pid === pid && last.held === held) last.delta += delta; else q.push({ pid, delta, held });   // junta os passos da mesma rajada
+    this.turns.set(i, q);
+    if (!this.turnTimers.has(i)) this.turnTimers.set(i, this.later(() => { this.turnTimers.delete(i); this.runTurns(i); }, TURN_MS));
+  }
+
+  /** Um giro por vez em cada knob; o que chega enquanto isso se acumula para o próximo. */
+  private runTurns(i: number): void {
+    if (this.turning.has(i)) return;
+    this.turning.add(i);
+    this.track((async () => {
+      try {
+        for (let t = this.turns.get(i)?.shift(); t && this.running; t = this.turns.get(i)?.shift()) {
+          if (t.delta) await this.applyTurn(i, t);
+          this.dirty = true; this.tick();
+        }
+      } finally { this.turning.delete(i); }
+    })());
+  }
+
+  private async applyTurn(i: number, t: Turn): Promise<void> {
+    const slot = CTL.dial + i, a = this.store.getButton(t.pid, slot)?.action; if (!a) return;
+    if (a.type === 'plugin') {
+      const r = await this.opts.host?.pluginDial(t.pid, slot, { t: 'rotate', ticks: t.delta, held: t.held });
+      if (r && !r[0]) this.toast({ kind: 'zone', i }, t.pid, { text: tr(r[1]), err: true });
+      return;
+    }
+    const before = this.store.cfg.current, r = await turn(this.store, t.pid, slot, t.delta, t.held, this.ws.display);
+    if (this.store.cfg.current !== before) return;   // trocou de página: a própria tela mostra
+    if (r.err) { this.toast({ kind: 'zone', i }, t.pid, { text: tr(r.err), err: true }); return; }
+    if (r.level === undefined && !r.text) return;
+    const info = { ...(r.level === undefined ? {} : { level: r.level }), ...(r.text ? { text: r.text } : {}) };
+    this.levels.set(`${t.pid}:${i}`, { ...info, until: this.now() + TOAST_MS });
+    if (r.level === undefined) return;   // sem nível para mostrar (só "deu certo"): nada de aviso
+    const label = this.store.getButton(t.pid, slot)?.label ?? '';
+    this.toast({ kind: 'zone', i }, t.pid, { text: r.text || `${label ? label + ' ' : ''}${Math.round(r.level / 10)}%`, level: r.level });
+  }
+
+  // ---------- saída ----------
+  private tick(): void {
+    if (!this.running) return;
+    const now = this.now(), disp = this.ws.display!.get(), dkey = JSON.stringify(disp);
+    if (dkey !== this.lastDisplay) {
+      const first = !this.lastDisplay; this.lastDisplay = dkey; this.dirty = true;
+      if (this.asleep) { this.lastInput = now; this.wake(); return; }
+      if (!first) this.lastInput = now;
+      this.safe(this.device.setBrightness(disp.brightness));
+    }
+    if (!this.asleep && disp.sleepMin > 0 && now - this.lastInput >= disp.sleepMin * 60_000) { this.releaseAll(); this.sleep(); return; }   // ainda "apertado" depois disso tudo = soltar perdido
+    if (this.asleep || this.job) return;
+    for (const [k, t] of this.toasts) if (t.until <= now) { this.toasts.delete(k); this.dirty = true; }
+    for (const [k, t] of this.levels) if (t.until <= now) { this.levels.delete(k); this.dirty = true; }
+    const sig = this.signature();
+    if (this.dirty || sig !== this.lastSig) this.run(() => this.paint(sig));
+    else if (this.anims.size) this.run(() => this.animate());
+  }
+
+  private safe(p: Promise<void>): void { this.track(p); }
+  private run(fn: () => Promise<void>): void {
+    const job: Promise<void> = fn().catch((e) => { this.hashes.clear(); console.error('[n4] desenho', e instanceof Error ? e.message : e); }).finally(() => { if (this.job === job) this.job = null; });
+    this.job = job;
+  }
+
+  private sleep(): void {
+    this.asleep = true; this.toasts.clear(); this.lastLeds = '';
+    // LEDs e sono entram na fila juntos: um toque no meio não pode deixar o aparelho dormindo com o runtime acordado
+    this.track((async () => { await this.job; if (!this.asleep) return; await Promise.all([this.device.setLeds([null, null, null, null], 0), this.device.sleep()]); })());
+  }
+
+  private wake(): void {
+    this.asleep = false; this.lastLeds = ''; this.dirty = true;   // as imagens não mudaram: o driver as reenvia; aqui só vai o que mudou enquanto dormia
+    this.track((async () => { await this.device.wake(); await this.device.setBrightness(this.ws.display!.get().brightness); this.tick(); })());
+  }
+
+  /** O que está em cada tela agora. */
+  private shown(): Shown[] {
+    const pid = this.store.cfg.current;
+    return SURFACES.map((s) => {
+      if (s.kind === 'zone') return { s, pid, slot: CTL.zone + s.i };
+      const src = this.store.boardSource(s.i);
+      return src ? { s, pid: src.pid, slot: src.slot } : { s, pid: null, slot: keySlot(s.i) };
+    });
+  }
+
+  private signature(): string {
+    const st = this.store, out: unknown[] = [st.cfg.rev, st.cfg.current, this.lastDisplay];
+    const add = (pid: number, slot: number) => {
+      const b = st.getButton(pid, slot); if (!b) return;
+      const k = `${pid}:${slot}`;
+      out.push(k, st.revOf({ pid, slot }), sliderVer.get(k) ?? 0, levelOf(k), b.action ? stateTag(b.action) : '', b.action?.type === 'plugin' ? hooks.pluginVersion?.(b) ?? 0 : 0);
+    };
+    for (const v of this.shown()) if (v.pid !== null) add(v.pid, v.slot);
+    for (let i = 0; i < 4; i++) { add(st.cfg.current, CTL.dial + i); add(st.cfg.current, CTL.dialPress + i); }
+    return out.join('|');
+  }
+
+  private toastFor(v: Shown): Toast | undefined {
+    const t = this.toasts.get(keyOf(v.s)); return t && t.pid === v.pid ? t : undefined;
+  }
+
+  private async paint(sig: string): Promise<void> {
+    this.dirty = false; this.lastSig = sig;
+    const out: { s: Surface; rgba: Rgba; hash: string }[] = [], animated = new Set<string>();
+    for (const v of this.shown()) {
+      const key = keyOf(v.s), toast = this.toastFor(v);
+      let rgba: Rgba;
+      try {
+        const anim = v.pid === null ? null : this.animFor(v.s, v.pid, v.slot);
+        if (anim) { anim.toast = toast; anim.cache.clear(); animated.add(key); rgba = this.frameOf(anim); }
+        else {
+          let cv;
+          if (v.pid === null) { cv = createCanvas(112, 112); const o = cv.getContext('2d'); o.fillStyle = BG; o.fillRect(0, 0, 112, 112); }
+          else {
+            const info: KnobInfo = v.s.kind === 'zone' ? { ...this.levels.get(`${v.pid}:${v.s.i}`) } : {};
+            cv = await renderSurface(this.store, v.pid, v.slot, info);
+          }
+          if (toast) drawToast(cv, toast);
+          rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data };
+        }
+      } catch (e) { console.error(`[n4] não desenhou ${key}:`, e instanceof Error ? e.message : e); continue; }
+      const hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
+      if (this.hashes.get(key) !== hash) out.push({ s: v.s, rgba, hash });
+    }
+    for (const k of [...this.anims.keys()]) if (!animated.has(k)) this.anims.delete(k);
+    if (!this.running || this.asleep) return;
+    for (const x of out) { await this.device.setImage(x.s, x.rgba); this.hashes.set(keyOf(x.s), x.hash); }
+    await this.paintLeds();
+    if (out.length) await this.device.commit();
+  }
+
+  private async paintLeds(): Promise<void> {
+    const st = this.store, pid = st.cfg.current;
+    const colors = [0, 1, 2, 3].map((i) => {
+      const dial = st.getButton(pid, CTL.dial + i), dp = st.getButton(pid, CTL.dialPress + i);
+      if (!dial?.action && !dp?.action) return null;
+      const state = stateOf(dp?.action) ?? stateOf(dial?.action);
+      if (state === 'alert') return ALERT;
+      const c = rgbOf(dial?.color) ?? ACCENT;
+      return state === 'off' ? (c >> 2) & 0x3f3f3f : c;
+    });
+    const led = this.ws.display!.get().led, key = `${colors.join()}:${led}`;
+    if (key === this.lastLeds) return;
+    await this.device.setLeds(colors, led); this.lastLeds = key;
+  }
+
+  // ---------- GIFs animados ----------
+  private animFor(s: Surface, pid: number, slot: number): Anim | null {
+    if (s.kind === 'zone' && showsKnob(this.store, pid, slot)) return null;
+    const b = this.store.getButton(pid, slot); if (!b) return null;
+    let src: { gif: GifFrames; sig: string } | null = null, upload = false;
+    if (b.image) { if (/\.gif$/i.test(b.image)) { src = uploadGif(path.join(UPLOADS, b.image)); upload = true; } }
+    else if (b.action?.type === 'plugin') { const a = hooks.pluginAnim?.(b); if (a) src = { gif: a.gif, sig: `plugin:${String(b.action.actionid)}:${a.ver}` }; }
+    if (!src || src.gif.frames.length < 2) return null;
+    const sig = `${pid}:${slot}:${src.sig}`, key = keyOf(s), old = this.anims.get(key);
+    if (old?.sig === sig) return old;
+    const { idx, delay } = pickFrames(src.gif.frames.map((f) => f.delay), { minDelay: ANIM_MIN_DELAY, maxFrames: ANIM_MAX_FRAMES, maxBytes: Infinity });
+    const anim: Anim = { sig, gif: src.gif, upload, idx, delay, frame: 0, next: this.now() + delay[0]!, cache: new Map(), pid, slot, s };
+    this.anims.set(key, anim); return anim;
+  }
+
+  private frameOf(a: Anim): Rgba {
+    const hit = a.cache.get(a.frame); if (hit) return hit;
+    const { w: W, h: H } = this.store.boxOf(a.pid, a.slot), cv = createCanvas(W, H), o = cv.getContext('2d');
+    o.fillStyle = BG; o.fillRect(0, 0, W, H);
+    const src = toCanvas({ w: a.gif.w, h: a.gif.h, data: a.gif.frames[a.idx[a.frame]!]!.rgba });
+    const s = a.upload ? Math.min(W / a.gif.w, H / a.gif.h) : Math.min(W, H) / Math.max(a.gif.w, a.gif.h), w = a.gif.w * s, h = a.gif.h * s;
+    o.drawImage(src, (W - w) / 2, a.upload ? (H - h) / 2 : 0, w, h);
+    drawStateDot(o, this.store, a.pid, a.slot, W, H);
+    drawLabel(o, this.store, a.pid, a.slot);
+    if (a.toast) drawToast(cv, a.toast);
+    const rgba = { w: W, h: H, data: o.getImageData(0, 0, W, H).data };
+    a.cache.set(a.frame, rgba); return rgba;
+  }
+
+  /** Avança os GIFs (poucos quadros por volta; se o aparelho está ocupado, a volta é pulada). */
+  private async animate(): Promise<void> {
+    const now = this.now(), due = [...this.anims.values()].filter((a) => a.next <= now + TICK_MS / 2);
+    if (!due.length) return;
+    const start = this.animTurn % due.length, pick = [...due.slice(start), ...due.slice(0, start)].slice(0, ANIM_PER_TICK);
+    this.animTurn += pick.length;
+    for (const a of pick) {
+      if (!this.running || this.asleep || this.dirty) break;
+      a.frame = (a.frame + 1) % a.idx.length; a.next = Math.max(a.next + a.delay[a.frame]!, now);   // o laço anda em passos de TICK_MS: compensa para manter o ritmo do GIF
+      await this.device.setImage(a.s, this.frameOf(a)); this.hashes.delete(keyOf(a.s));
+    }
+    await this.device.commit();
+  }
+}

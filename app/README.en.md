@@ -31,6 +31,9 @@ The app is signed "ad hoc" (no Apple account): it runs on the Mac that built it 
 ## Local network (the board finding the server)
 The board discovers the server by mDNS (`_streamdeck._tcp`). The app registers the service with macOS's **`dns-sd`** (`dns-sd -R ... _streamdeck._tcp local 8765`, a child process that stays alive while the app runs), which talks to the system mDNSResponder. Sending multicast straight from inside the app (what `bonjour-service` does, and it works in Terminal) failed with `send EHOSTUNREACH 224.0.0.251:5353` even with "Local Network" allowed, and used to crash the server in a loop. Today an mDNS error never brings the server down (`advertise()` and `uncaughtException` in `node/src`). To check from outside: `dns-sd -B _streamdeck._tcp local` should list "Stream Deck (Mac)". `Info.plist` still declares `NSLocalNetworkUsageDescription`/`NSBonjourServices` (harmless).
 
+## MiraBox N4 Pro
+The app enables the N4 USB HID access in the server (`DECK_HID=1`, native module `node-hid`) and shows its state in the tray menu. `node scripts/smoke-hid.mjs` (after `dist`) checks that the module loads in the packaged app. Usage: [docs/en/N4PRO.md](../docs/en/N4PRO.md).
+
 ## Notes
 - Memory footprint: the server ~50 MB idle; with no window the whole app sits around 130 MB; the server runs compiled JS (without Node's "strip types", ~28 MB less).
 - The server tests (`cd ../node && npm test`) also pass when run on Electron's Node: `ELECTRON_RUN_AS_NODE=1 app/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron node/test/plugins.ts`.

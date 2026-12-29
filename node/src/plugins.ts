@@ -3,6 +3,7 @@
 //   - WebSocket em 127.0.0.1:PLUGIN_PORT. O host só conhece eventos normalizados (src/plugin-protocol.ts): a língua nossa (v2, docs/PROTOCOLO-PLUGIN.md) e a legada do Ulanzi viram a mesma coisa;
 //   - a conexão escolhe a língua na primeira mensagem: `hello` (v2) ou `connected` (legado).
 // Botão = atribuição de uma ação a uma posição; identificado pelo `id` (id da atribuição, guardado em config.json junto com as configurações). key = "coluna_linha".
+// Com mais de um aparelho (workspaces), o host percorre os Stores de todos; os ids de página são únicos entre eles (N4 >= 10001), então (pid, slot) basta.
 import { getLang } from './i18n.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,24 +16,35 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { PLUGINS_DIR, PLUGIN_PORT, ULANZI_DIR, PORT, DATA, UPLOADS } from './env.ts';
 import type { Store, Button } from './config.ts';
 import { STRIDE } from './settings.ts';
+import { CTL, controlOf, staleDefaultName } from './layout.ts';
 import { hooks } from './hooks.ts';
 import { platform } from './platform/index.ts';
 import type { Result } from './hooks.ts';
+import type { DialEvent } from './n4/types.ts';
+import type { Workspaces } from './workspaces.ts';
 import { decodeImageBuffer, invalidateRaw } from './render.ts';
 import { isGif, decodeGif } from './anim.ts';
 import type { GifFrames } from './anim.ts';
 import type { Raster } from './resample.ts';
 import { ACTIONS } from './actions.ts';
 import { decodeDeck, encodeDeck, decodeUlanzi, encodeUlanzi } from './plugin-protocol.ts';
-import type { In, Out, Proto, BtnRef } from './plugin-protocol.ts';
+import type { In, Out, Proto, BtnRef, Controller } from './plugin-protocol.ts';
 
-type MAction = { id: string; name: string; icon?: string; tooltip?: string; ui?: string; states: { name?: string; image?: string }[] };
+type MAction = { id: string; name: string; icon?: string; tooltip?: string; ui?: string; states: { name?: string; image?: string }[]; controllers: Controller[] };
 type Manifest = { id: string; name: string; version?: string; author?: string; description?: string; icon?: string; main: string; actions: MAction[]; fmt: 'deck' | 'ulanzi'; jsOk: boolean; locales?: Record<string, Record<string, string>> };
 type Plugin = { dir: string; root: string; m: Manifest; supported: boolean; why: string; proc?: ChildProcess; sock?: WebSocket; wantRun: boolean; restarts: number[]; failed: boolean; told: Set<string>; activeTold: Map<string, boolean>; log: string[] };
-type Assign = { ctx: string; pid: number; slot: number; plugin: string; action: string; actionid: string; key: string; settings: Record<string, any>; active: boolean };
+type Assign = { ctx: string; store: Store; pid: number; slot: number; plugin: string; action: string; actionid: string; key: string; controller?: Controller; settings: Record<string, any>; active: boolean };
+type Held = { at: number; ran: boolean; rotated: boolean };   // botão/knob de plugin apertado agora (N4)
+const HOLD_MS = 600;      // o mesmo do runtime do N4: a partir daqui o toque é a ação de "segurar"
+const DEDUPE_MS = 300;    // soltar (pluginKey/pluginDial) seguido de pluginPress do mesmo toque: o `run` vai uma vez só
 type Meta = { role: 'main' | 'pi'; proto: Proto; plugin?: Plugin; ctx?: string };
 type Icon = { raster: Raster | null; text: string; ver: number; sig: string; anim?: GifFrames };
 
+/** Campo Controllers/controllers do manifesto; ausente = só tecla. */
+function controllersOf(v: unknown): Controller[] {
+  const list = Array.isArray(v) ? (['Keypad', 'Encoder'] as const).filter((c) => v.includes(c)) : [];
+  return list.length ? list : ['Keypad'];
+}
 /** Lê o manifesto de uma pasta de plugin: plugin.json (nosso) ou manifest.json (Ulanzi Studio, convertido). Lança com a razão se não servir. */
 export function readManifest(root: string): Manifest {
   const own = path.join(root, 'plugin.json'), legacy = path.join(root, 'manifest.json');
@@ -41,14 +53,14 @@ export function readManifest(root: string): Manifest {
     const j = read(own);
     if (!j.id || !j.name || !j.main || !Array.isArray(j.actions) || !j.actions.length) throw new Error('plugin.json precisa de id, name, main e actions');
     return { id: String(j.id), name: String(j.name), version: j.version, author: j.author, description: j.description, icon: j.icon, main: String(j.main), fmt: 'deck', jsOk: /\.m?js$/.test(String(j.main)), locales: j.locales && typeof j.locales === 'object' ? j.locales : undefined,
-      actions: j.actions.map((a: any) => ({ id: String(a.id), name: String(a.name ?? a.id), icon: a.icon, tooltip: a.tooltip, ui: a.ui, states: Array.isArray(a.states) ? a.states : [] })) };
+      actions: j.actions.map((a: any) => ({ id: String(a.id), name: String(a.name ?? a.id), icon: a.icon, tooltip: a.tooltip, ui: a.ui, states: Array.isArray(a.states) ? a.states : [], controllers: controllersOf(a.controllers) })) };
   }
   if (fs.existsSync(legacy)) {   // formato do Ulanzi Studio
     const j = read(legacy);
     if (!j.Name || !j.UUID || !Array.isArray(j.Actions) || !j.Actions.length) throw new Error('manifest.json precisa de Name, UUID, CodePath e Actions');
     const code = String(j.CodePath || '');
     return { id: String(j.UUID), name: String(j.Name), version: j.Version, author: j.Author, description: j.Description, icon: j.Icon, main: code, fmt: 'ulanzi', jsOk: j.Type === 'JavaScript' && /\.m?js$/.test(code),
-      actions: j.Actions.map((a: any) => ({ id: String(a.UUID), name: String(a.Name ?? a.UUID), icon: a.Icon, tooltip: a.Tooltip, ui: a.PropertyInspectorPath, states: Array.isArray(a.States) ? a.States.map((x: any) => ({ name: x.Name, image: x.Image })) : [] })) };
+      actions: j.Actions.map((a: any) => ({ id: String(a.UUID), name: String(a.Name ?? a.UUID), icon: a.Icon, tooltip: a.Tooltip, ui: a.PropertyInspectorPath, states: Array.isArray(a.States) ? a.States.map((x: any) => ({ name: x.Name, image: x.Image })) : [], controllers: controllersOf(a.Controllers) })) };
   }
   throw new Error('não achei um plugin aí: faltou o plugin.json (ou o manifest.json do Ulanzi Studio)');
 }
@@ -56,7 +68,17 @@ const PLUGIN_DIR_RE = /\.(deckplugin|ulanziPlugin)$/;
 
 const APP_VERSION = '3.4.4';   // argumentos extras que plugins do Ulanzi esperam (versão e idioma)
 const pluginLang = () => (getLang() === 'en' ? 'en' : 'pt-BR');   // idioma do app, entregue ao plugin ao iniciar (argv[4]; o SDK expõe plugin.language)
-const keyOf = (slot: number) => `${slot % STRIDE}_${Math.floor(slot / STRIDE)}`;   // posição "coluna_linha"
+/** Como o plugin enxerga uma posição: `key` ("coluna_linha") e, em aparelhos com knobs (N4), o `controller`.
+ *  Teclas: coluna_linha, como sempre. Fora da grade cada controle tem uma "linha" própria, abaixo das teclas: trecho i da faixa = "i_2", knob i (e o aperto dele) = "i_3", deslize = "i_4".
+ *  Não podem repetir a posição de uma tecla: há plugins (Smart Life) que herdam a configuração de outro botão pela posição. Sem `layout` (ESP) nada muda. */
+function posOf(store: Store, slot: number): { key: string; controller?: Controller } {
+  const grid = `${slot % STRIDE}_${Math.floor(slot / STRIDE)}`;
+  if (!store.layout) return { key: grid };
+  const { kind, i } = controlOf(slot);
+  return { key: kind === 'key' ? grid : `${i}_${kind === 'zone' ? 2 : kind === 'swipe' ? 4 : 3}`, controller: kind === 'dial' ? 'Encoder' : 'Keypad' };
+}
+/** A ação serve para esta posição? No N4, knob exige Encoder e o resto Keypad; no ESP vale qualquer uma (como sempre foi). */
+const fits = (act: MAction, store: Store, slot: number): boolean => { const c = posOf(store, slot).controller; return !c || act.controllers.includes(c); };
 const SENSITIVE = /\.pem$|^config\.json$|^devices\.json$|^channels\.json$|\.env$/i;
 const STATIC_EXT = /\.(html|js|mjs|css|json|png|jpe?g|gif|svg|webp|ico|woff2?|ttf)$/i;
 const STATIC_DENY = /^(config|devices|channels|buttons|package|package-lock)\.json$/i;   // arquivos de dados/segredos do plugin: nunca servidos pela web
@@ -84,7 +106,7 @@ function applyPatches(uuid: string, root: string): void {
 const PRIVATE_IP = /(?:192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)/;
 export const lanBlocked = (log: string[]): boolean => log.filter((l) => l.includes('EHOSTUNREACH') && PRIVATE_IP.test(l)).length >= 3;
 export type PluginInfo = { uuid: string; name: string; version: string; author: string; description: string; dir: string; supported: boolean; why: string; running: boolean; ready: boolean; failed: boolean; icon: string; lanBlocked: boolean; lanProbe: string; uses: number; dev: { linked: string; watching: boolean; reloadedAt: number; reloadWhy: string; error: string };
-  actions: { uuid: string; name: string; tooltip: string; hasPI: boolean; icon: string }[]; log: string[] };
+  actions: { uuid: string; name: string; tooltip: string; hasPI: boolean; icon: string; controllers: Controller[] }[]; log: string[] };
 export type Importable = { dir: string; name: string; version: string; supported: boolean; why: string; sensitive: string[] };
 
 export class PluginHost {
@@ -101,7 +123,49 @@ export class PluginHost {
   private syncTimer?: NodeJS.Timeout;
   private verCounter = 0;
 
-  constructor(store: Store) { this.store = store; }
+  readonly workspaces: Workspaces | null;   // todos os aparelhos; sem isso, só `store`
+  private held = new Map<string, Held>();                                  // por contexto
+  private recent = new Map<string, { at: number; result: Promise<Result> }>();   // `run` enviado ao soltar, para o pluginPress do mesmo toque não repetir
+  constructor(store: Store, workspaces: Workspaces | null = null) { this.store = store; this.workspaces = workspaces; }
+  private stores(): Store[] { return this.workspaces ? this.workspaces.all().map((w) => w.store) : [this.store]; }
+  private storeOf(pid: number): Store { return this.stores().find((s) => s.getPage(pid)) ?? this.store; }
+  private bumpRev(): void { for (const s of this.stores()) s.cfg.rev++; }
+  pluginPress(pid: number, slot: number): Promise<Result> { return this.press(pid, slot); }
+
+  /** Apertar/soltar de verdade num botão de plugin (N4). Soltar manda `run` + `keyup`; chamar pluginPress logo depois devolve o aviso do plugin sem repetir o `run`.
+   *  cancel = soltar sem executar (app fechando, "soltar" perdido). */
+  pluginKey(pid: number, slot: number, down: boolean, cancel = false): void {
+    const r = this.ready(this.assignOf(pid, slot)); if ('err' in r) return;
+    const { a, sock } = r, msg = { a: this.ref(a), settings: this.settingsOf(a) };
+    if (down) { this.held.set(a.ctx, { at: Date.now(), ran: false, rotated: false }); this.out(sock, { k: 'down', ...msg }); return; }
+    const h = this.held.get(a.ctx); if (!h) return;
+    this.held.delete(a.ctx);
+    if (!cancel && !h.ran && !this.longPress(a, a.slot, h)) this.recent.set(a.ctx, { at: Date.now(), result: this.fire(a, sock) });
+    this.out(sock, { k: 'up', ...msg });
+  }
+
+  /** Knob de um plugin (N4). `slot` = o do knob; o do aperto ou o do trecho da faixa (vazios) valem como o knob acima deles. */
+  async pluginDial(pid: number, slot: number, ev: DialEvent): Promise<Result> {
+    let found = this.assignOf(pid, slot);
+    if (!found && this.storeOf(pid).layout) { const c = controlOf(slot); if (c.kind === 'dialPress' || c.kind === 'zone') found = this.assignOf(pid, CTL.dial + c.i); }
+    const r = this.ready(found?.controller === 'Encoder' ? found : undefined); if ('err' in r) return [false, r.err];
+    const { a, sock } = r, msg = { a: this.ref(a), settings: this.settingsOf(a) };
+    if (ev.t === 'rotate') {
+      const h = this.held.get(a.ctx); if (h && ev.held) h.rotated = true;   // girou apertado: soltar não é um toque
+      if (ev.ticks) this.out(sock, { k: 'rotate', ...msg, ticks: ev.ticks, held: ev.held });
+      return [true, 'ok'];
+    }
+    if (ev.t === 'down') { this.held.set(a.ctx, { at: Date.now(), ran: false, rotated: false }); this.out(sock, { k: 'dialdown', ...msg }); return [true, 'ok']; }
+    const h = this.held.get(a.ctx); if (!h) return [true, 'ok'];
+    this.held.delete(a.ctx);
+    let result: Promise<Result> | undefined;
+    if (!ev.cancel && this.keypadToo(a) && !h.ran && !h.rotated && !this.longPress(a, CTL.dialPress + controlOf(a.slot).i, h)) { result = this.fire(a, sock); this.recent.set(a.ctx, { at: Date.now(), result }); }
+    this.out(sock, { k: 'dialup', ...msg });
+    return result ?? [true, 'ok'];
+  }
+
+  private keypadToo(a: Assign): boolean { return !!this.plugins.get(a.plugin)?.m.actions.find((x) => x.id === a.action)?.controllers.includes('Keypad'); }
+  private longPress(a: Assign, altSlot: number, h: Held): boolean { return !!a.store.getButton(a.pid, altSlot)?.alt && Date.now() - h.at >= HOLD_MS; }
 
   // ================= ciclo de vida =================
   /** Escaneia os plugins e abre o WebSocket. Retorna false (sem derrubar o servidor) se a porta estiver ocupada. */
@@ -129,8 +193,12 @@ export class PluginHost {
     hooks.pluginIcon = (b) => this.iconFor(b);
     hooks.pluginVersion = (b) => this.icons.get(String(b.action?.actionid))?.ver ?? 0;
     hooks.pluginPress = (pid, i) => this.press(pid, i);
+    hooks.pluginKey = (pid, i, down) => this.pluginKey(pid, i, down);
+    hooks.pluginDial = (pid, i, ev) => this.pluginDial(pid, i, ev);
     hooks.pluginValidate = (a) => this.validate(a);
-    this.store.onSave.push(() => this.queueSync());
+    const watch = (s: Store) => { s.onSave.push(() => this.queueSync()); };
+    if (this.workspaces) this.workspaces.onCreate((w) => { watch(w.store); this.queueSync(); });   // inclui o N4 que aparecer depois
+    else watch(this.store);
     this.loadDev(); this.rewatch();
     this.queueSync();
     console.log(`[plugins] host em ws://127.0.0.1:${PLUGIN_PORT}; ${this.plugins.size} plugin(s) em ${PLUGINS_DIR} (${[...this.plugins.values()].filter((p) => p.supported).length} suportado(s))`);
@@ -181,7 +249,7 @@ export class PluginHost {
     return [...this.plugins.values()].map((p) => { const L = (s: string) => (getLang() === 'pt' ? undefined : p.m.locales?.[getLang()]?.[s]) ?? s; return {   // L: texto do manifesto no idioma do app (campo "locales" do plugin.json; sem tradução, fica o original)
       uuid: p.m.id, name: L(p.m.name), version: p.m.version ?? '', author: p.m.author ?? '', description: L(p.m.description ?? ''), dir: p.dir, supported: p.supported, why: p.why,
       running: !!p.proc, ready: !!p.sock && p.sock.readyState === WebSocket.OPEN, failed: p.failed, icon: p.m.icon ?? '', lanBlocked: lanBlocked(p.log) && this.lanDenied(), lanProbe: this.lanProbe.detail, uses: this.buttonsUsing(p.m.id).length,
-      actions: p.m.actions.map((a) => ({ uuid: a.id, name: L(a.name), tooltip: L(a.tooltip ?? ''), hasPI: !!a.ui, icon: a.icon ?? '' })), log: p.log.slice(-40),
+      actions: p.m.actions.map((a) => ({ uuid: a.id, name: L(a.name), tooltip: L(a.tooltip ?? ''), hasPI: !!a.ui, icon: a.icon ?? '', controllers: a.controllers })), log: p.log.slice(-40),
       dev: { linked: this.dev.links[p.m.id] ?? '', watching: this.dev.watch || !!this.dev.links[p.m.id], reloadedAt: this.devState.get(p.m.id)?.at ?? 0, reloadWhy: this.devState.get(p.m.id)?.why ?? '', error: this.devState.get(p.m.id)?.error ?? '' },
     }; });
   }
@@ -209,10 +277,10 @@ export class PluginHost {
     this.copyPlugin(src, dst);
   }
 
-  /** Botões (de todas as páginas e subpastas) que usam uma ação do plugin. */
-  private buttonsUsing(uuid: string): { pid: number; slot: number }[] {
-    const out: { pid: number; slot: number }[] = [];
-    for (const pg of this.store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'plugin' && b.action.plugin === uuid) out.push({ pid: pg.id, slot }); });
+  /** Botões (de todas as páginas, subpastas e aparelhos) que usam uma ação do plugin. */
+  private buttonsUsing(uuid: string): { store: Store; pid: number; slot: number }[] {
+    const out: { store: Store; pid: number; slot: number }[] = [];
+    for (const store of this.stores()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'plugin' && b.action.plugin === uuid) out.push({ store, pid: pg.id, slot }); });
     return out;
   }
 
@@ -222,11 +290,11 @@ export class PluginHost {
     const p = this.plugins.get(uuid); if (!p) throw new Error('plugin não encontrado');
     if (!/^[A-Za-z0-9._-]+\.(deckplugin|ulanziPlugin)$/.test(p.dir) || path.dirname(p.root) !== PLUGINS_DIR) throw new Error('pasta do plugin fora do lugar esperado: apague-a à mão');
     const used = this.buttonsUsing(uuid);
-    for (const { pid, slot } of used) {
-      const b = this.store.getPage(pid)!.buttons[slot]!;
+    for (const { store, pid, slot } of used) {
+      const b = store.getPage(pid)!.buttons[slot]!;
       if (b.image) fs.rmSync(path.join(UPLOADS, b.image), { force: true });
       const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); b.imgrev++; if (span) b.span = span;
-      invalidateRaw(pid, slot); this.store.bumpSlot(pid, slot);
+      invalidateRaw(pid, slot); store.bumpSlot(pid, slot);
     }
     for (const [aid, a] of [...this.want.entries()]) if (a.plugin === uuid) { this.want.delete(aid); this.icons.delete(a.actionid); }
     this.stopPlugin(p);
@@ -234,7 +302,7 @@ export class PluginHost {
     this.plugins.delete(uuid);
     fs.rmSync(p.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });   // tenta de novo se o Windows ainda estiver soltando a pasta
     fs.rmSync(this.globalFile(uuid), { force: true });
-    this.store.gcFolders(); this.store.cfg.rev++; this.store.save();   // o botão "Subpasta" não vira plugin, mas a limpeza é barata e mantém o invariante
+    for (const s of this.stores()) { s.gcFolders(); s.cfg.rev++; s.save(); }   // o botão "Subpasta" não vira plugin, mas a limpeza é barata e mantém o invariante
     this.scan(); this.queueSync();
     return { name: p.m.name, cleared: used.length };
   }
@@ -318,7 +386,7 @@ export class PluginHost {
     p.failed = false; p.restarts = [];
     const proc = p.proc;
     if (proc) { proc.once('exit', () => setTimeout(() => this.queueSync(), 100)); this.stopPlugin(p); } else this.queueSync();
-    this.store.cfg.rev++;   // a página redesenha a lista de plugins
+    this.bumpRev();   // a página redesenha a lista de plugins
     console.log(`[plugins] ${p.m.name}: ${why}`);
   }
   private scheduleReload(key: string, fn: () => void): void { clearTimeout(this.reloadTimers.get(key)); this.reloadTimers.set(key, setTimeout(() => { this.reloadTimers.delete(key); try { fn(); } catch (e) { console.log(`[plugins] recarga falhou: ${e instanceof Error ? e.message : e}`); } }, 400)); }
@@ -346,7 +414,7 @@ export class PluginHost {
       if (m.id !== uuid) throw new Error('o id do plugin.json mudou: desvincule e instale de novo');
       if (!fs.existsSync(path.join(src, m.main))) throw new Error(`"${m.main}" não existe`);
       this.overlayPlugin(src, p.root); this.reloadPlugin(uuid, 'recarregado (pasta vinculada)');
-    } catch (e) { this.devState.set(uuid, { at: Date.now(), why: 'erro', error: e instanceof Error ? e.message : String(e) }); this.store.cfg.rev++; }   // manifesto quebrado no meio da edição: mantém a versão que roda
+    } catch (e) { this.devState.set(uuid, { at: Date.now(), why: 'erro', error: e instanceof Error ? e.message : String(e) }); this.bumpRev(); }   // manifesto quebrado no meio da edição: mantém a versão que roda
   }
   /** Liga/desliga a recarga automática dos arquivos das cópias instaladas (modo desenvolvedor). */
   setDevWatch(on: boolean): void { this.dev.watch = on; this.saveDev(); this.rewatch(); }
@@ -382,28 +450,51 @@ export class PluginHost {
   // ================= atribuições (botões que usam plugins) =================
   private collect(): Map<string, Assign> {
     const out = new Map<string, Assign>();
-    for (const pg of this.store.cfg.pages) pg.buttons.forEach((b, slot) => {
+    for (const store of this.stores()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
       const a = b.action;
       if (a?.type === 'plugin' && a.plugin && a.action && a.actionid) {
-        const key = keyOf(slot), ctx = `${a.action}___${key}___${a.actionid}`;
-        out.set(ctx, { ctx, pid: pg.id, slot, plugin: String(a.plugin), action: String(a.action), actionid: String(a.actionid), key, settings: (a.settings ?? {}) as Record<string, any>, active: this.store.isShown(pg.id) });
+        const act = this.plugins.get(String(a.plugin))?.m.actions.find((x) => x.id === a.action);
+        if (act && !fits(act, store, slot)) return;   // N4: ação de tecla num knob (ou o contrário), ex.: vinda de um backup: fica inerte
+        const { key, controller } = posOf(store, slot), ctx = `${a.action}___${key}___${a.actionid}`;
+        out.set(ctx, { ctx, store, pid: pg.id, slot, plugin: String(a.plugin), action: String(a.action), actionid: String(a.actionid), key, ...(controller ? { controller } : {}), settings: (a.settings ?? {}) as Record<string, any>, active: store.isShown(pg.id) });
       }
     });
     return out;
+  }
+  /** O mesmo actionid em dois aparelhos (backup/cópia do ESP importado no N4) confundiria o plugin: o aparelho seguinte ganha um id novo (as configurações vão junto). O ESP nunca é alterado. */
+  private uniqueIds(): void {
+    const seen = new Set<string>();
+    this.stores().forEach((store, k) => {
+      const mine: string[] = []; let changed = false;
+      for (const pg of store.cfg.pages) for (const b of pg.buttons) {
+        const a = b.action; if (a?.type !== 'plugin' || !a.actionid) continue;
+        if (k && seen.has(String(a.actionid))) { a.actionid = crypto.randomUUID(); changed = true; }
+        mine.push(String(a.actionid));
+      }
+      for (const id of mine) seen.add(id);
+      if (changed) store.save();
+    });
   }
   private byActionId(actionid: string): Assign | undefined { for (const a of this.want.values()) if (a.actionid === actionid) return a; return undefined; }
   private assignOf(pid: number, slot: number): Assign | undefined { for (const a of this.collect().values()) if (a.pid === pid && a.slot === slot) return a; return undefined; }
 
   /** Atribui uma ação de plugin a um botão (novo actionid; configurações vazias). */
   assign(pid: number, i: number, pluginUuid: string, actionUuid: string): { actionid: string } {
-    const p = this.plugins.get(pluginUuid), act = p?.m.actions.find((a) => a.id === actionUuid), b = this.store.getButton(pid, i);
+    const store = this.storeOf(pid), p = this.plugins.get(pluginUuid), act = p?.m.actions.find((a) => a.id === actionUuid), b = store.getButton(pid, i);
     if (!p || !act || !b) throw new Error('plugin ou ação não encontrados');
     if (!p.supported) throw new Error(`plugin não suportado: ${p.why}`);
+    if (!fits(act, store, i)) throw new Error(posOf(store, i).controller === 'Encoder' ? 'esta ação do plugin não funciona num knob' : 'esta ação do plugin só funciona num knob');
     const actionid = crypto.randomUUID();
-    b.action = { type: 'plugin', plugin: p.m.id, action: act.id, actionid, settings: {} }; b.imgrev++;
-    this.store.bumpSlot(pid, i);
-    this.store.cfg.rev++; p.failed = false; p.restarts = [];
-    this.store.save();   // dispara o sync
+    const next = { type: 'plugin' as const, plugin: p.m.id, action: act.id, actionid, settings: {} };
+    if (store.layout && staleDefaultName(i, b, next)) b.label = '';
+    b.action = next; b.imgrev++;
+    if (store.layout && controlOf(i).kind === 'dial') {   // o aperto passa a ser do plugin: a ação que estava lá (ex.: o "Mudo" padrão) passaria na frente dele
+      const press = store.getButton(pid, CTL.dialPress + controlOf(i).i)!;
+      Object.assign(press, { label: '', action: null }); delete press.alt; press.imgrev++; store.bumpSlot(pid, CTL.dialPress + controlOf(i).i);
+    }
+    store.bumpSlot(pid, i);
+    store.cfg.rev++; p.failed = false; p.restarts = [];
+    store.save();   // dispara o sync
     return { actionid };
   }
 
@@ -414,7 +505,7 @@ export class PluginHost {
     const p = this.plugins.get(a.plugin), act = p?.m.actions.find((x) => x.id === a.action);
     if (!p || !act?.ui) return null;
     const q = new URLSearchParams({ port: String(PLUGIN_PORT), address: '127.0.0.1', id: a.actionid, plugin: p.m.id, action: a.action, key: a.key, language: getLang() === 'en' ? 'en' : 'pt_BR',   // v2 (deck-ui.js)
-      ...(p.m.fmt === 'ulanzi' ? { uuid: a.action, actionid: a.actionid, controller: 'Keypad', device: 'ES3C28P', mode: 'simulate' } : {}) });   // o legado precisa destes nomes e valores
+      ...(p.m.fmt === 'ulanzi' ? { uuid: a.action, actionid: a.actionid, controller: a.controller ?? 'Keypad', device: a.controller ? 'N4Pro' : 'ES3C28P', mode: 'simulate' } : a.controller ? { controller: a.controller, device: 'N4Pro' } : {}) });   // o legado precisa destes nomes e valores
     return { url: `/plugins/${encodeURIComponent(p.dir)}/${act.ui.split('/').map(encodeURIComponent).join('/')}?${q}`, plugin: p.m.name, action: act.name, actionid: a.actionid };
   }
 
@@ -446,13 +537,15 @@ export class PluginHost {
   // ================= reconciliação =================
   queueSync(): void { clearTimeout(this.syncTimer); this.syncTimer = setTimeout(() => this.doSync(), 20); }
 
-  private ref = (a: Assign): BtnRef => ({ id: a.actionid, action: a.action, key: a.key });
+  private ref = (a: Assign): BtnRef => ({ id: a.actionid, action: a.action, key: a.key, ...(a.controller ? { controller: a.controller } : {}) });
   private refOfCtx = (ctx: string): BtnRef => { const [action, key, id] = ctx.split('___') as [string, string, string]; return { id, action, key }; };
 
   private doSync(): void {
     if (this.stopping) return;
+    this.uniqueIds();
     const want = this.collect(); this.want = want;
-    for (const a of want.values()) { const bt = this.store.getButton(a.pid, a.slot); if (bt && !this.icons.has(a.actionid)) this.placeholder(bt); }   // carrega de antemão o ícone padrão das ações (antes de o plugin mandar o dele)
+    for (const c of this.held.keys()) if (!want.has(c)) this.held.delete(c);
+    for (const a of want.values()) { const bt = a.store.getButton(a.pid, a.slot); if (bt && !this.icons.has(a.actionid)) this.placeholder(bt); }   // carrega de antemão o ícone padrão das ações (antes de o plugin mandar o dele)
     const used = new Set([...want.values()].map((a) => a.plugin));
     for (const [id, p] of this.plugins) { if (used.has(id)) this.ensureRunning(p); else if (p.wantRun) this.stopPlugin(p); }
     for (const p of this.plugins.values()) {
@@ -573,13 +666,13 @@ export class PluginHost {
   private pluginOfAction(actionId: string): string { for (const p of this.plugins.values()) if (p.m.actions.some((x) => x.id === actionId)) return p.m.id; return ''; }
 
   // ---------- configurações (por botão, em config.json; globais, em DATA/plugin-settings) ----------
-  private settingsOf(a: Assign): Record<string, any> { return (this.store.getButton(a.pid, a.slot)?.action?.settings ?? {}) as Record<string, any>; }
+  private settingsOf(a: Assign): Record<string, any> { return (a.store.getButton(a.pid, a.slot)?.action?.settings ?? {}) as Record<string, any>; }
   private saveSettings(a: Assign, s: unknown): void {
-    const b = this.store.getButton(a.pid, a.slot);
+    const b = a.store.getButton(a.pid, a.slot);
     if (!b?.action || b.action.type !== 'plugin' || b.action.actionid !== a.actionid) return;
     const obj = s && typeof s === 'object' && !Array.isArray(s) ? (s as Record<string, any>) : {};
     if (JSON.stringify(obj).length > 50_000) return;
-    b.action.settings = obj; this.store.save();
+    b.action.settings = obj; a.store.save();
   }
   private globalFile = (uuid: string) => path.join(DATA, 'plugin-settings', uuid.replace(/[^\w.-]/g, '_') + '.json');
   private getGlobal(uuid: string): Record<string, any> { try { return JSON.parse(fs.readFileSync(this.globalFile(uuid), 'utf8')); } catch { return {}; } }
@@ -596,7 +689,7 @@ export class PluginHost {
     const text = textRaw, prev = this.icons.get(a.actionid);
     if (prev && prev.sig === sig + '|' + text) return;   // plugins reenviam o mesmo ícone: não muda nada
     this.icons.set(a.actionid, { raster, text, ver: ++this.verCounter, sig: sig + '|' + text, anim });
-    if (this.store.bumpSlot(a.pid, a.slot)) this.store.cfg.rev++;
+    if (a.store.bumpSlot(a.pid, a.slot)) a.store.cfg.rev++;
   }
   private dataBuffer(data: string): Buffer { const m = /^data:[^;,]*(?:;[^,]*)?;base64,(.*)$/s.exec(data); return Buffer.from(m ? m[1]! : data, 'base64'); }
   /** GIF animado do ícone (null se não é GIF, tem 1 quadro ou passa dos limites): vira animação do botão. */
@@ -617,10 +710,10 @@ export class PluginHost {
         this.placeholders.set(key, r); if (!r) return;
         // o ícone padrão da ação chegou depois da 1ª imagem do botão (que saiu com "..."): refaz a imagem de cada botão que usa essa ação e avisa a placa
         for (const a of this.collect().values()) if (a.plugin === p.m.id && a.action === b.action?.action) {
-          const bt = this.store.getButton(a.pid, a.slot); if (!bt) continue;
-          if (!this.icons.has(a.actionid)) { bt.imgrev++; invalidateRaw(a.pid, a.slot); this.store.bumpSlot(a.pid, a.slot); }
+          const bt = a.store.getButton(a.pid, a.slot); if (!bt) continue;
+          if (!this.icons.has(a.actionid)) { bt.imgrev++; invalidateRaw(a.pid, a.slot); a.store.bumpSlot(a.pid, a.slot); }
         }
-        this.store.cfg.rev++;
+        this.bumpRev();
       }).catch(() => {});
     }
     return this.placeholders.get(key) ?? null;
@@ -633,17 +726,35 @@ export class PluginHost {
   private iconFor(b: Button): Raster | null { return this.icons.get(String(b.action?.actionid))?.raster ?? this.placeholder(b); }
 
   // ================= toque =================
-  async press(pid: number, i: number): Promise<Result> {
-    const a = this.assignOf(pid, i);
-    if (!a) return [false, 'botão sem plugin'];
+  private ready(a: Assign | undefined): { a: Assign; sock: WebSocket } | { err: string } {
+    if (!a) return { err: 'botão sem plugin' };
     const p = this.plugins.get(a.plugin);
-    if (!p?.supported) return [false, 'plugin não suportado'];
-    if (p.failed) return [false, 'o plugin falhou ao iniciar'];
-    if (!p.sock || p.sock.readyState !== WebSocket.OPEN || !p.told.has(a.ctx)) { this.queueSync(); return [false, 'plugin iniciando, tente de novo'] }
-    const wait = new Promise<string>((resolve) => { this.toastWait = { ctx: a.ctx, resolve }; setTimeout(() => { if (this.toastWait?.ctx === a.ctx) { this.toastWait = undefined; resolve(''); } }, 700); });
-    this.out(p.sock, { k: 'press', a: this.ref(a), settings: this.settingsOf(a) });
-    const toast = await wait;
-    return [true, toast || 'ok'];
+    if (!p?.supported) return { err: 'plugin não suportado' };
+    if (p.failed) return { err: 'o plugin falhou ao iniciar' };
+    if (!p.sock || p.sock.readyState !== WebSocket.OPEN || !p.told.has(a.ctx)) { this.queueSync(); return { err: 'plugin iniciando, tente de novo' }; }
+    return { a, sock: p.sock };
+  }
+  /** Manda `run` e espera (até 700 ms) o aviso que o plugin mostrar em resposta. */
+  private fire(a: Assign, sock: WebSocket): Promise<Result> {
+    this.toastWait?.resolve('');   // um `run` por vez espera o aviso: o anterior não pode ficar pendurado
+    const wait = new Promise<string>((resolve) => { const w = { ctx: a.ctx, resolve }; this.toastWait = w; setTimeout(() => { if (this.toastWait === w) this.toastWait = undefined; resolve(''); }, 700); });
+    this.out(sock, { k: 'run', a: this.ref(a), settings: this.settingsOf(a) });
+    return wait.then((toast): Result => [true, toast || 'ok']);
+  }
+  /** Um toque completo (ESP, botão "testar" da página, ou o runtime do N4 junto de pluginKey/pluginDial). */
+  async press(pid: number, i: number): Promise<Result> {
+    const r = this.ready(this.assignOf(pid, i));
+    if ('err' in r) return [false, r.err];
+    const { a, sock } = r, msg = { a: this.ref(a), settings: this.settingsOf(a) };
+    const h = this.held.get(a.ctx);
+    if (h) { if (h.ran) return [true, 'ok']; h.ran = true; return this.fire(a, sock); }   // ainda apertado: só o `run` (o soltar vem depois)
+    const done = this.recent.get(a.ctx); this.recent.delete(a.ctx);
+    if (done && Date.now() - done.at < DEDUPE_MS) return done.result;   // o soltar já mandou o `run`
+    const dial = a.controller === 'Encoder';
+    this.out(sock, { k: dial ? 'dialdown' : 'down', ...msg });
+    const result = !dial || this.keypadToo(a) ? this.fire(a, sock) : undefined;
+    this.out(sock, { k: dial ? 'dialup' : 'up', ...msg });
+    return result ?? [true, 'ok'];
   }
 
   // ================= comandos do plugin para o sistema =================

@@ -82,8 +82,8 @@ export function widgetCanvas(kind: string, W: number, H: number): Canvas {
   const info = wmoInfo(w.code, w.isDay), unit = cfg.units === 'f' ? '°F' : '°C';
   if (wide) {
     const is = Math.min(H * 0.8, W * 0.34); o.drawImage(weatherIcon(info.kind, Math.round(is)), W * 0.06, (H - is) / 2);
-    o.textAlign = 'left'; o.fillStyle = '#f4f4f6'; o.font = font(H * 0.4); o.fillText(`${w.temp}${unit}`, W * 0.06 + is + W * 0.03, H * 0.4);
-    o.fillStyle = '#9ca3af'; o.font = font(Math.min(H * 0.15, W * 0.07)); o.fillText(tr(info.text), W * 0.06 + is + W * 0.03, H * 0.72);
+    o.textAlign = 'left'; o.fillStyle = '#f4f4f6'; o.font = font(H * 0.4); o.fillText(`${w.temp}${unit}`, W * 0.06 + is + W * 0.03, H * 0.4, W * 0.9 - is);
+    o.fillStyle = '#9ca3af'; o.font = font(Math.min(H * 0.15, W * 0.07)); o.fillText(tr(info.text), W * 0.06 + is + W * 0.03, H * 0.72, W * 0.9 - is);
   } else {
     const is = Math.min(W * 0.62, H * 0.5); o.drawImage(weatherIcon(info.kind, Math.round(is)), (W - is) / 2, H * 0.04);
     o.fillStyle = '#f4f4f6'; o.font = font(Math.min(W * 0.3, H * 0.26)); o.fillText(`${w.temp}${unit}`, W / 2, H * 0.04 + is + H * 0.14);

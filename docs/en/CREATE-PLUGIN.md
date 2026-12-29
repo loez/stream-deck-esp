@@ -69,6 +69,7 @@ The folder name does not need to end in `.deckplugin` when importing (the app na
 | `actions[]` | at least 1 | each action is a draggable library item |
 | `actions[].id` | yes | unique id; in code you use the short name (what comes after the last dot) |
 | `actions[].name`, `tooltip`, `icon` | no | name, hint and icon in the library |
+| `actions[].controllers` | no | where the action can go on devices with knobs: `["Keypad"]` (default: key and strip), `["Encoder"]` (knob) or both |
 | `actions[].ui` | no | HTML of the configuration screen (section 8) |
 | `actions[].states[]` | no | ready-made icons (`image`); `[0]` is the default icon before the plugin sends one; use the others with `image: {state: n}` (section 7) |
 | `locales` | no | translations of what the **app** shows for your plugin (section 10) |
@@ -98,6 +99,7 @@ plugin.action('counter', {                 // short name (after the last dot of 
   onRemove:   (b) => {},
   onPress:    (b) => { b.state.n = (b.state.n || 0) + 1; b.set({ text: `Taps\n${b.state.n}` }); b.toast('ok'); },
   onDown:     (b) => {}, onUp: (b) => {},    // press / release (on every tap: down, press, up)
+  onRotate:   (b, ticks, pressed) => {},     // knob turned (ticks > 0 = clockwise); action with controllers "Encoder"
   onSettings: (b, settings) => {},           // the button's settings changed (here or on the screen)
   onActive:   (b, active) => {},             // the button's page entered/left the board: pause expensive work when false
   onMessage:  (b, payload) => {},            // message from the configuration screen
@@ -220,7 +222,7 @@ The server bundles `ws` and `@napi-rs/canvas`, but this **does not apply to the 
 
 ## 16. Ulanzi Studio plugins (legacy)
 `*.ulanziPlugin` folders (with `manifest.json` and Ulanzi's SDK inside) are still imported and run here, speaking the old language which the host translates (`node/src/plugin-protocol.ts`). Only plugins whose service is JavaScript (Type `JavaScript`, `CodePath` `.js`); what runs in their browser (HTML, e.g. OpenWeather) is **not** supported.
-To take Ulanzi's SDK out of them use `sdk/adaptar-plugin.mjs` (and `sdk/migrar-tela.mjs` for the screens); details in [`PLUGIN-PROTOCOL.md`](PLUGIN-PROTOCOL.md), section 7. Dial/encoder, `selectdialog` and `openview` do not exist here.
+To take Ulanzi's SDK out of them use `sdk/adaptar-plugin.mjs` (and `sdk/migrar-tela.mjs` for the screens); details in [`PLUGIN-PROTOCOL.md`](PLUGIN-PROTOCOL.md), section 7. Knobs (encoders) work on devices that have them; `selectdialog` and `openview` do not exist here.
 
 ## 17. Limits and best practices
 - **Security:** the plugin runs with the user's permissions; only install from people you trust. The host's WebSocket stays on `127.0.0.1` only, accepts pages only with the app's own `Origin` and **one connection per plugin** (the first wins, and only from plugins the app started).

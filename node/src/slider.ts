@@ -6,6 +6,7 @@
 import { platform } from './platform/index.ts';
 import type { Platform } from './platform/index.ts';
 import { parseHotkey } from './actions.ts';
+import { DRY } from './env.ts';
 
 export const SLIDER_MODES = ['volume', 'appvolume', 'brightness', 'scrub'] as const;
 export type SliderMode = typeof SLIDER_MODES[number];
@@ -17,8 +18,9 @@ const APP_COLORS: Record<string, number> = { spotify: 0x1db954, music: 0xfa2d48,
 const APP_PALETTE = [0x38bdf8, 0xf472b6, 0xfb923c, 0x34d399, 0xc084fc, 0xf87171, 0xa3e635];
 /** Cor do app: a conhecida, ou uma da paleta escolhida pelo nome (sempre a mesma para o mesmo app). */
 const appColor = (app: string): number => APP_COLORS[app] ?? APP_PALETTE[[...app].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % APP_PALETTE.length]!;
-export type SliderAct = { mode: SliderMode; app?: string; axis?: string; dec?: string; inc?: string; sens?: number };
-export type Sys = Pick<Platform, 'volumeGet' | 'volumeSet' | 'appVolumeGet' | 'appVolumeSet' | 'media' | 'hotkey'>;
+export type SliderAct = { mode: SliderMode; app?: string; axis?: string; dec?: string; inc?: string; sens?: number; step?: number };   // step: % por passo do knob (só volume)
+export const DIAL_STEP = 5;
+export type Sys = Pick<Platform, 'volumeGet' | 'volumeSet' | 'appVolumeGet' | 'appVolumeSet' | 'media' | 'hotkey' | 'muted' | 'volumeStep'>;
 
 export const isAbsolute = (a: object): boolean => { const m = (a as { mode?: unknown }).mode; return m === 'volume' || m === 'appvolume'; };
 /** Cor do preenchimento/indicador (RGB 0xRRGGBB): igual na prévia e na placa. */
@@ -26,9 +28,9 @@ export function sliderColor(a: SliderAct): number { return a.mode === 'volume' ?
 /** Orientação: 'h' (esquerda→direita) ou 'v' (baixo→cima); no automático, pelo formato do botão (mais largo que alto = horizontal). */
 export function sliderAxis(a: object, c: number, r: number): 'h' | 'v' { const x = (a as { axis?: unknown }).axis; return x === 'h' || x === 'v' ? x : c >= r ? 'h' : 'v'; }
 
-type St = { level: number; target: number; busy: boolean; dirty: boolean; touchAt: number; last: number; acc: number; pend: number; err: string };
+type St = { level: number; target: number; busy: boolean; dirty: boolean; touchAt: number; last: number; acc: number; pend: number; err: string; knob: number; run: Promise<void> | null };
 const S = new Map<string, St>();
-const st = (k: string): St => { let s = S.get(k); if (!s) { s = { level: 0, target: 0, busy: false, dirty: false, touchAt: 0, last: 0, acc: 0, pend: 0, err: '' }; S.set(k, s); } return s; };
+const st = (k: string): St => { let s = S.get(k); if (!s) { s = { level: 0, target: 0, busy: false, dirty: false, touchAt: 0, last: 0, acc: 0, pend: 0, err: '', knob: 0, run: null }; S.set(k, s); } return s; };
 /** Versão do que a prévia mostra de cada slider ("pagina:slot" -> n): sobe quando o nível muda (a página recarrega só essa prévia). */
 export const sliderVer = new Map<string, number>();
 const bump = (k: string) => sliderVer.set(k, (sliderVer.get(k) ?? 0) + 1);
@@ -61,6 +63,37 @@ async function runSteps(k: string, a: SliderAct, sys: Sys): Promise<void> {
       else { const [mods, key] = parseHotkey(dir > 0 ? a.inc || 'right' : a.dec || 'left'); const [ok, m] = await sys.hotkey(mods, key); s.err = ok ? '' : m; }
     }
   } finally { s.busy = false; }
+}
+
+/** Volume por knob: lê o nível do sistema, soma os passos acumulados, grava e LÊ DE VOLTA. Giros que chegam durante uma chamada se somam e saem na próxima (não empilha). */
+async function turnAbsolute(k: string, a: SliderAct, sys: Sys): Promise<void> {
+  const s = st(k), master = a.mode === 'volume', app = String(a.app ?? 'spotify'), step = Math.max(1, Math.min(20, Number(a.step) || DIAL_STEP));
+  const get = () => (master ? sys.volumeGet() : sys.appVolumeGet(app)), fail = master ? 'sem controle de volume' : 'app fechado';
+  while (s.knob !== 0) {
+    const d = s.knob; s.knob = 0; s.touchAt = Date.now();
+    if (master && sys.volumeStep && !(DRY && sys === platform)) {   // caminho rápido: uma chamada só
+      const r = await sys.volumeStep(d * step);
+      s.err = r === null ? fail : r.want !== Math.round(r.before) && Math.round(r.after) === Math.round(r.before) ? 'o volume não mudou' : '';
+      if (s.err) { s.knob = 0; return; }
+      s.level = Math.round(r!.after * 10); bump(k); continue;
+    }
+    const now = await get(); if (now === null) { s.err = fail; s.knob = 0; return; }
+    const want = Math.max(0, Math.min(100, Math.round(now) + d * step));
+    if (master && d > 0 && await sys.muted?.()) await sys.media('mute');   // aumentar o volume tira do mudo (como a tecla física)
+    if (master) s.err = (await sys.volumeSet(want)) ? '' : fail; else { const r = await sys.appVolumeSet(app, want); s.err = r[0] ? '' : r[1]; }
+    if (s.err) { s.knob = 0; return; }
+    const after = await get(); if (after === null) { s.err = fail; s.knob = 0; return; }
+    if (want !== Math.round(now) && Math.round(after) === Math.round(now) && !(DRY && sys === platform)) s.err = 'o volume não mudou';   // no modo de teste nada muda
+    s.level = Math.round(after * 10); bump(k);
+  }
+}
+/** Giro de um knob ligado a um controle deslizante: delta = passos (> 0 aumenta / avança). */
+export async function nudge(k: string, a: SliderAct, delta: number, sys: Sys = platform): Promise<{ level: number; err: string }> {
+  const s = st(k); s.touchAt = Date.now();
+  if (isAbsolute(a)) s.knob += delta; else s.pend = Math.max(-30, Math.min(30, s.pend + delta));
+  s.run ??= (isAbsolute(a) ? turnAbsolute(k, a, sys) : runSteps(k, a, sys)).finally(() => { s.run = null; });
+  await s.run;
+  return { level: s.level, err: s.err };
 }
 
 /** Evento de arrasto da placa. v = posição do dedo ao longo do botão (0-1000; esquerda→direita ou baixo→cima); phase 0/1/2. Devolve o nível atual (permille) e o último erro, se houver. */

@@ -16,7 +16,7 @@ const shortOf = (action) => String(action).split('.').pop();
 /** Um botão que usa uma ação do plugin. `settings` = configuração salva dele; `state` = área livre sua (não persiste). */
 export class Button {
   constructor(plugin, m) {
-    this.plugin = plugin; this.id = m.id; this.action = m.action; this.key = m.key;
+    this.plugin = plugin; this.id = m.id; this.action = m.action; this.key = m.key; this.controller = m.controller || 'Keypad';   // 'Encoder' = knob
     this.settings = m.settings || {}; this.state = {}; this.active = true; this._v = { text: undefined, image: undefined };
   }
   /** Muda o que o botão mostra. { image: 'data:image/png;base64,...' | Buffer(PNG), imageFile: 'resources/x.png', gif: base64|Buffer, gifFile: 'resources/x.gif', text: 'Título\n42' | null } — o que você não passa continua como estava. */
@@ -61,7 +61,7 @@ export class Plugin {
     this.ws.onclose = () => this.onClose();
     this.ws.onmessage = (ev) => this._onMessage(JSON.parse(String(ev.data)));
   }
-  /** Registra o tratamento de uma ação (nome curto = o que vem depois do último ponto do id, ou o id completo). handlers: onAdd, onRemove, onPress, onDown, onUp, onSettings(b, settings), onActive(b, ativo), onMessage(b, payload). */
+  /** Registra o tratamento de uma ação (nome curto = o que vem depois do último ponto do id, ou o id completo). handlers: onAdd, onRemove, onPress, onDown, onUp, onRotate(b, ticks, apertado), onSettings(b, settings), onActive(b, ativo), onMessage(b, payload). */
   action(name, handlers) { this._actions.set(name, handlers); return this; }
   /** Botões ativos (opcionalmente só de uma ação). */
   list(name) { return [...this.buttons.values()].filter((b) => !name || b.action === name || shortOf(b.action) === name); }
@@ -88,14 +88,15 @@ export class Plugin {
       case 'button.press': b.settings = m.settings || b.settings; this._call(b, 'onPress'); break;
       case 'button.down': this._call(b, 'onDown'); break;
       case 'button.up': this._call(b, 'onUp'); break;
+      case 'button.rotate': this._call(b, 'onRotate', Number(m.ticks) || 0, m.pressed === true); break;
       case 'button.active': b.active = m.active !== false; this._call(b, 'onActive', b.active); break;
       case 'button.settings': b.settings = m.settings || {}; this._call(b, 'onSettings', b.settings); break;
       case 'message': this._call(b, 'onMessage', m.payload); break;
     }
   }
-  _call(b, fn, arg) {
+  _call(b, fn, ...args) {
     const h = this._actions.get(b.action) ?? this._actions.get(shortOf(b.action)); if (!h || typeof h[fn] !== 'function') return;
-    try { const r = h[fn](b, arg); if (r && typeof r.catch === 'function') r.catch((e) => this.log(`${fn}: ${e?.stack || e}`, 'error')); }
+    try { const r = h[fn](b, ...args); if (r && typeof r.catch === 'function') r.catch((e) => this.log(`${fn}: ${e?.stack || e}`, 'error')); }
     catch (e) { this.log(`${fn}: ${e?.stack || e}`, 'error'); }
   }
 }

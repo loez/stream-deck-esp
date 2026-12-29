@@ -105,6 +105,11 @@ function actionGlyph(act: Action): [Canvas, RGB] {
   const t = act.type;
   if (t === 'page') return [pageGlyph(act.op as string), PAGE_COLORS[act.op as string]!];
   if (t === 'folder') return [pageGlyph('goto'), NEW_COLORS.folder!];   // pasta
+  if (t === 'rotate') {   // giro de knob: modo pronto usa o símbolo dele; ações por sentido, uma seta circular
+    if (act.mode === 'pages') return [pageGlyph('goto'), PAGE_COLORS.goto!];
+    if (act.mode === 'deckBrightness') return actionGlyph({ type: 'media', key: 'brightup' });
+    return [glyphCanvas((c) => { arc(c, 26, 26, 150, 150, -60, 210, 18); poly(c, [[104, 8], [104, 68], [150, 40]]); }), [62, 99, 176]];
+  }
   const cv = glyphCanvas((c) => {
     if (t === 'quitapp') { ellipse(c, 22, 22, 154, 154, 14); line(c, [[62, 62], [114, 114]], 16); line(c, [[114, 62], [62, 114]], 16); }
     else if (t === 'url') { ellipse(c, 18, 18, 158, 158, 13); ellipse(c, 62, 18, 114, 158, 11); line(c, [[18, 88], [158, 88]], 11); }
@@ -263,7 +268,7 @@ export async function renderButton(store: Store, pid: number, i: number, useSpan
 }
 async function renderButtonBase(store: Store, pid: number, i: number, useSpan = true, withLevel = false): Promise<Canvas> {
   const b = JSON.parse(JSON.stringify(store.getButton(pid, i)!)) as NonNullable<ReturnType<Store['getButton']>>;
-  const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, tb = store.tileBox(sp.c, sp.r), kk = Math.max(1, Math.min(tb.w / store.geom.w, tb.h / store.geom.h));   // botão juntado: medidas do tile; ícones crescem junto (kk = 1 em botão 1x1)
+  const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, tb = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), kk = Math.max(1, Math.min(tb.w / store.geom.w, tb.h / store.geom.h));   // botão juntado: medidas do tile; ícones crescem junto (kk = 1 em botão 1x1)
   const { w: W, h: H, bar } = tb, named = displayLabel(b, (id) => store.getPage(id)?.name) !== '';   // sem título: não há faixa, e o ícone usa o botão todo
   const avail = named ? H - bar : H;   // altura livre acima da faixa do nome (onde ficam ícone e símbolo)
   const avail1 = named ? store.geom.h - store.tileBox(1, 1).bar : store.geom.h, fitK = (sp.c > 1 || sp.r > 1) ? Math.min(W, avail) / Math.min(store.geom.w, avail1) : kk;   // botão juntado: o ícone cresce com o MENOR espaço livre (largura ou altura): tile largo ou alto também aproveita o espaço
@@ -287,7 +292,7 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan = 
   if (act.type === 'resources') return resourcesCanvas(String(act.res ?? 'all'), W, H, String(act.layout ?? 'auto'));
   const appFor = act.type === 'plugin' ? null : await iconAppPath(act, store);   // ícone do app ligado à ação (o próprio, o da sequência ou o da página de destino)
   if (act.type === 'app' || act.type === 'quitapp' || appFor) { const p = appFor; if (p) { const f = await appIconFile(p); icon = f ? await load(f) : null; } }
-  if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
+  if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt', 'rotate'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
   const col: RGB = hexRgb(b.color) ?? base ?? (icon ? dominant(icon) : [52, 56, 72]);
 
   const grad = createCanvas(W, H), g = grad.getContext('2d');
@@ -354,7 +359,7 @@ export async function rawRev(store: Store, pid: number, i: number, useSpan = tru
 
 /** Como o botão aparece na placa (imagem + faixa do nome), em 2x (PNG). */
 export async function renderPreview(store: Store, pid: number, i: number): Promise<Buffer> {
-  const sp = store.spanOf(pid, i), tb = store.tileBox(sp.c, sp.r), k = 2, { w: W, h: H, bar: BAR_H } = tb;
+  const sp = store.spanOf(pid, i), tb = store.boxOf(pid, i), k = 2, { w: W, h: H, bar: BAR_H } = tb;
   const cv = createCanvas(W * k, H * k), c = cv.getContext('2d');
   c.drawImage(toCanvas(pilResize(toRaster(await renderButton(store, pid, i, true, true)), W * k, H * k, 'bicubic', false)), 0, 0);   // .resize((W*2, H*2), BICUBIC)
   const { text, fs: px } = labelFit(store.getButton(pid, i)!, (id) => store.getPage(id)?.name, tb), [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
