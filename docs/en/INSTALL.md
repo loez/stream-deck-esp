@@ -30,6 +30,24 @@ The firewall asks once about private networks: allow it (the board needs it).
 ## MiraBox N4 Pro
 Support ships in the Releases packages from v1.4.0 on: install as above, **quit the official software (Stream Dock)** and plug the N4 in; it shows up on the configuration page by itself. No firmware flashing or pairing is needed. Details: [N4PRO.md](N4PRO.md).
 
+## Ulanzi D200 / D200H
+Support ships in the Releases packages from v1.6.0 on (experimental; tested only on a D200H on macOS): install as above, **quit Ulanzi Studio** (and disable its autostart) and plug the device in; it appears on the configuration page, where you pick it at the top. No firmware flashing, pairing or Ulanzi Studio needed. Details: [D200.md](D200.md).
+
+## Linux: USB permission for the N4 Pro and the D200
+By default Linux only lets the administrator (root) open this kind of USB device directly. The udev rule grants that one device to the logged-in user. Without it the app sees the device but cannot open it. It is a one-time step; then unplug and replug the cable. macOS and Windows do not need it. Run only the block for your device.
+
+```bash
+curl -LO https://raw.githubusercontent.com/loez/stream-deck-esp/main/tools/99-mirabox.rules
+sudo cp 99-mirabox.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+```bash
+curl -LO https://raw.githubusercontent.com/loez/stream-deck-esp/main/tools/70-ulanzi-d200.rules
+sudo cp 70-ulanzi-d200.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
 To build from source:
 ```bash
 git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
