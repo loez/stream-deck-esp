@@ -6,7 +6,7 @@ const FRONT_TMP = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-plat-'))
 
 import { isDeepStrictEqual } from 'node:util';
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
-const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName, detectIconTheme, resolveIconThemes, iconSearch } = await import('../src/platform/linux.ts');
+const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName, iconBases, detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
 const { parseHotkey, ACTIONS } = await import('../src/actions.ts');
 const { appForProfile, PROFILES } = await import('../src/blocks.ts');
@@ -142,32 +142,64 @@ eq(appForProfile(ap('Brave Browser', 'Chrome Remote Desktop', 'Google Chrome', '
 eq(appForProfile(ap('Brave Browser', 'Microsoft Edge'), chromeP)?.name, 'Brave Browser', 'sem o Chrome: usa o próximo da lista (Brave)');
 eq(appForProfile(ap('Chrome Remote Desktop', 'Safari'), chromeP), undefined, 'só utilitário/outro app: sem vínculo');
 
-console.log('\n== Linux: temas de ícones (detectIconTheme, resolveIconThemes, iconSearch)');
+console.log('\n== Linux: temas de ícones (detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch)');
 const iconTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-icons-'));
 const iconCfg = path.join(iconTmp, 'cfg'), iconBase = path.join(iconTmp, 'icons'), iconPix = path.join(iconTmp, 'pixmaps');
 fs.mkdirSync(path.join(iconCfg, 'gtk-3.0'), { recursive: true });
+fs.mkdirSync(path.join(iconCfg, 'kdedefaults'), { recursive: true });
 fs.writeFileSync(path.join(iconCfg, 'kdeglobals'), '[General]\nName=x\n[Icons]\nTheme=Tela-circle-dark\n');
 fs.writeFileSync(path.join(iconCfg, 'gtk-3.0', 'settings.ini'), '[Settings]\ngtk-icon-theme-name=Papirus\n');
 eq(detectIconTheme({ XDG_CONFIG_HOME: iconCfg, KDE_FULL_SESSION: 'true' }, iconTmp), 'Tela-circle-dark', 'KDE prioriza kdeglobals [Icons] Theme');
-eq(detectIconTheme({ XDG_CONFIG_HOME: iconCfg, XDG_CURRENT_DESKTOP: 'GNOME' }, iconTmp), 'Papirus', 'fora do KDE prioriza gtk-3.0/settings.ini');
-fs.mkdirSync(path.join(iconBase, 'Tela-circle-dark', 'scalable', 'apps'), { recursive: true });
+eq(detectIconTheme({ XDG_CONFIG_HOME: iconCfg, XDG_CURRENT_DESKTOP: 'XFCE' }, iconTmp), 'Papirus', 'fora do KDE prioriza gtk-3.0/settings.ini');
+// KDE: kdedefaults/kdeglobals e fallback breeze quando não há [Icons] Theme em kdeglobals
+const kdeDefCfg = path.join(iconTmp, 'kdedef');
+fs.mkdirSync(path.join(kdeDefCfg, 'kdedefaults'), { recursive: true });
+fs.writeFileSync(path.join(kdeDefCfg, 'kdedefaults', 'kdeglobals'), '[Icons]\nTheme=breeze-dark\n');
+eq(detectIconTheme({ XDG_CONFIG_HOME: kdeDefCfg, KDE_FULL_SESSION: 'true' }, iconTmp), 'breeze-dark', 'KDE lê kdedefaults/kdeglobals quando kdeglobals não define tema');
+const kdeEmptyCfg = path.join(iconTmp, 'kdeempty');
+fs.mkdirSync(kdeEmptyCfg, { recursive: true });
+eq(detectIconTheme({ XDG_CONFIG_HOME: kdeEmptyCfg, XDG_CONFIG_DIRS: kdeEmptyCfg, KDE_FULL_SESSION: 'true' }, iconTmp), 'breeze', 'KDE sem tema salvo usa breeze por padrão');
+// GNOME: gsettings vence um settings.ini antigo
+eq(await activeIconTheme({ XDG_CONFIG_HOME: iconCfg, XDG_CURRENT_DESKTOP: 'GNOME' }, iconTmp, async () => "'Adwaita'"), 'Adwaita', 'GNOME prioriza gsettings antes de settings.ini');
+eq(await activeIconTheme({ XDG_CONFIG_HOME: iconCfg, XDG_CURRENT_DESKTOP: 'GNOME' }, iconTmp, async () => ''), 'Papirus', 'GNOME cai em settings.ini se gsettings vier vazio');
+// XDG_DATA_HOME / XDG_DATA_DIRS
+const bases = iconBases({ XDG_DATA_HOME: path.join(iconTmp, 'data'), XDG_DATA_DIRS: '/usr/local/share:/opt/share:relativo' }, iconTmp);
+check(bases[0] === path.join(iconTmp, 'data', 'icons') && bases.includes('/usr/local/share/icons') && bases.includes('/opt/share/icons') && !bases.some((b) => b.startsWith('relativo')), 'iconBases usa XDG_DATA_HOME e XDG_DATA_DIRS absolutos', bases.join('|'));
+// hicolor sempre por último, mesmo aparecendo no meio do Inherits (ex.: Papirus-Dark -> breeze-dark,hicolor -> breeze)
+fs.mkdirSync(path.join(iconBase, 'Papirus-Dark', 'scalable', 'apps'), { recursive: true });
+fs.mkdirSync(path.join(iconBase, 'breeze-dark', 'apps', '48'), { recursive: true });
 fs.mkdirSync(path.join(iconBase, 'breeze', 'apps', '48'), { recursive: true });
+fs.mkdirSync(path.join(iconBase, 'Adwaita', '48x48', 'legacy'), { recursive: true });
+fs.mkdirSync(path.join(iconBase, 'Adwaita', '16x16', 'legacy'), { recursive: true });
+fs.mkdirSync(path.join(iconBase, 'Adwaita', 'symbolic', 'apps'), { recursive: true });
 fs.mkdirSync(path.join(iconBase, 'hicolor', '256x256', 'apps'), { recursive: true });
 fs.mkdirSync(iconPix, { recursive: true });
-fs.writeFileSync(path.join(iconBase, 'Tela-circle-dark', 'index.theme'), '[Icon Theme]\nName=Tela\nInherits=breeze,hicolor\n');
-fs.writeFileSync(path.join(iconBase, 'breeze', 'index.theme'), '[Icon Theme]\nName=Breeze\nInherits=Tela-circle-dark\n');   // ciclo intencional
-eq(resolveIconThemes('Tela-circle-dark', [iconBase]), ['Tela-circle-dark', 'breeze', 'hicolor'], 'resolve herança sem loop infinito e garante hicolor');
-const telaFirefox = path.join(iconBase, 'Tela-circle-dark', 'scalable', 'apps', 'firefox.svg');
+fs.writeFileSync(path.join(iconBase, 'Papirus-Dark', 'index.theme'), '[Icon Theme]\nName=Papirus-Dark\nInherits=breeze-dark,hicolor,../malicioso\n');
+fs.writeFileSync(path.join(iconBase, 'breeze-dark', 'index.theme'), '[Icon Theme]\nName=Breeze Dark\nInherits=breeze,hicolor\n');
+fs.writeFileSync(path.join(iconBase, 'breeze', 'index.theme'), '[Icon Theme]\nName=Breeze\nInherits=Papirus-Dark\n');   // ciclo intencional
+eq(resolveIconThemes('Papirus-Dark', [iconBase]), ['Papirus-Dark', 'breeze-dark', 'breeze', 'hicolor'], 'hicolor fica sempre por último e sem loop nem tema inválido');
+// Adwaita: lê Directories= do index.theme (ex.: 48x48/legacy antes de 16x16/legacy e symbolic/apps)
+fs.writeFileSync(path.join(iconBase, 'Adwaita', 'index.theme'), '[Icon Theme]\nName=Adwaita\nDirectories=16x16/legacy,48x48/legacy,symbolic/apps,../escape\n\n[16x16/legacy]\nSize=16\nContext=Legacy\nType=Fixed\n\n[48x48/legacy]\nSize=48\nContext=Legacy\nType=Fixed\n\n[symbolic/apps]\nSize=16\nContext=Applications\nType=Scalable\n');
+eq(parseThemeDirs(fs.readFileSync(path.join(iconBase, 'Adwaita', 'index.theme'), 'utf8')), ['48x48/legacy', '16x16/legacy', 'symbolic/apps'], 'parseThemeDirs prioriza 48x48/legacy sobre 16x16 e symbolic e ignora ..');
+const adwCalc48 = path.join(iconBase, 'Adwaita', '48x48', 'legacy', 'accessories-calculator.png');
+const adwCalc16 = path.join(iconBase, 'Adwaita', '16x16', 'legacy', 'accessories-calculator.png');
+const adwCalcSym = path.join(iconBase, 'Adwaita', 'symbolic', 'apps', 'accessories-calculator.svg');
+const papirusFirefox = path.join(iconBase, 'Papirus-Dark', 'scalable', 'apps', 'firefox.svg');
 const hicolorFirefox = path.join(iconBase, 'hicolor', '256x256', 'apps', 'firefox.png');
-const breezeCalc = path.join(iconBase, 'breeze', 'apps', '48', 'accessories-calculator.svg');
+const breezeTerm = path.join(iconBase, 'breeze', 'apps', '48', 'utilities-terminal.svg');
+const hicolorTerm = path.join(iconBase, 'hicolor', '256x256', 'apps', 'utilities-terminal.png');
 const hicolorOnly = path.join(iconBase, 'hicolor', '256x256', 'apps', 'meuapp.png');
 const pixOnly = path.join(iconPix, 'antigo.png');
-for (const f of [telaFirefox, hicolorFirefox, breezeCalc, hicolorOnly, pixOnly]) fs.writeFileSync(f, 'x');
-eq(iconSearch('firefox', { theme: 'Tela-circle-dark', bases: [iconBase], pixmaps: iconPix }), telaFirefox, 'tema ativo vence hicolor');
-eq(iconSearch('firefox.png', { theme: 'Tela-circle-dark', bases: [iconBase], pixmaps: iconPix }), telaFirefox, 'remove extensão opcional no nome do ícone');
-eq(iconSearch('accessories-calculator', { theme: 'Tela-circle-dark', bases: [iconBase], pixmaps: iconPix }), breezeCalc, 'cai na herança (layout apps/48 do Breeze)');
-eq(iconSearch('meuapp', { theme: 'Tela-circle-dark', bases: [iconBase], pixmaps: iconPix }), hicolorOnly, 'cai em hicolor quando não existe no tema');
-eq(iconSearch('antigo', { theme: 'Tela-circle-dark', bases: [iconBase], pixmaps: iconPix }), pixOnly, 'cai em pixmaps como último recurso');
+for (const f of [adwCalc48, adwCalc16, adwCalcSym, papirusFirefox, hicolorFirefox, breezeTerm, hicolorTerm, hicolorOnly, pixOnly]) fs.writeFileSync(f, 'x');
+eq(iconSearch('firefox', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), papirusFirefox, 'tema ativo vence hicolor');
+eq(iconSearch('firefox.png', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), papirusFirefox, 'remove extensão opcional no nome do ícone');
+eq(iconSearch('utilities-terminal', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), breezeTerm, 'tema herdado depois de hicolor no Inherits vence hicolor');
+eq(iconSearch('accessories-calculator', { theme: 'Adwaita', bases: [iconBase], pixmaps: iconPix }), adwCalc48, 'Adwaita encontra 48x48/legacy antes de 16x16 e symbolic');
+eq(iconSearch('meuapp', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), hicolorOnly, 'cai em hicolor quando não existe no tema');
+eq(iconSearch('antigo', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), pixOnly, 'cai em pixmaps como último recurso');
+eq(iconSearch('../etc/passwd', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), null, 'recusa nome de ícone com .. ou /');
+eq(iconSearch('sub/icon', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), null, 'recusa nome de ícone com barra');
+eq(iconSearch(pixOnly, { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), pixOnly, 'caminho absoluto em Icon= continua aceito');
 fs.rmSync(iconTmp, { recursive: true, force: true });
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);

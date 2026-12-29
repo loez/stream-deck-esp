@@ -32,10 +32,12 @@ export function appPath(a: Action): string | null {
  *  O cache guarda o ícone em 256x256 (o JXA entrega 1024x1024 de 16 bits): o botão usa 44 a 56 px, e decodificar o grande custava ~70 MB de RAM já no primeiro ícone. */
 export const ICON_PX = 256;
 const iconJobs = new Map<string, Promise<string | null>>();   // geração em andamento por arquivo: pedidos simultâneos do mesmo ícone esperam o mesmo trabalho (antes um apagava o temporário do outro: ENOENT)
-export function appIconFile(p: string): Promise<string | null> {
+export async function appIconFile(p: string): Promise<string | null> {
   let real = p; try { real = fs.realpathSync(p); } catch { /* usa o caminho dado */ }
-  const f = path.join(CACHE, 'icons', crypto.createHash('sha1').update(real).digest('hex').slice(0, 16) + `_${ICON_PX}.png`);   // o sufixo separa do cache grande do servidor Python (mesma pasta)
-  if (fs.existsSync(f)) return Promise.resolve(f);
+  const tag = platform.iconCacheKey ? await platform.iconCacheKey() : '';
+  const key = tag ? `${real}\0${tag}` : real;
+  const f = path.join(CACHE, 'icons', crypto.createHash('sha1').update(key).digest('hex').slice(0, 16) + `_${ICON_PX}.png`);   // o sufixo separa do cache grande do servidor Python (mesma pasta)
+  if (fs.existsSync(f)) return f;
   let job = iconJobs.get(f);
   if (!job) { job = makeIcon(real, f).finally(() => iconJobs.delete(f)); iconJobs.set(f, job); }
   return job;

@@ -166,17 +166,26 @@ export function execName(exec: string): string {
   const t = toks.find((x) => x !== 'env' && !/^[A-Za-z_]+=/.test(x) && !x.startsWith('%')) ?? '';
   return path.basename(t.replace(/^"|"$/g, ''));
 }
-const iconBases = (home = os.homedir()): string[] => [
-  path.join(home, '.local', 'share', 'icons'),
-  path.join(home, '.icons'),
-  '/usr/share/icons',
-  '/var/lib/flatpak/exports/share/icons',
-  path.join(home, '.local', 'share', 'flatpak', 'exports', 'share', 'icons'),
-];
+const isSafeName = (s: string): boolean => !!s && s !== '.' && !/[/\\\0]|\.\./.test(s);
+const isSafeRelDir = (s: string): boolean => !!s && !path.isAbsolute(s) && !/[\0\\]/.test(s) && !s.split('/').includes('..');
+/** Diretórios base de temas de ícones (XDG_DATA_HOME, ~/.icons, XDG_DATA_DIRS e exports do Flatpak). */
+export function iconBases(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string[] {
+  const dataHome = env.XDG_DATA_HOME && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(home, '.local', 'share');
+  const dataDirs = (env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':').filter((d) => !!d && path.isAbsolute(d));
+  return [...new Set([
+    path.join(dataHome, 'icons'),
+    path.join(home, '.icons'),
+    ...dataDirs.map((d) => path.join(d, 'icons')),
+    '/var/lib/flatpak/exports/share/icons',
+    path.join(home, '.local', 'share', 'flatpak', 'exports', 'share', 'icons'),
+  ])];
+}
 const ICON_SUBS = [
   '512x512/apps', '256x256/apps', 'scalable/apps', 'apps/scalable', '128x128/apps', '96x96/apps',
   '64x64/apps', '48x48/apps', 'apps/64', 'apps/48', '64/apps', '48/apps', '32x32/apps', 'apps/32', '32/apps',
-  'scalable/categories', 'scalable/preferences', 'preferences/32', 'categories/32',
+  'scalable/legacy', '256x256/legacy', '128x128/legacy', '64x64/legacy', '48x48/legacy', '32x32/legacy',
+  'scalable/categories', '256x256/categories', '128x128/categories', '64x64/categories', '48x48/categories', 'categories/32',
+  'scalable/preferences', 'preferences/32',
 ];
 /** Lê uma chave simples de arquivo INI (opcionalmente dentro de uma [seção]), removendo aspas. */
 function parseIniKey(text: string, section: string, key: string): string {
@@ -192,53 +201,136 @@ function parseIniKey(text: string, section: string, key: string): string {
   return '';
 }
 const readText = (p: string): string => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
-/** Tema de ícones ativo do usuário no Linux (KDE kdeglobals, GTK 4/3 settings.ini ou .gtkrc-2.0). */
+/** Tema de ícones ativo do usuário lido dos arquivos de configuração (KDE kdeglobals/kdedefaults, GTK 4/3 settings.ini, .gtkrc-2.0). */
 export function detectIconTheme(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
-  const cfg = env.XDG_CONFIG_HOME || path.join(home, '.config');
+  const cfg = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(home, '.config');
+  const cfgDirs = (env.XDG_CONFIG_DIRS ?? '/etc/xdg').split(':').filter((d) => !!d && path.isAbsolute(d));
   const kde = !!env.KDE_FULL_SESSION || /\bkde\b/i.test(env.XDG_CURRENT_DESKTOP || '');
+  const kdeSources: [string, string, string][] = [
+    [path.join(cfg, 'kdeglobals'), 'Icons', 'Theme'],
+    [path.join(cfg, 'kdedefaults', 'kdeglobals'), 'Icons', 'Theme'],
+    ...cfgDirs.map((d): [string, string, string] => [path.join(d, 'kdeglobals'), 'Icons', 'Theme']),
+  ];
   const sources: [string, string, string][] = [
-    ...(kde ? [[path.join(cfg, 'kdeglobals'), 'Icons', 'Theme'] as [string, string, string]] : []),
+    ...(kde ? kdeSources : []),
     [path.join(cfg, 'gtk-4.0', 'settings.ini'), 'Settings', 'gtk-icon-theme-name'],
     [path.join(cfg, 'gtk-3.0', 'settings.ini'), 'Settings', 'gtk-icon-theme-name'],
     [path.join(home, '.gtkrc-2.0'), '', 'gtk-icon-theme-name'],
-    ...(!kde ? [[path.join(cfg, 'kdeglobals'), 'Icons', 'Theme'] as [string, string, string]] : []),
+    ...(!kde ? kdeSources : []),
   ];
   for (const [f, sec, key] of sources) {
     const v = parseIniKey(readText(f), sec, key);
-    if (v) return v;
+    if (isSafeName(v)) return v;
   }
-  return '';
+  return kde ? 'breeze' : '';
 }
-/** Expande a cadeia de herança (`Inherits=` em `index.theme`) a partir do tema ativo, sempre terminando em `hicolor`. */
+/** Tema de ícones ativo: no GNOME consulta gsettings primeiro (evita arquivo GTK antigo vencer o tema em uso); senão lê os arquivos de configuração. */
+export async function activeIconTheme(
+  env: NodeJS.ProcessEnv = process.env,
+  home = os.homedir(),
+  gnomeQuery: () => Promise<string> = async () => (await out('gsettings', ['get', 'org.gnome.desktop.interface', 'icon-theme'])).trim().replace(/^['"]|['"]$/g, ''),
+): Promise<string> {
+  if (/\bgnome\b/i.test(env.XDG_CURRENT_DESKTOP || '')) {
+    const g = (await gnomeQuery()).trim().replace(/^['"]|['"]$/g, '');
+    if (isSafeName(g)) return g;
+  }
+  return detectIconTheme(env, home);
+}
+let cachedTheme: { at: number; value: string } | null = null;
+async function cachedActiveIconTheme(): Promise<string> {
+  const now = Date.now();
+  if (cachedTheme && now - cachedTheme.at < 10_000) return cachedTheme.value;
+  const value = await activeIconTheme();
+  cachedTheme = { at: now, value };
+  return value;
+}
+/** Expande a cadeia de herança (`Inherits=` em `index.theme`) a partir do tema ativo, ignorando `hicolor` no meio e colocando-o sempre por último. */
 export function resolveIconThemes(primary: string, bases: string[] = iconBases()): string[] {
-  const seen = new Set<string>(), out: string[] = [], queue: string[] = primary ? [primary] : [];
+  const seen = new Set<string>(), out: string[] = [], queue: string[] = isSafeName(primary) ? [primary] : [];
   while (queue.length && out.length < 16) {
     const t = queue.shift()!.trim();
-    if (!t || seen.has(t)) continue;
+    if (!isSafeName(t) || t === 'hicolor' || seen.has(t)) continue;
     seen.add(t); out.push(t);
     for (const b of bases) {
       const idx = readText(path.join(b, t, 'index.theme'));
       if (!idx) continue;
       const inh = parseIniKey(idx, 'Icon Theme', 'Inherits');
-      if (inh) for (const next of inh.split(',')) { const n = next.trim(); if (n && !seen.has(n)) queue.push(n); }
+      if (inh) for (const next of inh.split(',')) { const n = next.trim(); if (isSafeName(n) && n !== 'hicolor' && !seen.has(n)) queue.push(n); }
       break;
     }
   }
-  if (!seen.has('hicolor')) out.push('hicolor');
+  out.push('hicolor');
   return out;
+}
+type ThemeDir = { dir: string; size: number; scale: number; scalable: boolean; context: string };
+/** Lê `Directories=` (e `ScaledDirectories=`) de um `index.theme` e ordena da melhor opção para botão até a menor/simbólica. */
+export function parseThemeDirs(text: string): string[] {
+  const rawList = [parseIniKey(text, 'Icon Theme', 'Directories'), parseIniKey(text, 'Icon Theme', 'ScaledDirectories')].filter(Boolean).join(',');
+  const dirs = [...new Set(rawList.split(',').map((s) => s.trim()).filter((s) => isSafeRelDir(s) && !/(^|\/)stock(\/|$)/i.test(s)))];
+  if (!dirs.length) return [];
+  const dirSet = new Set(dirs), meta = new Map<string, ThemeDir>();
+  let cur: ThemeDir | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l || l.startsWith('#') || l.startsWith(';')) continue;
+    if (l.startsWith('[') && l.endsWith(']')) {
+      const sec = l.slice(1, -1);
+      cur = dirSet.has(sec) ? { dir: sec, size: 0, scale: 1, scalable: false, context: '' } : null;
+      if (cur) meta.set(sec, cur);
+      continue;
+    }
+    if (!cur) continue;
+    const i = l.indexOf('='); if (i < 0) continue;
+    const k = l.slice(0, i).trim(), v = l.slice(i + 1).trim();
+    if (k === 'Size') cur.size = Number(v) || 0;
+    else if (k === 'Scale') cur.scale = Number(v) || 1;
+    else if (k === 'Type') cur.scalable = v.toLowerCase() === 'scalable';
+    else if (k === 'Context') cur.context = v.toLowerCase();
+  }
+  const tier = (d: ThemeDir): number => {
+    if (/(^|\/)symbolic(\/|$)/i.test(d.dir) || d.context === 'animations') return 4;
+    if (!d.scalable && d.size > 0 && d.size * d.scale < 32) return 3;
+    if (d.context === 'applications' || /(^|\/)apps(\/|$)/i.test(d.dir)) return 0;
+    if (['legacy', 'categories', 'preferences', 'places', 'devices'].includes(d.context) || /(^|\/)(legacy|categories|preferences|places|devices)(\/|$)/i.test(d.dir)) return 1;
+    return 2;
+  };
+  const score = (d: ThemeDir): number => (d.scalable ? Math.max(d.size * d.scale, 200) : d.size * d.scale);
+  return dirs
+    .map((dir) => meta.get(dir) ?? { dir, size: 0, scale: 1, scalable: /scalable/i.test(dir), context: '' })
+    .sort((a, b) => tier(a) - tier(b) || score(b) - score(a))
+    .map((d) => d.dir);
+}
+const themeDirCache = new Map<string, { mtime: number; dirs: string[] }>();
+function themeDirs(theme: string, bases: string[]): string[] {
+  for (const b of bases) {
+    const f = path.join(b, theme, 'index.theme');
+    let mtime = 0;
+    try { mtime = fs.statSync(f).mtimeMs; } catch { continue; }
+    const hit = themeDirCache.get(f);
+    if (hit && hit.mtime === mtime) return hit.dirs.length ? hit.dirs : ICON_SUBS;
+    const dirs = parseThemeDirs(readText(f));
+    themeDirCache.set(f, { mtime, dirs });
+    return dirs.length ? dirs : ICON_SUBS;
+  }
+  return ICON_SUBS;
 }
 /** Procura um ícone pelo nome no tema ativo do sistema, na cadeia de herança (até hicolor) e em /usr/share/pixmaps. */
 export function iconSearch(name: string, opts: { theme?: string; bases?: string[]; pixmaps?: string } = {}): string | null {
   if (path.isAbsolute(name)) return fs.existsSync(name) ? name : null;
   const clean = name.replace(/\.(png|svg|xpm)$/i, '');
-  if (!clean) return null;
+  if (!isSafeName(clean)) return null;
   const bases = opts.bases ?? iconBases();
   const themes = resolveIconThemes(opts.theme ?? detectIconTheme(), bases);
   for (const theme of themes) {
-    for (const sub of ICON_SUBS) {
-      for (const b of bases) {
+    const present = bases.filter((b) => fs.existsSync(path.join(b, theme)));
+    if (!present.length) continue;
+    const subs = themeDirs(theme, present);
+    for (const sub of subs) {
+      for (const b of present) {
+        const dir = path.join(b, theme, sub);
+        if (!fs.existsSync(dir)) continue;
         for (const ext of ['png', 'svg']) {
-          const f = path.join(b, theme, sub, `${clean}.${ext}`);
+          const f = path.join(dir, `${clean}.${ext}`);
           if (fs.existsSync(f)) return f;
         }
       }
@@ -408,12 +500,10 @@ const linux: Platform = {
     const d = readDesktop(appPath); if (!d) return '';
     return (d.wmClass || execName(d.exec) || path.basename(appPath, '.desktop')).toLowerCase();
   },
+  async iconCacheKey() { return cachedActiveIconTheme(); },
   async extractIcon(appPath, dest) {
     const d = readDesktop(appPath);
-    let theme = detectIconTheme();
-    if (!theme && /\bgnome\b/i.test(process.env.XDG_CURRENT_DESKTOP || '')) {
-      theme = (await out('gsettings', ['get', 'org.gnome.desktop.interface', 'icon-theme'])).trim().replace(/^'|'$/g, '');
-    }
+    const theme = await cachedActiveIconTheme();
     const src = d?.icon ? iconSearch(d.icon, { theme }) : null;
     if (!src) return false;
     if (src.endsWith('.png')) { fs.copyFileSync(src, dest); return true; }

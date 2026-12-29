@@ -33,6 +33,8 @@ export interface Platform {
   appId(appPath: string): Promise<string>;
   /** Grava o ícone do app como PNG (até ~256 px) em out. */
   extractIcon(appPath: string, out: string): Promise<boolean>;
+  /** Parte opcional da chave do cache de ícones (ex.: tema de ícones ativo no Linux, para trocar de tema invalidar o cache). */
+  iconCacheKey?(): Promise<string>;
   /** Abre o seletor nativo de pasta/arquivo; devolve o caminho ou ''. */
   pickPath(kind: 'folder' | 'zip'): Promise<string>;
   /** Extrai um .zip em dest (lança se falhar). */
