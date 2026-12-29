@@ -1,7 +1,7 @@
 // Stream Deck (app de barra de menu). O Electron é só a casca: o servidor é o mesmo código Node de ../node, compilado em ./server e rodando como
 // PROCESSO FILHO (o próprio executável do Electron em modo Node: ELECTRON_RUN_AS_NODE). A placa depende do servidor, não da janela:
 // fechar a janela destrói o Chromium (devolve a memória) e o servidor segue rodando; o ícone na barra de menu abre a janela de novo.
-const { app, BrowserWindow, Tray, Menu, dialog, shell, nativeImage, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, dialog, shell, nativeImage, session, powerMonitor } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -81,7 +81,7 @@ const waitServer = async (ms = 15000) => { const t0 = Date.now(); while (Date.no
 
 function startServer() {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
-  child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });   // ipc: aviso de dormir/acordar
   log(`servidor iniciado (pid ${child.pid})`);
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logStream.write(d));
   child.on('exit', (code, sig) => {
@@ -174,6 +174,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));   // a página não precisa de câmera, localização etc.
     tray = new Tray(trayIcon()); tray.setToolTip('Stream Deck ESP'); tray.setContextMenu(buildMenu());
     tray.on('click', () => { /* o menu abre sozinho */ });
+    for (const power of ['suspend', 'resume']) powerMonitor.on(power, () => { log(`computador: ${power}`); if (child?.connected) child.send({ power }, () => {}); });
     if (!(await ensureServer())) { app.quit(); return; }
     if (!usingExternal) startAdvertise();
     await refreshStatus(); setInterval(refreshStatus, 5000);

@@ -25,6 +25,7 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
   let enabled = true;
   try { enabled = (JSON.parse(fs.readFileSync(prefFile, 'utf8')) as { enabled?: unknown }).enabled !== false; } catch { /* padrão: ligado */ }
   let device: DeckDevice | null = null, runtime: Runtime | null = null, serial: string | undefined;
+  let suspended = false;   // o computador vai dormir: aparelho apagado e solto até acordar
   let state: N4State = 'off', error: string | null = null, stopped = false;
   let timer: NodeJS.Timeout | undefined, scanning: Promise<void> | null = null, lastScan = 0, misses = 0;
   const set = (s: N4State, e: string | null = null) => {
@@ -49,12 +50,13 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
   };
 
   async function look(): Promise<void> {
+    if (suspended) return;   // num despertar breve (dark wake) a tela continua apagada
     const t = Date.now(), slept = lastScan > 0 && t - lastScan > scanMs + 10_000; lastScan = t;
     if (slept && device) { await detach(); set('searching'); return; }   // o computador dormiu: reabre e repinta tudo
     const backend = await (o.backend ?? loadHidBackend)();
     if (!backend) { set('unavailable', tr('suporte a USB indisponível (node-hid)')); return; }
     const found = findN4(await backend.list());
-    if (stopped || !enabled) return;
+    if (stopped || !enabled || suspended) return;
     if (device) {
       if (found.length && (!serial || found.some((f) => f.serial === serial))) { misses = 0; return; }
       else if (++misses < 2) return;   // a enumeração às vezes falha uma vez
@@ -69,12 +71,12 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
     let d: DeckDevice;
     try { d = await open(transport, info.serial ? { serial: info.serial } : {}); }
     catch (e) { await transport.close().catch(() => {}); set('unavailable', e instanceof Error ? e.message : String(e)); return; }
-    if (stopped || !enabled) { await d.close().catch(() => {}); return; }
+    if (stopped || !enabled || suspended) { await d.close().catch(() => {}); return; }
     serial = info.serial;
     try { attach(d); } catch (e) { await d.close().catch(() => {}); throw e; }   // não deixa o aparelho aberto (e exclusivo) sem dono
   }
   const scan = () => {
-    if (scanning || stopped || !enabled) return;
+    if (scanning || stopped || !enabled || suspended) return;
     scanning = look().catch((e) => set('unavailable', e instanceof Error ? e.message : String(e))).finally(() => { scanning = null; });
   };
 
@@ -102,6 +104,12 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
       if (on && o.mock && !device) turnOn();
     },
     stop: async () => { stopped = true; await turnOff(); await closing; },
+    setSuspended: (on) => {
+      if (on === suspended) return;
+      suspended = on; lastScan = 0;
+      if (on) closing = Promise.resolve(scanning).then(detach).then(() => { if (state === 'connected') set('searching'); });   // fechar apaga LEDs e telas
+      else void closing.then(() => { if (!enabled || stopped || suspended) return; if (o.mock) turnOn(); else scan(); });
+    },
     inject: (e) => { if (!(device instanceof VirtualDevice)) return false; device.emit(e); return true; },
   };
 }

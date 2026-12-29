@@ -51,6 +51,8 @@ With the official app closed:
 If the screen freezes, unplug and replug the cable. Do not update the firmware because of this.
 
 ## Responsiveness and messages
+When the computer goes to sleep the desktop app turns the N4 off, and reconnects on wake (not when running the server directly).
+
 A key with no hold action fires as soon as it is pressed; with one, it fires on release. The screens only show a message when an action fails; turning a volume or brightness knob shows the level.
 
 ## References
