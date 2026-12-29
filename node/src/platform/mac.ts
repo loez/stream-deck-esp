@@ -101,6 +101,11 @@ const mac: Platform = {
   },
   async volumeGet() { const [rc, o] = await runCmd(['osascript', '-e', 'output volume of (get volume settings)']); const v = Number(strip(o)); return rc === 0 && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null; },
   async volumeSet(pct) { const [rc] = await runCmd(['osascript', '-e', `set volume output volume ${Math.round(Math.max(0, Math.min(100, pct)))}`]); return rc === 0; },
+  async appVolumeStep(app, delta) {   // como volumeStep; nunca abre o app. O Spotify grava 1 abaixo do pedido: compensa para o passo ser igual nos dois sentidos
+    const name = MAC_MUSIC[app]; if (!name) return null;
+    const [rc, o] = await runCmd(['osascript', '-e', `if application "${name}" is running then\ntell application "${name}"\nset v to sound volume\nset w to v + (${Math.round(delta)})\nif w > 100 then set w to 100\nif w < 0 then set w to 0\nset sound volume to w\nif sound volume < w and w < 100 then set sound volume to w + 1\nreturn (v as text) & "," & (w as text) & "," & (sound volume as text)\nend tell\nelse\nreturn "x"\nend if`]);
+    const n = strip(o).split(',').map(Number); return rc === 0 && n.length === 3 && n.every(Number.isFinite) ? { before: n[0]!, want: n[1]!, after: n[2]! } : null;
+  },
   async appVolumeGet(app) {   // só lê se o app já estiver aberto (nunca abre o app)
     const name = MAC_MUSIC[app]; if (!name) return null;
     const [rc, o] = await runCmd(['osascript', '-e', `if application "${name}" is running then\ntell application "${name}" to return sound volume\nelse\nreturn "-1"\nend if`]); const v = Number(strip(o));

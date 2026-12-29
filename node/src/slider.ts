@@ -20,7 +20,7 @@ const APP_PALETTE = [0x38bdf8, 0xf472b6, 0xfb923c, 0x34d399, 0xc084fc, 0xf87171,
 const appColor = (app: string): number => APP_COLORS[app] ?? APP_PALETTE[[...app].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % APP_PALETTE.length]!;
 export type SliderAct = { mode: SliderMode; app?: string; axis?: string; dec?: string; inc?: string; sens?: number; step?: number };   // step: % por passo do knob (só volume)
 export const DIAL_STEP = 5;
-export type Sys = Pick<Platform, 'volumeGet' | 'volumeSet' | 'appVolumeGet' | 'appVolumeSet' | 'media' | 'hotkey' | 'muted' | 'volumeStep'>;
+export type Sys = Pick<Platform, 'volumeGet' | 'volumeSet' | 'appVolumeGet' | 'appVolumeSet' | 'media' | 'hotkey' | 'muted' | 'volumeStep' | 'appVolumeStep'>;
 
 export const isAbsolute = (a: object): boolean => { const m = (a as { mode?: unknown }).mode; return m === 'volume' || m === 'appvolume'; };
 /** Cor do preenchimento/indicador (RGB 0xRRGGBB): igual na prévia e na placa. */
@@ -71,8 +71,8 @@ async function turnAbsolute(k: string, a: SliderAct, sys: Sys): Promise<void> {
   const get = () => (master ? sys.volumeGet() : sys.appVolumeGet(app)), fail = master ? 'sem controle de volume' : 'app fechado';
   while (s.knob !== 0) {
     const d = s.knob; s.knob = 0; s.touchAt = Date.now();
-    if (master && sys.volumeStep && !(DRY && sys === platform)) {   // caminho rápido: uma chamada só
-      const r = await sys.volumeStep(d * step);
+    if ((master ? sys.volumeStep : sys.appVolumeStep) && !(DRY && sys === platform)) {   // caminho rápido: uma chamada só
+      const r = master ? await sys.volumeStep!(d * step) : await sys.appVolumeStep!(app, d * step);
       s.err = r === null ? fail : r.want !== Math.round(r.before) && Math.round(r.after) === Math.round(r.before) ? 'o volume não mudou' : '';
       if (s.err) { s.knob = 0; return; }
       s.level = Math.round(r!.after * 10); bump(k); continue;

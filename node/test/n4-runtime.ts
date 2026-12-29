@@ -302,11 +302,16 @@ const until = async (f: () => boolean) => { for (let k = 0; k < 300 && !f(); k++
   ok(JSON.parse(fs.readFileSync(path.join(mdir, 'hid.json'), 'utf8')).enabled === false, 'preferência guardada');
   m.setEnabled(true); ok(await until(() => m.status().state === 'connected'), 'religar');
   const before = device!, n = opened;
-  m.setSuspended(true);
+  m.setSuspended('sleep', true);
   ok(await until(() => before.closed && m.status().state === 'searching'), 'computador dormindo: fecha o aparelho');
   await sleep(60); ok(opened === n, 'dormindo não reabre');
-  m.setSuspended(false);
-  ok(await until(() => m.status().state === 'connected' && device !== before && device!.images.size === 14), 'acordou: reabre e repinta');
+  m.setSuspended('lock', true); m.setSuspended('sleep', false); await sleep(60);
+  ok(opened === n && m.status().state !== 'connected', 'acordou ainda bloqueado: continua apagado');
+  m.setSuspended('lock', false);
+  ok(await until(() => m.status().state === 'connected' && device !== before && device!.images.size === 14), 'desbloqueou: reabre e repinta');
+  const unlocked = device!;
+  m.setSuspended('lock', true); ok(await until(() => unlocked.closed), 'bloquear a tela apaga');
+  m.setSuspended('lock', false); ok(await until(() => m.status().state === 'connected' && device !== unlocked && device!.images.size === 14), 'desbloquear religa');
   const t0 = Date.now(); await m.stop();
   ok(device!.closed && Date.now() - t0 < 800, 'stop fecha rápido');
 }

@@ -28,7 +28,7 @@ Suporte ao N4 Pro (USB `5548:1021`; `1023` e `1008` também são reconhecidos, s
 
 As telas só mostram mensagem quando uma ação dá errado. Girar um knob de volume ou brilho mostra o nível.
 
-Quando o computador vai dormir, o app apaga o N4; ao acordar, reconecta. (Vale para o app de desktop; rodando o servidor direto, não.)
+Quando o computador vai dormir ou a tela é bloqueada, o app apaga o N4; ao acordar e desbloquear, reconecta (acordar ainda bloqueado mantém apagado). (Vale para o app de desktop; rodando o servidor direto, não.)
 
 ## Página de configuração
 Escolha **N4 Pro** no alto (o seletor aparece quando o N4 já foi visto). Arraste uma ação para uma tecla, um trecho, um knob ou uma seta de deslizar; a lista mostra só o que o controle selecionado aceita ("Ver todas" desfaz o filtro). Solta no knob, a ação que gira vai para o giro e as outras para o aperto. Dá para arrastar uma imagem para uma tecla, um trecho ou um knob.

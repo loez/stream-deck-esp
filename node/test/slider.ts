@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { ROOT } from '../src/env.ts';
-import { slide, refreshLevel, levelOf, sliderAxis, sliderColor, isAbsolute, forget } from '../src/slider.ts';
+import { nudge, slide, refreshLevel, levelOf, sliderAxis, sliderColor, isAbsolute, forget } from '../src/slider.ts';
 import type { Sys } from '../src/slider.ts';
 
 let checks = 0; const fails: string[] = [];
@@ -86,6 +86,12 @@ async function main() {
   forget(); f = fakeSys();
   slide('1:11', { mode: 'brightness', sens: 80 }, 0, 0, f.sys); slide('1:11', { mode: 'brightness', sens: 80 }, 1000, 1, f.sys); await sleep(100);
   check(f.calls.length <= 31, 'um salto enorme não dispara centenas de teclas (limite de 30 por vez)', String(f.calls.length));
+
+  forget(); f = fakeSys(); { let n = 0; f.sys.appVolumeStep = async (a, d) => { n++; f.calls.push(`step ${a} ${d}`); return { before: 40, want: 40 + d, after: 40 + d }; };
+    const r = await nudge('1:12', { mode: 'appvolume', app: 'spotify' }, 1, f.sys);
+    check(n === 1 && f.calls.join() === 'step spotify 5' && r.level === 450 && !r.err, 'knob de volume de app: uma chamada só por passo', f.calls.join());
+    f.sys.appVolumeStep = async () => null;
+    check((await nudge('1:13', { mode: 'appvolume', app: 'spotify' }, 1, f.sys)).err === 'app fechado', 'app fechado no caminho rápido: erro'); }
 
   section('servidor');
   fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(path.join(DATA, 'token'), TOKEN, { mode: 0o600 });

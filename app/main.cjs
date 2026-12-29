@@ -174,7 +174,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));   // a página não precisa de câmera, localização etc.
     tray = new Tray(trayIcon()); tray.setToolTip('Stream Deck ESP'); tray.setContextMenu(buildMenu());
     tray.on('click', () => { /* o menu abre sozinho */ });
-    for (const power of ['suspend', 'resume']) powerMonitor.on(power, () => { log(`computador: ${power}`); if (child?.connected) child.send({ power }, () => {}); });
+    for (const power of ['suspend', 'resume', 'lock-screen', 'unlock-screen']) powerMonitor.on(power, () => { log(`computador: ${power}`); if (child?.connected) child.send({ power }, () => {}); });
     if (!(await ensureServer())) { app.quit(); return; }
     if (!usingExternal) startAdvertise();
     await refreshStatus(); setInterval(refreshStatus, 5000);
