@@ -166,14 +166,88 @@ export function execName(exec: string): string {
   const t = toks.find((x) => x !== 'env' && !/^[A-Za-z_]+=/.test(x) && !x.startsWith('%')) ?? '';
   return path.basename(t.replace(/^"|"$/g, ''));
 }
-const iconSearch = (name: string): string | null => {
+const iconBases = (home = os.homedir()): string[] => [
+  path.join(home, '.local', 'share', 'icons'),
+  path.join(home, '.icons'),
+  '/usr/share/icons',
+  '/var/lib/flatpak/exports/share/icons',
+  path.join(home, '.local', 'share', 'flatpak', 'exports', 'share', 'icons'),
+];
+const ICON_SUBS = [
+  '512x512/apps', '256x256/apps', 'scalable/apps', 'apps/scalable', '128x128/apps', '96x96/apps',
+  '64x64/apps', '48x48/apps', 'apps/64', 'apps/48', '64/apps', '48/apps', '32x32/apps', 'apps/32', '32/apps',
+  'scalable/categories', 'scalable/preferences', 'preferences/32', 'categories/32',
+];
+/** Lê uma chave simples de arquivo INI (opcionalmente dentro de uma [seção]), removendo aspas. */
+function parseIniKey(text: string, section: string, key: string): string {
+  let inSec = !section;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l || l.startsWith('#') || l.startsWith(';')) continue;
+    if (l.startsWith('[')) { inSec = !section || l === `[${section}]`; continue; }
+    if (!inSec) continue;
+    const i = l.indexOf('='); if (i < 0) continue;
+    if (l.slice(0, i).trim() === key) return l.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+  }
+  return '';
+}
+const readText = (p: string): string => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+/** Tema de ícones ativo do usuário no Linux (KDE kdeglobals, GTK 4/3 settings.ini ou .gtkrc-2.0). */
+export function detectIconTheme(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
+  const cfg = env.XDG_CONFIG_HOME || path.join(home, '.config');
+  const kde = !!env.KDE_FULL_SESSION || /\bkde\b/i.test(env.XDG_CURRENT_DESKTOP || '');
+  const sources: [string, string, string][] = [
+    ...(kde ? [[path.join(cfg, 'kdeglobals'), 'Icons', 'Theme'] as [string, string, string]] : []),
+    [path.join(cfg, 'gtk-4.0', 'settings.ini'), 'Settings', 'gtk-icon-theme-name'],
+    [path.join(cfg, 'gtk-3.0', 'settings.ini'), 'Settings', 'gtk-icon-theme-name'],
+    [path.join(home, '.gtkrc-2.0'), '', 'gtk-icon-theme-name'],
+    ...(!kde ? [[path.join(cfg, 'kdeglobals'), 'Icons', 'Theme'] as [string, string, string]] : []),
+  ];
+  for (const [f, sec, key] of sources) {
+    const v = parseIniKey(readText(f), sec, key);
+    if (v) return v;
+  }
+  return '';
+}
+/** Expande a cadeia de herança (`Inherits=` em `index.theme`) a partir do tema ativo, sempre terminando em `hicolor`. */
+export function resolveIconThemes(primary: string, bases: string[] = iconBases()): string[] {
+  const seen = new Set<string>(), out: string[] = [], queue: string[] = primary ? [primary] : [];
+  while (queue.length && out.length < 16) {
+    const t = queue.shift()!.trim();
+    if (!t || seen.has(t)) continue;
+    seen.add(t); out.push(t);
+    for (const b of bases) {
+      const idx = readText(path.join(b, t, 'index.theme'));
+      if (!idx) continue;
+      const inh = parseIniKey(idx, 'Icon Theme', 'Inherits');
+      if (inh) for (const next of inh.split(',')) { const n = next.trim(); if (n && !seen.has(n)) queue.push(n); }
+      break;
+    }
+  }
+  if (!seen.has('hicolor')) out.push('hicolor');
+  return out;
+}
+/** Procura um ícone pelo nome no tema ativo do sistema, na cadeia de herança (até hicolor) e em /usr/share/pixmaps. */
+export function iconSearch(name: string, opts: { theme?: string; bases?: string[]; pixmaps?: string } = {}): string | null {
   if (path.isAbsolute(name)) return fs.existsSync(name) ? name : null;
-  const bases = ['/usr/share/icons', path.join(os.homedir(), '.local', 'share', 'icons'), '/var/lib/flatpak/exports/share/icons', path.join(os.homedir(), '.local', 'share', 'flatpak', 'exports', 'share', 'icons')];
-  for (const sz of ['256x256', '512x512', '128x128', '96x96', '64x64', '48x48', 'scalable'])
-    for (const b of bases) for (const ext of ['png', 'svg']) { const f = path.join(b, 'hicolor', sz, 'apps', `${name}.${ext}`); if (fs.existsSync(f)) return f; }
-  for (const ext of ['png', 'svg']) { const f = path.join('/usr/share/pixmaps', `${name}.${ext}`); if (fs.existsSync(f)) return f; }
+  const clean = name.replace(/\.(png|svg|xpm)$/i, '');
+  if (!clean) return null;
+  const bases = opts.bases ?? iconBases();
+  const themes = resolveIconThemes(opts.theme ?? detectIconTheme(), bases);
+  for (const theme of themes) {
+    for (const sub of ICON_SUBS) {
+      for (const b of bases) {
+        for (const ext of ['png', 'svg']) {
+          const f = path.join(b, theme, sub, `${clean}.${ext}`);
+          if (fs.existsSync(f)) return f;
+        }
+      }
+    }
+  }
+  const pixmaps = opts.pixmaps ?? '/usr/share/pixmaps';
+  for (const ext of ['png', 'svg']) { const f = path.join(pixmaps, `${clean}.${ext}`); if (fs.existsSync(f)) return f; }
   return null;
-};
+}
 
 /** Shell de LOGIN do usuário (-l): aberto pelo menu do sistema, o app tem um PATH mais curto que o do terminal. */
 export const linuxShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/bash', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
@@ -334,14 +408,19 @@ const linux: Platform = {
     const d = readDesktop(appPath); if (!d) return '';
     return (d.wmClass || execName(d.exec) || path.basename(appPath, '.desktop')).toLowerCase();
   },
-  async extractIcon(appPath, out) {
-    const d = readDesktop(appPath); const src = d?.icon ? iconSearch(d.icon) : null;
+  async extractIcon(appPath, dest) {
+    const d = readDesktop(appPath);
+    let theme = detectIconTheme();
+    if (!theme && /\bgnome\b/i.test(process.env.XDG_CURRENT_DESKTOP || '')) {
+      theme = (await out('gsettings', ['get', 'org.gnome.desktop.interface', 'icon-theme'])).trim().replace(/^'|'$/g, '');
+    }
+    const src = d?.icon ? iconSearch(d.icon, { theme }) : null;
     if (!src) return false;
-    if (src.endsWith('.png')) { fs.copyFileSync(src, out); return true; }
+    if (src.endsWith('.png')) { fs.copyFileSync(src, dest); return true; }
     try {   // SVG: o canvas desenha em 256x256
       const { createCanvas, loadImage } = await import('@napi-rs/canvas');
       const img = await loadImage(fs.readFileSync(src)), cv = createCanvas(256, 256), c = cv.getContext('2d'); c.drawImage(img, 0, 0, 256, 256);
-      fs.writeFileSync(out, cv.toBuffer('image/png')); return true;
+      fs.writeFileSync(dest, cv.toBuffer('image/png')); return true;
     } catch { return false; }
   },
   async pickPath(kind) {
