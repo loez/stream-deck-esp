@@ -5,7 +5,7 @@
 App de barra de menu/bandeja em Electron (macOS, Windows e Linux; os detalhes de permissão e de mDNS abaixo são do macOS). O Electron é só a casca: o servidor é o mesmo código de `../node`, compilado em `app/server` e executado como **processo filho** (o executável do Electron em modo Node, `ELECTRON_RUN_AS_NODE`). Os plugins do Ulanzi também rodam assim (o servidor os inicia com `process.execPath`).
 
 - **A placa depende do servidor, não da janela.** Fechar a janela destrói o Chromium (devolve memória); o servidor continua e o ícone da barra de menu abre a janela de novo.
-- **Menu da barra:** abrir, estado da placa, parear (90 s), abrir ao ligar o Mac, pasta de dados, log, sair. Sair encerra o servidor.
+- **Menu da barra:** abrir, estado da placa, parear (90 s), abrir ao iniciar o sistema (no Linux grava um arquivo em `~/.config/autostart`), pasta de dados, log, sair. Sair encerra o servidor.
 - **Janela:** mínimo 720x520; a página se adapta (gaveta de ações, grade escalável).
 - **Se a porta 8765 já tem um servidor** (ex.: `node/iniciar.sh`), o app pergunta se usa aquele ou sai.
 - Se o app morrer sem avisar, o servidor percebe (`DECK_PARENT_PID`) e sai sozinho em ~4 s.

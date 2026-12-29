@@ -39,7 +39,7 @@ The same app also drives the **Ulanzi D200H** (and, in principle, the D200) over
 - Pages, folders, widgets, per-app profiles and backup, like the other devices. Plugin buttons are supported; actions that only work on knobs are hidden, since the device has none.
 - Brightness and sleep set on the configuration page; screen off when the computer sleeps or is locked.
 
-**Tested so far:** keys, images and basic use on a single D200H (firmware 5.3.6) on macOS; the packaged app opens and connects to it. The D200 also worked on a physical unit, with v1.6.0. **Not yet tested on the device:** plugins, lock/sleep, long-running use, Windows and Linux. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.6.0 on. With our app closed, the device goes back to its own screen. How to use it and references: [docs/en/D200.md](docs/en/D200.md).
+**Tested so far:** keys, images, fixed bar and basic use on a single D200H (firmware 5.3.6) on macOS; the packaged app opens and connects to it. The D200 also worked on a physical unit, with v1.6.0. **Not yet tested on the device:** plugins, lock/sleep, long-running use, Windows and Linux. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.6.0 on. With our app closed, the device goes back to its own screen. How to use it and references: [docs/en/D200.md](docs/en/D200.md).
 
 ## How it works
 ```

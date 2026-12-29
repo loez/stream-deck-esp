@@ -5,7 +5,7 @@
 Menu-bar/tray app in Electron (macOS, Windows and Linux; the permission and mDNS details below are macOS-specific). Electron is only the shell: the server is the same code as `../node`, compiled into `app/server` and run as a **child process** (Electron's executable in Node mode, `ELECTRON_RUN_AS_NODE`). Ulanzi plugins also run this way (the server starts them with `process.execPath`).
 
 - **The board depends on the server, not on the window.** Closing the window destroys Chromium (frees memory); the server keeps running and the menu-bar icon opens the window again.
-- **Menu-bar menu:** open, board status, pair (90 s), open at login, data folder, log, quit. Quitting stops the server.
+- **Menu-bar menu:** open, board status, pair (90 s), open at login (on Linux it writes a file in `~/.config/autostart`), data folder, log, quit. Quitting stops the server.
 - **Window:** minimum 720x520; the page adapts (action drawer, scalable grid).
 - **If port 8765 already has a server** (e.g. `node/iniciar.sh`), the app asks whether to use that one or quit.
 - If the app dies without warning, the server notices (`DECK_PARENT_PID`) and exits by itself in ~4 s.

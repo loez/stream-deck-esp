@@ -39,7 +39,7 @@ O mesmo app também controla o **Ulanzi D200H** (e, em princípio, o D200) pelo 
 - Páginas, pastas, widgets, perfis por app e backup, como nos outros aparelhos. Botões de plugin são aceitos; ações que só funcionam em knob ficam escondidas, porque o aparelho não tem knobs.
 - Brilho e repouso ajustados na página de configuração; tela apagada quando o computador dorme ou é bloqueado.
 
-**Testado até aqui:** teclas, imagens e uso básico num único D200H (firmware 5.3.6), no macOS; o app empacotado abre e conecta nele. O D200 também funcionou num aparelho físico, com a v1.6.0. **Ainda não testado no aparelho:** plugins, bloqueio/suspensão, uso prolongado, Windows e Linux. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.6.0. Com o nosso app fechado, o aparelho volta à tela dele. Como usar e referências: [docs/D200.md](docs/D200.md).
+**Testado até aqui:** teclas, imagens, barra fixa e uso básico num único D200H (firmware 5.3.6), no macOS; o app empacotado abre e conecta nele. O D200 também funcionou num aparelho físico, com a v1.6.0. **Ainda não testado no aparelho:** plugins, bloqueio/suspensão, uso prolongado, Windows e Linux. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.6.0. Com o nosso app fechado, o aparelho volta à tela dele. Como usar e referências: [docs/D200.md](docs/D200.md).
 
 ## Como funciona
 ```
