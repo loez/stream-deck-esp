@@ -62,6 +62,8 @@ async function main() {
   try {
     const tokFile = fs.readdirSync(DATA).find((n) => /token/i.test(n));
     for (let i = 0; i < 50 && !fs.existsSync(path.join(DATA, tokFile ?? 'token')); i++) await sleep(200);
+    // o token é gravado antes de o servidor abrir a porta: num runner lento o primeiro pedido levava 502
+    for (let i = 0; i < 50 && !(await fetch(`http://127.0.0.1:${PORT}/api/status`).then(() => true, () => false)); i++) await sleep(200);
     const tf = fs.readdirSync(DATA).find((n) => /token/i.test(n))!, token = fs.readFileSync(path.join(DATA, tf), 'utf8').trim();
     const [h2, b2] = cable(); const frames: Frame[] = []; const p2 = new FrameParser((x) => frames.push(x)); b2.on('data', (b: Buffer) => p2.feed(b));
     const s2 = new UsbSession(h2, localRequest(PORT, token)); s2.start();
