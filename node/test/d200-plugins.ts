@@ -57,6 +57,19 @@ async function main() {
   const got = logOf().slice(from).filter((l) => !/^(ADD|ACTIVE)/.test(l));
   check(JSON.stringify(got) === JSON.stringify(['DOWN 3_2 Keypad', 'PRESS 3_2 Keypad', 'UP 3_2 Keypad']), 'keydown, um run só, keyup', JSON.stringify(got));
 
+  // plugin na barra fixa (embaixo, slot 16): aparece com "0_2 Keypad" e continua ativo ao trocar de página
+  store.setDock('bottom');
+  const dpid = store.dockPage()!.id, p2 = store.cfg.next_id++;
+  store.cfg.pages.push({ id: p2, name: 'Dois', buttons: Array.from({ length: 24 }, () => ({ label: '', action: null, color: null, image: null, imgrev: 1 })) });
+  host.assign(dpid, 16, ID, ID + '.tecla');
+  for (let t = 0; t < 100 && !logOf().includes('ADD 0_2 Keypad'); t++) await sleep(50);
+  store.switchTo(p2); await sleep(150);
+  const fromDock = logOf().length;
+  host.pluginKey(dpid, 16, true); host.pluginKey(dpid, 16, false); await host.pluginPress(dpid, 16); await sleep(300);
+  const gotDock = logOf().slice(fromDock).filter((l) => !/^(ADD|ACTIVE)/.test(l));
+  check(JSON.stringify(gotDock) === JSON.stringify(['DOWN 0_2 Keypad', 'PRESS 0_2 Keypad', 'UP 0_2 Keypad']), 'plugin na barra fixa funciona em outra página', JSON.stringify(gotDock));
+  store.setDock(null); store.switchTo(pid);
+
   // recarregar relê os manifestos com o processo no ar: o serviço tem de voltar, mais de uma vez
   const count = () => logOf().filter((l) => l === 'ADD 0_0 Keypad').length;
   const info = () => host.list().find((p) => p.uuid === ID)!;

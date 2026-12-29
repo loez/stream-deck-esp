@@ -76,7 +76,8 @@ await check('1º commit é a página inteira; depois parcial só com o que mudou
   t.writes.length = 0; await d.commit(); assert.equal(t.writes.length, 0, 'nada mudou');
   await d.setImage(0, img(0)); await d.commit(); assert.equal(t.writes.length, 0, 'mesma imagem');
   await d.setImage(7, img(7, 200)); await d.commit();
-  s = trace(t.writes); assert.deepEqual(s.map((x) => [x.cmd, x.keys]), [[0xd, ['2_1', '3_2']]]); assert.equal(s[0]!.icons['3_2'], wide);
+  s = trace(t.writes); assert.deepEqual(s.map((x) => [x.cmd, x.keys]), [[0xd, ['2_1', '3_2']]]); const base = (n: string) => n.replace(/-\d+(?=\.\w+$)/, '');
+  assert.equal(base(s[0]!.icons['3_2']!), base(wide!)); assert.notEqual(s[0]!.icons['3_2'], wide, 'a janela larga sem mudança vai com outro nome (o D200H apaga se repetir)');
   t.writes.length = 0; await d.setImage(13, img(13, 10)); await d.commit(); assert.deepEqual(trace(t.writes)[0]!.keys, ['3_2']);
   t.writes.length = 0; await d.clear(7); await d.commit(); assert.deepEqual(trace(t.writes)[0]!.keys, ['2_1', '3_2']);
   await d.close();

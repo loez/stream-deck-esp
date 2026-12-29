@@ -40,7 +40,12 @@ export function resetNotices(): void { items.length = 0; nextId = 1; offset = 0;
 
 // ---------- página de histórico ----------
 /** Quantas mensagens cabem na página de histórico (4 botões fixos: Voltar, ▲, ▼, Limpar). */
-const perPage = (store: Store): number => Math.max(1, store.geom.count - 4);
+const visibleSlots = (store: Store): number[] => {   // fora da barra fixa (e só teclas que existem: o D200 não tem a célula depois da janela larga)
+  const dock = new Set(store.dockCells().map((c) => c.k)), out: number[] = [];
+  for (let k = 0; k < store.geom.count; k++) if (!dock.has(k) && !(store.layout?.model === 'd200' && k === store.geom.count - 1)) out.push(store.slotOfBoard(k)!);
+  return out;
+};
+const perPage = (store: Store): number => Math.max(1, visibleSlots(store).length - 4);
 function clampOffset(): void { offset = Math.max(0, Math.min(offset, Math.max(0, items.length - 1))); }
 export const historyOffset = (): number => offset;
 const btn = (label: string, action: Action) => ({ label, action, color: null, image: null, imgrev: 1 });
@@ -56,8 +61,7 @@ export function openHistory(store: Store): void {
   if (!pg) { pg = newPage(id, tr('Notificações'), store.pageLen); pg.tmp = true; store.cfg.pages.push(pg); }
   pg.name = tr('Notificações'); pg.parent = from;
   for (let k = 0; k < pg.buttons.length; k++) pg.buttons[k] = emptyButton();
-  for (let k = 0; k < store.geom.count; k++) {
-    const slot = store.slotOfBoard(k)!;
+  for (const [k, slot] of visibleSlots(store).entries()) {
     pg.buttons[slot] = k === 0 ? btn(tr('Voltar'), { type: 'page', op: 'up' }) : k === 1 ? btn('', { type: 'notif', op: 'up' }) : k === 2 ? btn('', { type: 'notif', op: 'down' }) : k === 3 ? btn('', { type: 'notif', op: 'clear' }) : btn('', { type: 'notif', op: 'item', n: k - 4 });
   }
   if (store.knobs) {   // knobs: os da página de origem continuam valendo (plugins não: a instância é do botão) e o 4º rola o histórico

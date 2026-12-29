@@ -6,7 +6,7 @@ import path from 'node:path';
 import { setLang } from './i18n.ts';
 import { randomInt } from 'node:crypto';
 import { loadSettings, saveSettings, geometry, slotCount, slotOf, tileBox, STRIDE, MAX_SLOTS, MARGIN_X, GAP } from './settings.ts';
-import { CTL, TOTAL_SLOTS, D200_WIDE_SLOT, controlOf, slotsOf, hasKnobs, applyDefaultControls } from './layout.ts';
+import { CTL, TOTAL_SLOTS, D200_WIDE_SLOT, controlOf, slotsOf, hasKnobs, applyDefaultControls, d200Slot } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 import { writeAtomic, keepBackup, readJson, quarantine, reportRecovery, holdUploads, removeUpload } from './safe-file.ts';
 import { randomUUID } from 'node:crypto';
@@ -34,7 +34,35 @@ export type Background = { file: string; area?: BgArea };
 export type Page = { id: number; name: string; buttons: Button[]; apps?: { name: string; bundle: string }[];   // apps: a página aparece quando um deles está em foco
   bg?: Background; parent?: number; autoBack?: boolean; tmp?: boolean; dock?: boolean };   // dock: a BARRA FIXA (página oculta que a placa mostra sobre qualquer página; ver Store.dockCells)   // tmp: página temporária só em memória (histórico de notificações, notify.ts): nunca é gravada   // parent: é uma SUBPASTA (página oculta, criada por um botão "Subpasta" da página parent); autoBack: depois de uma ação nela, volta à página de origem
 export const DOCK_POS = ['bottom', 'top', 'left', 'right'] as const;
+export const D200_DOCK_POS = ['bottom', 'top', 'left'] as const;   // D200: à direita não existe porque a janela larga ocupa as duas últimas colunas da última linha
 export type DockPos = typeof DOCK_POS[number];
+/** Posição aceita pela barra fixa neste aparelho (no D200, qualquer lado exceto à direita). */
+export const validDockPos = (pos: unknown, layout: DeviceLayout | null = null): pos is DockPos =>
+  ((layout?.model === 'd200' ? D200_DOCK_POS : DOCK_POS) as readonly string[]).includes(String(pos));
+/** Células da barra fixa na grade: j = posição na barra, k = índice na placa, slot = slot na página da barra.
+ *  No D200 cada botão da barra mora no próprio slot da tecla (ex.: embaixo = 16, 17, 18 e 19) para a janela larga manter o tamanho 458x196. */
+export function dockCellsFor(pos: DockPos, cols: number, rows: number, model?: string): { j: number; k: number; slot: number }[] {
+  if (model === 'd200') {
+    const ks = pos === 'bottom' ? [10, 11, 12, 13] : pos === 'top' ? [0, 1, 2, 3, 4] : pos === 'left' ? [0, 5, 10] : [];
+    return ks.map((k, j) => ({ j, k, slot: d200Slot(k) }));
+  }
+  const horiz = pos === 'bottom' || pos === 'top', n = horiz ? cols : rows, out: { j: number; k: number; slot: number }[] = [];
+  for (let j = 0; j < n; j++) {
+    const k = pos === 'bottom' ? (rows - 1) * cols + j : pos === 'top' ? j : pos === 'left' ? j * cols : j * cols + cols - 1;
+    out.push({ j, k, slot: horiz ? j : j * STRIDE });
+  }
+  return out;
+}
+const filled = (b: Button | undefined): boolean => !!(b && (b.action || b.image || (b.label && b.label.trim()) || b.color || b.bg));
+/** Todos os slots que a barra do D200 pode usar, em qualquer posição. */
+export const D200_DOCK_SLOTS: ReadonlySet<number> = new Set(D200_DOCK_POS.flatMap((p) => dockCellsFor(p, 5, 3, 'd200').map((c) => c.slot)));
+/** D200 (sem deslizar nem knobs): a barra cobre o "Voltar" e o "Início" das páginas, então ela mesma precisa ter uma saída. Sem nenhuma, põe "Início" na 1ª célula livre. */
+export function ensureDockExit(pg: Page, cells: { slot: number }[]): void {
+  const exit = (b: Button | undefined) => b?.action?.type === 'page' && (b.action.op === 'home' || b.action.op === 'up');
+  if (cells.some((c) => exit(pg.buttons[c.slot]))) return;
+  const free = cells.find((c) => !filled(pg.buttons[c.slot]));
+  if (free) pg.buttons[free.slot] = { ...emptyButton(), action: { type: 'page', op: 'home' }, imgrev: 1 };
+}
 /** Barra fixa: uma linha (embaixo/em cima) ou coluna (esquerda/direita) da grade que mostra sempre os botões da página `id`, em qualquer página. */
 export type Dock = { id: number; pos: DockPos };
 export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock; home?: number; bg?: Background; plate?: number };   // plate: opacidade (%) das placas sobre o fundo (ausente = 0, transparente)   // home: página principal escolhida (ausente = a primeira)   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
@@ -111,7 +139,7 @@ export function readCfg(file: string, N: number, opts: StoreOpts = {}): CfgRead 
       pg.buttons = pg.buttons.slice(0, max);
     }
     if (!c.pages.some((pg: Page) => pg.id === c.current && !pg.dock)) c.current = (c.pages.find((pg: Page) => !pg.dock) ?? c.pages[0]).id;
-    if (c.dock && !(DOCK_POS as readonly string[]).includes(c.dock.pos)) delete c.dock;
+    if (c.dock && !validDockPos(c.dock.pos, opts.layout)) delete c.dock;
     if (c.dock && !c.pages.some((pg: Page) => pg.id === c.dock.id && pg.dock)) delete c.dock;   // a página da barra sumiu: barra desligada
     return { state: 'ok', cfg: c as Config };
   } catch {
@@ -248,15 +276,10 @@ export class Store {
   // ---------- barra fixa ----------
   /** Página da barra fixa, se ela está ligada. */
   dockPage(): Page | undefined { const d = this.cfg.dock; return d ? this.getPage(d.id) : undefined; }
-  /** Células da barra na grade atual: j = posição na barra, k = índice na placa, slot = onde o botão fica guardado na página da barra (linha 0 se horizontal, coluna 0 se vertical). */
+  /** Células da barra na grade atual: j = posição na barra, k = índice na placa, slot = onde o botão fica guardado na página da barra. */
   dockCells(): { j: number; k: number; slot: number }[] {
-    const d = this.cfg.dock, g = this.geom; if (!d || !this.dockPage() || this.layout?.model === 'd200') return [];   // D200: sem barra fixa (a janela larga não se divide)
-    const horiz = d.pos === 'bottom' || d.pos === 'top', n = horiz ? g.cols : g.rows, out: { j: number; k: number; slot: number }[] = [];
-    for (let j = 0; j < n; j++) {
-      const k = d.pos === 'bottom' ? (g.rows - 1) * g.cols + j : d.pos === 'top' ? j : d.pos === 'left' ? j * g.cols : j * g.cols + g.cols - 1;
-      out.push({ j, k, slot: horiz ? j : j * STRIDE });
-    }
-    return out;
+    const d = this.cfg.dock, g = this.geom; if (!d || !this.dockPage()) return [];
+    return dockCellsFor(d.pos, g.cols, g.rows, this.layout?.model);
   }
   /** Botões da barra como a placa os desenha (juntados só ao longo da barra). */
   dockTiles(useSpans = true): Tile[] {
@@ -292,12 +315,23 @@ export class Store {
     if (pid === this.cfg.dock?.id) { this.dockRev[slot]!++; did = true; }
     return did;
   }
+  /** D200: cada posição usa teclas diferentes; o conteúdo das teclas acompanha a barra, ocupando as células livres dela (o que não couber fica guardado). */
+  private followDock(pg: Page, cells: { slot: number }[]): void {
+    const shown = new Set(cells.map((c) => c.slot)), free = cells.map((c) => c.slot).filter((s) => !filled(pg.buttons[s]));
+    for (const from of [...D200_DOCK_SLOTS].sort((a, b) => a - b)) {
+      if (from === D200_WIDE_SLOT || shown.has(from) || !filled(pg.buttons[from])) continue;   // o da janela larga é próprio dela: fica guardado e volta com a barra embaixo
+      const to = free.shift(); if (to === undefined) return;
+      pg.buttons[to] = pg.buttons[from]!; pg.buttons[from] = emptyButton();
+    }
+  }
   /** Liga/muda/desliga a barra fixa. Ao ligar pela primeira vez cria a página dela (oculta). */
   setDock(pos: DockPos | null): void {
     if (pos === null) { delete this.cfg.dock; this.bumpAll(); this.save(); return; }
+    if (!validDockPos(pos, this.layout)) return;
     let pg = this.dockPage();
     if (!pg) { pg = newPage(this.cfg.next_id++, 'Barra fixa', this.slots); pg.dock = true; this.cfg.pages.push(pg); }
     this.cfg.dock = { id: pg.id, pos };
+    if (this.layout?.model === 'd200') { const cells = this.dockCells(); this.followDock(pg, cells); ensureDockExit(pg, cells); }
     for (const b of pg.buttons) delete b.span;   // a orientação mudou: os botões juntados antigos não valem mais (o conteúdo fica)
     this.bumpAll(); this.save();
   }

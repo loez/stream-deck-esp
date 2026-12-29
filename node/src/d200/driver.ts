@@ -52,6 +52,7 @@ class D200Driver implements D200Device {
   private needFull = true;
   private light: number;
   private asleep = false;
+  private wideSeq = 0;   // o D200H apaga a janela larga quando recebe de novo o mesmo nome de imagem
   private lastZip = 0;
   private lastTick = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -157,7 +158,7 @@ class D200Driver implements D200Device {
       }
       if (!(await this.sendZip(P.CMD.page, list))) return;
     } else {
-      const wide = pick(D200_WIDE);   // vai em todo ZIP
+      const [, w] = pick(D200_WIDE), wide: [number, P.Encoded] = [D200_WIDE, { ...w, name: w.name.replace(/\.(\w+)$/, `-${++this.wideSeq}.$1`) }];   // vai em todo ZIP
       let group: [number, P.Encoded][] = [wide], cmd: typeof P.CMD.page | typeof P.CMD.partial = full ? P.CMD.page : P.CMD.partial;
       for (const i of keys) {
         if (group.length > 1 && D200Driver.cost([...group, pick(i)]) > limit) {

@@ -77,6 +77,23 @@ set(19, { action: { type: 'plugin', plugin: 'x', action: 'x.y', actionid: '0', s
 calls.length = 0; await key(13, true); await key(13, false);
 check(calls.join() === 'key 19 down,key 19 up,press 19', 'plugin na janela larga: keydown/keyup', calls.join());
 
+// barra fixa embaixo: aparece em todas as páginas, janela larga 458x196 e clique funciona na página 2
+store.setDock('bottom');
+const dockPg = store.dockPage()!;
+dockPg.buttons[16] = { ...emptyButton(), label: 'Fixo', action: { type: 'text', text: 'barra' } };
+dockPg.buttons[19] = { ...emptyButton(), label: 'Largo', action: { type: 'text', text: 'largo' } };
+store.cfg.rev++; store.bumpSlot(dockPg.id, 16); store.bumpSlot(dockPg.id, 19);
+await go(400);
+const dockKeyImg = Buffer.from(dev.images.get(10)!.data), dockWideImg = Buffer.from(dev.images.get(13)!.data);
+const two = store.cfg.pages.find((p) => p.id !== one && !p.dock)!.id;
+store.switchTo(two); await go(400);
+check(dev.images.get(13)!.w === 458 && Buffer.from(dev.images.get(10)!.data).equals(dockKeyImg) && Buffer.from(dev.images.get(13)!.data).equals(dockWideImg), 'barra fixa permanece igual ao trocar de página');
+await key(10, true); await key(10, false);
+check(lastPressOf(store)?.i === 10 && lastPressOf(store)?.ok === true, 'toque na barra fixa funciona na outra página');
+await key(13, true); await key(13, false);
+check(lastPressOf(store)?.i === 13 && lastPressOf(store)?.ok === true, 'toque na janela larga da barra fixa funciona');
+store.setDock(null); store.switchTo(one); await go(400);
+
 const before = Buffer.from(dev.images.get(2)!.data);
 set(2, { action: { type: 'url', url: '' } }); await go(300);
 const idleImg = Buffer.from(dev.images.get(2)!.data);
