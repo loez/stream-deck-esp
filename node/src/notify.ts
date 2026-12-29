@@ -60,7 +60,7 @@ export function openHistory(store: Store): void {
     const slot = store.slotOfBoard(k)!;
     pg.buttons[slot] = k === 0 ? btn(tr('Voltar'), { type: 'page', op: 'up' }) : k === 1 ? btn('', { type: 'notif', op: 'up' }) : k === 2 ? btn('', { type: 'notif', op: 'down' }) : k === 3 ? btn('', { type: 'notif', op: 'clear' }) : btn('', { type: 'notif', op: 'item', n: k - 4 });
   }
-  if (store.layout) {   // knobs: os da página de origem continuam valendo (plugins não: a instância é do botão) e o 4º rola o histórico
+  if (store.knobs) {   // knobs: os da página de origem continuam valendo (plugins não: a instância é do botão) e o 4º rola o histórico
     const src = store.getPage(from)!.buttons;
     for (let s = CTL.dial; s < CTL.dialPress + 4; s++) { const b = src[s]; if (b?.action && b.action.type !== 'plugin') pg.buttons[s] = { ...structuredClone(b), image: null }; }
     pg.buttons[CTL.dial + 3] = btn(tr('Rolar'), { type: 'rotate', left: { type: 'notif', op: 'up' }, right: { type: 'notif', op: 'down' } });

@@ -144,7 +144,7 @@ export const ACTIONS: Record<string, ActionFn> = {
   /** Botões da página de histórico de notificações (notify.ts): rolar, limpar, dispensar. */
   async notif(a, ctx) { return notifPress(ctx.store, a); },
   /** Controle deslizante: o botão é arrastado na placa (POST /api/slide); tocar por outro caminho (teste na página) só avisa como usar. */
-  async slider(_a, ctx) { return [true, ctx.store.layout ? 'gire o knob' : 'arraste o dedo no botão (na placa)']; },
+  async slider(_a, ctx) { return [true, ctx.store.knobs ? 'gire o knob' : ctx.store.layout ? 'este aparelho não tem controle deslizante' : 'arraste o dedo no botão (na placa)']; },
   /** Ação de giro de um knob (dial.ts executa); "tocar" por outro caminho só avisa. */
   async rotate() { return [true, 'gire o knob']; },
   /** Navegação: próxima/anterior (em ciclo), início (página principal), voltar (histórico) ou ir para uma página (pasta). */

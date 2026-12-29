@@ -5,7 +5,7 @@
 This document defines **what a plugin can do** and how it talks to the app. The **SDK** (`sdk/deck-plugin.mjs`, for the plugin service, and `/deck-ui.js`, for the configuration screen) is the way to write plugins;
 the protocol below is what it speaks to the host (the server, `node/src/plugins.ts`, encoding in `node/src/plugin-protocol.ts`). Folder layout, manifest, installation (GitHub URL, .zip), hot reload, local HTTP and recipes: [CREATE-PLUGIN.md](CREATE-PLUGIN.md).
 
-> **Independence.** Nothing in the project depends on the Ulanzi Studio SDK or protocol. The host only knows internal events; our own language (this one, v2) and the **legacy Ulanzi** one become the same events.
+> **Independence (plugins).** As far as plugins go, nothing in the project depends on the Ulanzi Studio SDK or protocol (USB support for the [D200](D200.md) device is a separate thing: a community-documented protocol). The host only knows internal events; our own language (this one, v2) and the **legacy Ulanzi** one become the same events.
 > The legacy language is still accepted **only to import and run plugins made for Ulanzi Studio** (section 7).
 
 ## 1. Concepts

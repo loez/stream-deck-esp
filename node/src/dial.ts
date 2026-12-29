@@ -2,7 +2,7 @@
 // pronto: trocar de página / brilho do aparelho) ou `plugin`. Apertar o knob é um botão comum (slot 56..63), tratado como tecla.
 import { execStep } from './actions.ts';
 import type { Action, Store } from './config.ts';
-import { controlOf } from './layout.ts';
+import { controlOf, hasKnobs } from './layout.ts';
 import { nudge, isAbsolute } from './slider.ts';
 import type { SliderAct } from './slider.ts';
 import { hooks } from './hooks.ts';
@@ -26,7 +26,7 @@ function inOrder<T>(k: string, fn: () => Promise<T>): Promise<T> {
 
 /** Gira o knob do slot `slot` da página `pid`: delta > 0 = horário; held = girando com o knob apertado. */
 export async function turn(store: Store, pid: number, slot: number, delta: number, held: boolean, display?: DisplayPrefs | null): Promise<TurnResult> {
-  if (!store.layout || controlOf(slot).kind !== 'dial') return { err: 'este controle não gira' };
+  if (!hasKnobs(store.layout) || controlOf(slot).kind !== 'dial') return { err: 'este controle não gira' };
   const n = Math.max(-20, Math.min(20, Math.trunc(delta))), act = store.getButton(pid, slot)?.action, k = `${pid}:${slot}`;
   if (!n) return { err: '' };
   if (!act) return { err: 'botão sem ação' };

@@ -3,7 +3,7 @@
 //   - WebSocket em 127.0.0.1:PLUGIN_PORT. O host só conhece eventos normalizados (src/plugin-protocol.ts): a língua nossa (v2, docs/PROTOCOLO-PLUGIN.md) e a legada do Ulanzi viram a mesma coisa;
 //   - a conexão escolhe a língua na primeira mensagem: `hello` (v2) ou `connected` (legado).
 // Botão = atribuição de uma ação a uma posição; identificado pelo `id` (id da atribuição, guardado em config.json junto com as configurações). key = "coluna_linha".
-// Com mais de um aparelho (workspaces), o host percorre os Stores de todos; os ids de página são únicos entre eles (N4 >= 10001), então (pid, slot) basta.
+// Com mais de um aparelho (workspaces), o host percorre os Stores de todos; os ids de página são únicos entre eles (N4 >= 10001, D200 >= 20001), então (pid, slot) basta.
 import { getLang } from './i18n.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { PLUGINS_DIR, PLUGIN_PORT, ULANZI_DIR, PORT, DATA, UPLOADS } from './env.ts';
 import type { Store, Button } from './config.ts';
 import { STRIDE } from './settings.ts';
-import { CTL, controlOf, staleDefaultName } from './layout.ts';
+import { CTL, controlOf, hasKnobs, staleDefaultName } from './layout.ts';
 import { hooks } from './hooks.ts';
 import { platform } from './platform/index.ts';
 import type { Result } from './hooks.ts';
@@ -73,12 +73,12 @@ const pluginLang = () => (getLang() === 'en' ? 'en' : 'pt-BR');   // idioma do a
  *  Não podem repetir a posição de uma tecla: há plugins (Smart Life) que herdam a configuração de outro botão pela posição. Sem `layout` (ESP) nada muda. */
 function posOf(store: Store, slot: number): { key: string; controller?: Controller } {
   const grid = `${slot % STRIDE}_${Math.floor(slot / STRIDE)}`;
-  if (!store.layout) return { key: grid };
+  if (!hasKnobs(store.layout)) return { key: grid };
   const { kind, i } = controlOf(slot);
   return { key: kind === 'key' ? grid : `${i}_${kind === 'zone' ? 2 : kind === 'swipe' ? 4 : 3}`, controller: kind === 'dial' ? 'Encoder' : 'Keypad' };
 }
-/** A ação serve para esta posição? No N4, knob exige Encoder e o resto Keypad; no ESP vale qualquer uma (como sempre foi). */
-const fits = (act: MAction, store: Store, slot: number): boolean => { const c = posOf(store, slot).controller; return !c || act.controllers.includes(c); };
+/** A ação serve para esta posição? No N4, knob exige Encoder e o resto Keypad; no D200, que não tem knobs, ação só de knob não entra; no ESP vale qualquer uma (como sempre foi). */
+const fits = (act: MAction, store: Store, slot: number): boolean => { const c = posOf(store, slot).controller ?? (store.layout?.model === 'd200' ? 'Keypad' : undefined); return !c || act.controllers.includes(c); };
 const SENSITIVE = /\.pem$|^config\.json$|^devices\.json$|^channels\.json$|\.env$/i;
 const STATIC_EXT = /\.(html|js|mjs|css|json|png|jpe?g|gif|svg|webp|ico|woff2?|ttf)$/i;
 const STATIC_DENY = /^(config|devices|channels|buttons|package|package-lock)\.json$/i;   // arquivos de dados/segredos do plugin: nunca servidos pela web
@@ -147,7 +147,7 @@ export class PluginHost {
   /** Knob de um plugin (N4). `slot` = o do knob; o do aperto ou o do trecho da faixa (vazios) valem como o knob acima deles. */
   async pluginDial(pid: number, slot: number, ev: DialEvent): Promise<Result> {
     let found = this.assignOf(pid, slot);
-    if (!found && this.storeOf(pid).layout) { const c = controlOf(slot); if (c.kind === 'dialPress' || c.kind === 'zone') found = this.assignOf(pid, CTL.dial + c.i); }
+    if (!found && this.storeOf(pid).knobs) { const c = controlOf(slot); if (c.kind === 'dialPress' || c.kind === 'zone') found = this.assignOf(pid, CTL.dial + c.i); }
     const r = this.ready(found?.controller === 'Encoder' ? found : undefined); if ('err' in r) return [false, r.err];
     const { a, sock } = r, msg = { a: this.ref(a), settings: this.settingsOf(a) };
     if (ev.t === 'rotate') {
@@ -225,7 +225,8 @@ export class PluginHost {
         else if (!m.jsOk) { supported = false; why = 'o serviço principal não é um script Node'; }
         else if (!fs.existsSync(path.join(root, m.main))) { supported = false; why = 'arquivo do serviço principal não encontrado'; }
         const prev = old.get(m.id);
-        this.plugins.set(m.id, { dir, root, m, supported, why, proc: prev?.proc, sock: prev?.sock, wantRun: prev?.wantRun ?? false, restarts: prev?.restarts ?? [], failed: false, told: prev?.told ?? new Set(), activeTold: prev?.activeTold ?? new Map(), log: prev?.log ?? [] });
+        // o MESMO objeto continua valendo: o tratador de 'exit' do processo e a conexão guardam a referência (um objeto novo ficaria com `proc` velho para sempre)
+        this.plugins.set(m.id, prev ? Object.assign(prev, { dir, root, m, supported, why, failed: false }) : { dir, root, m, supported, why, proc: undefined, sock: undefined, wantRun: false, restarts: [], failed: false, told: new Set<string>(), activeTold: new Map<string, boolean>(), log: [] });
       } catch { /* manifesto inválido: ignora */ }
     }
     for (const p of this.plugins.values()) if (p.supported) applyPatches(p.m.id, p.root);
@@ -486,9 +487,9 @@ export class PluginHost {
     if (!fits(act, store, i)) throw new Error(posOf(store, i).controller === 'Encoder' ? 'esta ação do plugin não funciona num knob' : 'esta ação do plugin só funciona num knob');
     const actionid = crypto.randomUUID();
     const next = { type: 'plugin' as const, plugin: p.m.id, action: act.id, actionid, settings: {} };
-    if (store.layout && staleDefaultName(i, b, next)) b.label = '';
+    if (store.knobs && staleDefaultName(i, b, next)) b.label = '';
     b.action = next; b.imgrev++;
-    if (store.layout && controlOf(i).kind === 'dial') {   // o aperto passa a ser do plugin: a ação que estava lá (ex.: o "Mudo" padrão) passaria na frente dele
+    if (store.knobs && controlOf(i).kind === 'dial') {   // o aperto passa a ser do plugin: a ação que estava lá (ex.: o "Mudo" padrão) passaria na frente dele
       const press = store.getButton(pid, CTL.dialPress + controlOf(i).i)!;
       Object.assign(press, { label: '', action: null }); delete press.alt; press.imgrev++; store.bumpSlot(pid, CTL.dialPress + controlOf(i).i);
     }
@@ -505,7 +506,7 @@ export class PluginHost {
     const p = this.plugins.get(a.plugin), act = p?.m.actions.find((x) => x.id === a.action);
     if (!p || !act?.ui) return null;
     const q = new URLSearchParams({ port: String(PLUGIN_PORT), address: '127.0.0.1', id: a.actionid, plugin: p.m.id, action: a.action, key: a.key, language: getLang() === 'en' ? 'en' : 'pt_BR',   // v2 (deck-ui.js)
-      ...(p.m.fmt === 'ulanzi' ? { uuid: a.action, actionid: a.actionid, controller: a.controller ?? 'Keypad', device: a.controller ? 'N4Pro' : 'ES3C28P', mode: 'simulate' } : a.controller ? { controller: a.controller, device: 'N4Pro' } : {}) });   // o legado precisa destes nomes e valores
+      ...(p.m.fmt === 'ulanzi' ? { uuid: a.action, actionid: a.actionid, controller: a.controller ?? 'Keypad', device: a.controller ? 'N4Pro' : a.store.layout?.model === 'd200' ? 'D200' : 'ES3C28P', mode: 'simulate' } : a.controller ? { controller: a.controller, device: 'N4Pro' } : {}) });   // o legado precisa destes nomes e valores
     return { url: `/plugins/${encodeURIComponent(p.dir)}/${act.ui.split('/').map(encodeURIComponent).join('/')}?${q}`, plugin: p.m.name, action: act.name, actionid: a.actionid };
   }
 

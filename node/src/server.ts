@@ -12,12 +12,15 @@ import { LABEL_MAX, MAX_PAGES, PAGE_NAME_MAX, STRIDE, Store, newPage, DOCK_POS, 
 import { Workspaces } from './workspaces.ts';
 import type { Workspace } from './workspaces.ts';
 import { CTL, controlOf, applyDefaultControls, staleDefaultName } from './layout.ts';
+import { renderSurfacePreview as renderD200Preview } from './d200/surface.ts';
+import type { D200Event, D200Status } from './d200/types.ts';
+import type { D200Manager } from './d200/manager.ts';
 import { turn } from './dial.ts';
 import { press, lastPressOf } from './press.ts';
 import { renderSurfacePreview } from './n4/surface.ts';
 import type { DeviceEvent, N4Manager, N4Status } from './n4/types.ts';
 import { Profiles, boardKey } from './profiles.ts';
-import { PROFILES, blocksFor, templatesFor, templateById, insertBlock, pack, packKeys, buildPage, profileFor, appForProfile } from './blocks.ts';
+import { PROFILES, blocksFor, templatesFor, templateById, insertBlock, pack, packKeys, buildPage, profileFor, appForProfile, homeSlot } from './blocks.ts';
 import { limitsFor, parseSettings, parseScreen } from './settings.ts';
 import { tr, trBody, getLang, dictFor, LANG_NAMES } from './i18n.ts';
 import { hooks } from './hooks.ts';
@@ -125,10 +128,13 @@ function deviceEvent(d: any): DeviceEvent | null {
 /** Rotas da placa ESP (token) e a ponte: sempre no workspace esp, mesmo com ?dev=. */
 const BOARD_ROUTE = /^\/api\/(deck$|pair$|sa$|(anim|sa|img|press|slide|swipe)\/)/;
 const N4_OFF: N4Status = { enabled: false, state: 'off', serial: null, firmware: null, error: null };
+const D200_OFF: D200Status = { enabled: false, state: 'off', model: null, serial: null, firmware: null, error: null };
+/** Eventos aceitos em POST /api/d200/mock/event (aparelho virtual). */
+const d200Event = (d: any): D200Event | null => (d?.t === 'key' && Number.isInteger(d.i) && d.i >= 0 && d.i < 14 && typeof d.down === 'boolean' ? { t: 'key', i: d.i, down: d.down } : null);
 
 export function createServer(espStore: Store, host: PluginHost | null = null, espFocus: AutoSwitch | null = null, espProfiles: Profiles = new Profiles(espStore),
-  extra: { workspaces?: Workspaces; n4?: N4Manager | null } = {}): http.Server {
-  const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null;
+  extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
+  const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
   const send = (res: http.ServerResponse, code: number, body: unknown = '', ctype = 'application/json') => {
     const buf = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(trBody(body)));   // trBody: mensagens (erro, msg, why, toast) no idioma escolhido
     res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', Connection: 'close' });
@@ -244,9 +250,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://x'), p = url.pathname, method = req.method || 'GET';
     try {
-      // Aparelho do pedido: rotas locais aceitam ?dev=n4 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
+      // Aparelho do pedido: rotas locais aceitam ?dev=n4 ou ?dev=d200 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
       const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
-      if (dev === 'n4' && !workspaces.has('n4')) { if (!localOnly(req, res)) return; return send(res, 404, { erro: 'dispositivo indisponível' }); }
+      if ((dev === 'n4' || dev === 'd200') && !workspaces.has(dev)) { if (!localOnly(req, res)) return; return send(res, 404, { erro: 'dispositivo indisponível' }); }
       const ws: Workspace = workspaces.get(dev), { store, profiles, focus } = ws;
       /** /api/<prefix>/<pid>/<i><tail> -> [pid, i] ou null */
       const ids = (p: string, prefix: string, tail = ''): [number, number] | null => {
@@ -322,11 +328,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/config') return send(res, 200, { ...store.cfg, ops: PAGE_OPS, modes: MULTI_MODES });
         if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
         if (p === '/bg.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'bg.js')), 'text/javascript');
+        if (p === '/d200.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'd200.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
         if (p === '/api/devices') {
           const ago = board.ts ? now() - board.ts : null, st = n4?.status() ?? N4_OFF;
           return send(res, 200, [{ id: 'esp', name: 'Stream Deck ESP', connected: ago !== null && ago < 8 },
-            ...(workspaces.has('n4') ? [{ id: 'n4', name: 'MiraBox N4 Pro', connected: st.state === 'connected', status: st }] : [])]);
+            ...(workspaces.has('n4') ? [{ id: 'n4', name: 'MiraBox N4 Pro', connected: st.state === 'connected', status: st }] : []),
+            ...(workspaces.has('d200') ? [{ id: 'd200', name: `Ulanzi ${d200?.status().model ?? 'D200'}`, connected: d200?.status().state === 'connected', status: d200?.status() ?? D200_OFF }] : [])]);
         }
         if (p === '/deck-ui.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'deck-ui.js')), 'text/javascript');   // SDK das telas de configuração dos plugins
         if (p.startsWith('/plugins/')) {   // arquivos da tela de configuração dos plugins (HTML, scripts, imagens; nunca arquivos de dados/segredos)
@@ -359,6 +367,11 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           return send(res, 200, { connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
+        if (p === '/api/status' && ws.id === 'd200') {
+          const st = d200?.status() ?? D200_OFF;
+          return send(res, 200, { connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+            profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
+        }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
           return send(res, 200, { board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
@@ -382,11 +395,11 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p.startsWith('/api/preview/') && p.endsWith('.png')) {
           const k = ids(p, '/api/preview/', '.png'); if (!k) return send(res, 404, { erro: '?' });
-          return send(res, 200, await (store.layout ? renderSurfacePreview : renderPreview)(store, k[0], k[1]), 'image/png');
+          return send(res, 200, await (store.knobs ? renderSurfacePreview : store.layout ? renderD200Preview : renderPreview)(store, k[0], k[1]), 'image/png');
         }
         if (p === '/api/profiles') return send(res, 200, { active: profiles.active.id, board: boardKey(store.settings.screen), profiles: profiles.list(), notice: profiles.notice });
         if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
-          ...(store.layout ? { lang: espStore.settings.lang, model: store.layout.model, layout: store.layout, ctl: CTL, ...ws.display!.get() } : {}) });   // grade e fonte atuais + geometria resultante
+          ...(store.layout ? { lang: espStore.settings.lang, model: store.layout.model, layout: store.layout, ...(store.knobs ? { ctl: CTL } : {}), ...ws.display!.get() } : {}) });   // grade e fonte atuais + geometria resultante
         if (p === '/api/fit') return send(res, 200, fitLabel(slice(url.searchParams.get('text') ?? '', 0, 200), false, store.geom));   // como o texto ficará na placa
         return send(res, 404, { erro: 'não encontrado' });
       }
@@ -443,6 +456,20 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!ev) return send(res, 400, { erro: 'evento inválido' });
           return n4?.inject(ev) ? send(res, 200, { ok: true }) : send(res, 404, { erro: 'dispositivo indisponível' });
         }
+        if (p === '/api/d200' || p === '/api/d200/display' || p === '/api/d200/mock/event') {   // Ulanzi D200: ligar/desligar, brilho/repouso, evento no aparelho virtual
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (p === '/api/d200') { if (!d200 || typeof d.enabled !== 'boolean') return send(res, 400, { erro: 'pedido inválido' }); d200.setEnabled(d.enabled); return send(res, 200, { ok: true, ...d200.status() }); }
+          if (p === '/api/d200/display') {
+            const prefs = workspaces.has('d200') ? workspaces.get('d200').display! : null;
+            if (!prefs) return send(res, 404, { erro: 'dispositivo indisponível' });
+            return prefs.set(d) ? send(res, 200, { ok: true, ...prefs.get() }) : send(res, 400, { erro: 'pedido inválido' });
+          }
+          const ev = d200Event(d);
+          if (!ev) return send(res, 400, { erro: 'evento inválido' });
+          return d200?.inject(ev) ? send(res, 200, { ok: true }) : send(res, 404, { erro: 'dispositivo indisponível' });
+        }
+        if ((p === '/api/background' || p === '/api/background/clear') && ws.id === 'd200') return send(res, 400, { erro: 'este aparelho ainda não mostra fundo' });
         if (p === '/api/background' || p === '/api/background/clear') {   // fundo atrás dos botões: enviar (corpo = imagem, GIF ou quadros de vídeo) ou tirar; ?page=<id> (sem = todas as páginas)
           const q = url.searchParams.get('page'), pgb = q === null ? null : store.getPage(Number(q));
           if (q !== null && !pgb) return send(res, 404, { erro: '?' });
@@ -451,7 +478,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             if (!needType(req, res, /^application\/octet-stream/i)) return;
             const area = url.searchParams.get('area') === 'strip' ? 'strip' : 'full';
             let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
-            try { next = { file: await saveBackground(body), ...(store.layout ? { area } : {}) }; } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
+            try { next = { file: await saveBackground(body), ...(store.knobs ? { area } : {}) }; } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
           } else {
             if (!needType(req, res, /^application\/json/i)) return;
             let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
@@ -485,12 +512,12 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p.startsWith('/api/swap/')) {   // arrastar e soltar na grade: troca dois botões de lugar (um deles pode estar vazio = mover)
           const m = /^\/api\/swap\/(\d+)\/(\d+)\/(\d+)$/.exec(p); const pg = m && store.getPage(Number(m[1]));
           const a = m ? Number(m[2]) : -1, b = m ? Number(m[3]) : -1;
-          if (m && pg && store.layout) {   // controles do N4: só entre tipos compatíveis (o knob leva junto o aperto e o trecho da faixa)
+          if (m && pg && store.knobs) {   // controles do N4: só entre tipos compatíveis (o knob leva junto o aperto e o trecho da faixa)
             const r = store.swapControls(pg.id, a, b); if ('erro' in r) return send(res, 400, r);
             for (const i of r.slots) { pg.buttons[i]!.imgrev++; invalidateRaw(pg.id, i); store.bumpSlot(pg.id, i); }
             store.cfg.rev++; store.save(); return send(res, 200, { ok: true });
           }
-          if (!m || !pg || a === b || a >= store.slots || b >= store.slots) return send(res, 400, { erro: 'posições inválidas' });
+          if (!m || !pg || a === b || a >= store.slots || b >= store.slots || (store.layout && (!store.validSlot(a) || !store.validSlot(b)))) return send(res, 400, { erro: 'posições inválidas' });
           const sa = store.spanOf(pg.id, a), sb = store.spanOf(pg.id, b), big = sa.c > 1 || sa.r > 1 || sb.c > 1 || sb.r > 1;
           if (big) {   // botão juntado: troca só com outro do mesmo tamanho, ou vai para um retângulo livre
             if (sa.c === sb.c && sa.r === sb.r) { /* mesmo tamanho: troca normal */ }
@@ -519,7 +546,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const k = ids(p, '/api/test/'); if (!k) return send(res, 404, { erro: '?' });
           const t = url.searchParams.get('turn');   // ?turn=1|-1: testa o giro de um knob pela página
           if (t !== null) {
-            if (!store.layout || controlOf(k[1]).kind !== 'dial' || (t !== '1' && t !== '-1')) return send(res, 400, { erro: 'pedido inválido' });
+            if (!store.knobs || controlOf(k[1]).kind !== 'dial' || (t !== '1' && t !== '-1')) return send(res, 400, { erro: 'pedido inválido' });
             const r = await turn(store, k[0], k[1], Number(t), false); return send(res, 200, { ok: !r.err, msg: r.err || r.text || 'ok', ...(r.level !== undefined ? { level: r.level } : {}) });
           }
           const [ok, msg] = await runAction(store, k[0], k[1]); return send(res, 200, { ok, msg });
@@ -532,7 +559,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const okFields = parseSettings({ font: bs.font, status: bs.status, ...(bs.lang !== undefined && !store.layout ? { lang: bs.lang } : {}) }, store.settings), grid = (v: unknown, cur: number) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 12 ? (v as number) : cur);
           const base = { ...(typeof okFields === 'string' ? store.settings : okFields), cols: grid(bs.cols, store.settings.cols), rows: grid(bs.rows, store.settings.rows) };
           const fitted = profiles.fit(parsed.cfg, base, sc);
-          if ('nofit' in fitted) return send(res, 400, { erro: store.layout ? 'o backup não cabe na grade do N4 (5x2)' : 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
+          if ('nofit' in fitted) return send(res, 400, { erro: store.knobs ? 'o backup não cabe na grade do N4 (5x2)' : store.layout ? 'o backup não cabe na grade do D200 (5x3 com a janela larga)' : 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
           const dir = path.join(DATA, 'backups'); fs.mkdirSync(dir, { recursive: true });
           fs.writeFileSync(path.join(dir, `antes-da-importacao-${Date.now()}.json`), JSON.stringify(exportBackup(store, true, { name: profiles.active.name, board: boardKey(sc) })));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
           fs.mkdirSync(UPLOADS, { recursive: true });
@@ -627,7 +654,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           try { const d = await readJson(req, 10_000); name = slice(strip(pyStr('name' in d ? d.name : '')), 0, PAGE_NAME_MAX); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           if (store.topPages().length >= MAX_PAGES) return send(res, 400, { erro: `máximo de ${MAX_PAGES} páginas` });
           const pid = store.cfg.next_id++, pg = newPage(pid, name || tr('Página {n}', { n: store.topPages().length + 1 }), store.pageLen);
-          pg.buttons[(store.settings.rows - 1) * STRIDE + store.settings.cols - 1]!.action = { type: 'page', op: 'home' }; if (store.layout) applyDefaultControls(pg.buttons); store.cfg.pages.push(pg); store.cfg.rev++; store.save();
+          pg.buttons[homeSlot(store)]!.action = { type: 'page', op: 'home' }; if (store.knobs) applyDefaultControls(pg.buttons); store.cfg.pages.push(pg); store.cfg.rev++; store.save();
           return send(res, 200, { ok: true, id: pid });
         }
         if (p === '/api/plugins/import') {   // copia um plugin da pasta do Ulanzi Studio (ação explícita do usuário na página)
@@ -753,6 +780,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/dock') {   // barra fixa: {pos: 'off' | 'bottom' | 'top' | 'left' | 'right'}
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (ws.id === 'd200' && d.pos !== 'off') return send(res, 400, { erro: 'este aparelho não tem barra fixa' });
           if (d.pos === 'off') store.setDock(null);
           else if ((DOCK_POS as readonly string[]).includes(d.pos)) store.setDock(d.pos);
           else return send(res, 400, { erro: 'posição da barra inválida' });
@@ -760,14 +788,14 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/settings') {   // grade e fonte (a placa relê tudo e refaz a tela sozinha)
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const before = espStore.settings.lang;
           if (store.layout && 'lang' in d) {   // o idioma é do app: mora nas configurações do esp
             const l = parseSettings({ lang: d.lang }, espStore.settings); if (typeof l === 'string') return send(res, 400, { erro: l });
             espStore.setSettings(l); delete d.lang;
           }
           const r = parseSettings(d, store.settings); if (typeof r === 'string') return send(res, 400, { erro: r });
-          const lang = espStore.settings.lang;
           store.setSettings(r);
-          if (!store.layout && r.lang !== lang) for (const w of workspaces.all()) if (w.store !== store) { w.store.bumpAll(); }   // os outros aparelhos redesenham no idioma novo
+          if (espStore.settings.lang !== before) for (const w of workspaces.all()) if (w.store !== espStore) w.store.bumpAll();   // os aparelhos USB redesenham no idioma novo, venha a troca de qual aba vier
           return send(res, 200, { ok: true, ...store.settings, geom: store.geom });
         }
         if (p.startsWith('/api/page/')) {   // renomear / mover
@@ -806,7 +834,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         let incoming = 'action' in d ? d.action : b.action;
         // plugin já atribuído: a página não é dona das configurações dele (a tela do plugin as grava): mantém o que está salvo
         if (incoming?.type === 'plugin' && b.action?.type === 'plugin' && incoming.actionid === b.action.actionid) { const { showText: _drop, ...keep } = b.action; incoming = { ...keep, ...(incoming.showText === true ? { showText: true } : {}) }; }   // só "mostrar texto" vem da página
-        const kind = store.layout ? controlOf(i).kind : undefined, actx = kind ? { kind } : undefined;   // knob, faixa etc. aceitam ações diferentes
+        const kind = store.knobs ? controlOf(i).kind : store.layout ? 'key' as const : undefined, actx = kind ? { kind } : undefined;   // knob, faixa etc. aceitam ações diferentes
+        if (ws.id === 'd200' && (incoming?.type === 'slider' || d.alt?.type === 'slider')) return send(res, 400, { erro: 'este aparelho não tem controle deslizante' });
         let act;
         try { act = cleanAction(incoming, false, actx); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }
         if (act?.type === 'folder') {   // subpasta: cria (ou reaproveita) a página oculta da pasta, já com o botão "Voltar" no 1º slot
@@ -816,12 +845,12 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!fp || fp.parent !== pid) {   // nova (ou a página apontada não é uma pasta desta página)
             const fid = store.cfg.next_id++; fp = newPage(fid, name, store.pageLen); fp.parent = pid;
             fp.buttons[0] = { label: tr('Voltar'), action: { type: 'page', op: 'up' }, color: null, image: null, imgrev: 1 };
-            if (store.layout) applyDefaultControls(fp.buttons);
+            if (store.knobs) applyDefaultControls(fp.buttons);
             store.cfg.pages.push(fp);
           }
           fp.name = name; act.page = fp.id;
         }
-        if (store.layout && lbl === b.label && staleDefaultName(i, b, act)) lbl = '';   // "Volume" não fica num knob que virou outra coisa
+        if (store.knobs && lbl === b.label && staleDefaultName(i, b, act)) lbl = '';   // "Volume" não fica num knob que virou outra coisa
         let alt = 'alt' in d ? d.alt : (b.alt ?? null);   // ação ao segurar (opcional)
         try { alt = cleanAction(alt, false, actx); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }
         if (alt && (NO_HOLD.includes(alt.type) || alt.type === 'plugin' || kind === 'dial' || kind === 'swipe')) return send(res, 400, { erro: 'esta ação não pode ser usada ao segurar o botão' });

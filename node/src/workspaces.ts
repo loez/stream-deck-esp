@@ -1,17 +1,19 @@
 // Um espaço de trabalho por aparelho: páginas, perfis, página atual e troca automática independentes.
-// esp = os arquivos de sempre em DATA; n4 = DATA/n4 (criado só quando um N4 aparece, com DECK_N4=mock, ou se já existe).
+// esp = os arquivos de sempre em DATA; n4 = DATA/n4 e d200 = DATA/d200 (criados só quando o aparelho aparece, com DECK_N4/DECK_D200=mock, ou se a pasta já existe).
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, DEFAULT_NAMES } from './env.ts';
 import { Store } from './config.ts';
 import { Profiles } from './profiles.ts';
-import { N4 } from './layout.ts';
+import { N4, D200 } from './layout.ts';
+import type { DeviceLayout } from './layout.ts';
 import { DisplayPrefs } from './n4/prefs.ts';
 import type { AutoSwitch } from './focus.ts';
 
-export type WsId = 'esp' | 'n4';
+export type WsId = 'esp' | 'n4' | 'd200';
 export type Workspace = { id: WsId; store: Store; profiles: Profiles; focus: AutoSwitch | null; display: DisplayPrefs | null };
-export const N4_ID_BASE = 10_000;
+export const N4_ID_BASE = 10_000, D200_ID_BASE = 20_000;
+const USB: Record<'n4' | 'd200', { layout: DeviceLayout; idBase: number }> = { n4: { layout: N4, idBase: N4_ID_BASE }, d200: { layout: D200, idBase: D200_ID_BASE } };
 export type WsOpts = { dir?: string; makeFocus?: (store: Store) => AutoSwitch | null };
 
 export class Workspaces {
@@ -23,7 +25,7 @@ export class Workspaces {
     this.dir = opts.dir ?? DATA; this.makeFocus = opts.makeFocus ?? (() => null);
     this.list = [{ id: 'esp', store: esp.store, profiles: esp.profiles, focus: esp.focus ?? null, display: null }];
     this.wire(this.list[0]!);
-    if (!DEFAULT_NAMES && ['config.json', 'profiles.json'].some((f) => fs.existsSync(path.join(this.n4Dir, f)))) this.ensureN4();
+    for (const id of ['n4', 'd200'] as const) if (!DEFAULT_NAMES && ['config.json', 'profiles.json'].some((f) => fs.existsSync(path.join(this.dir, id, f)))) this.ensure(id);
   }
   get n4Dir(): string { return path.join(this.dir, 'n4'); }
   /** O workspace pedido; desconhecido, ausente ou ainda não criado -> esp. */
@@ -35,15 +37,19 @@ export class Workspaces {
   private wire(ws: Workspace): void {
     ws.profiles.extraUsed = () => new Set(this.list.filter((w) => w !== ws).flatMap((w) => [...w.profiles.ownImages()]));   // uploads/ é compartilhada
   }
+  get d200Dir(): string { return path.join(this.dir, 'd200'); }
   /** Cria (ou devolve) o workspace do N4. */
-  ensureN4(): Workspace {
-    const found = this.list.find((w) => w.id === 'n4'); if (found) return found;
-    if (DEFAULT_NAMES) throw new Error('o modo legado não tem N4');
-    fs.mkdirSync(this.n4Dir, { recursive: true });
-    const cfg = path.join(this.n4Dir, 'config.json'), isNew = !fs.existsSync(cfg);
-    const store = new Store(cfg, path.join(this.n4Dir, 'settings.json'), { layout: N4, idBase: N4_ID_BASE });
+  ensureN4(): Workspace { return this.ensure('n4'); }
+  /** Cria (ou devolve) o workspace do Ulanzi D200/D200H. */
+  ensureD200(): Workspace { return this.ensure('d200'); }
+  private ensure(id: 'n4' | 'd200'): Workspace {
+    const found = this.list.find((w) => w.id === id); if (found) return found;
+    if (DEFAULT_NAMES) throw new Error('o modo legado não tem aparelhos USB');
+    const dir = path.join(this.dir, id); fs.mkdirSync(dir, { recursive: true });
+    const cfg = path.join(dir, 'config.json'), isNew = !fs.existsSync(cfg);
+    const store = new Store(cfg, path.join(dir, 'settings.json'), USB[id]);
     if (isNew) store.save();
-    const profiles = new Profiles(store, this.n4Dir), ws: Workspace = { id: 'n4', store, profiles, focus: this.makeFocus(store), display: new DisplayPrefs(this.n4Dir) };
+    const profiles = new Profiles(store, dir), ws: Workspace = { id, store, profiles, focus: this.makeFocus(store), display: new DisplayPrefs(dir) };
     this.list.push(ws); this.wire(ws);
     for (const f of this.listeners) f(ws);
     return ws;

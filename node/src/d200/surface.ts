@@ -1,0 +1,31 @@
+// Imagem de uma tecla do Ulanzi D200/D200H (196x196; janela larga 458x196). Como no N4, o aparelho não desenha nada sozinho: a faixa do nome, o ponto de estado
+// e o aviso curto são compostos aqui, sobre o desenho comum dos botões (render.ts). Sem fundo nesta versão; GIF = imagem parada (1º quadro).
+import { createCanvas } from '@napi-rs/canvas';
+import type { Canvas } from '@napi-rs/canvas';
+import { renderButton } from '../render.ts';
+import { drawLabel, drawToast, BG } from '../n4/surface.ts';
+import type { Toast } from '../n4/surface.ts';
+import type { Store } from '../config.ts';
+
+export type { Toast };
+const TOAST_SCALE = 1.75;   // o aviso foi desenhado para telas de 112 px
+
+export async function renderSurface(store: Store, pid: number, slot: number, toast?: Toast): Promise<Canvas> {
+  const { w: W, h: H } = store.boxOf(pid, slot), cv = createCanvas(W, H), o = cv.getContext('2d');
+  o.fillStyle = BG; o.fillRect(0, 0, W, H);
+  const img = await renderButton(store, pid, slot, true, true);
+  if (img.width !== W || img.height !== H) {   // desenho menor que a tela: centraliza, continuando a cor do canto
+    const p = img.getContext('2d').getImageData(0, 0, 1, 1).data; o.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; o.fillRect(0, 0, W, H);
+  }
+  o.drawImage(img, (W - img.width) / 2, (H - img.height) / 2);
+  drawLabel(o, store, pid, slot);
+  if (toast) {
+    const top = createCanvas(Math.round(W / TOAST_SCALE), Math.round(H / TOAST_SCALE));
+    drawToast(top, toast); o.drawImage(top, 0, 0, W, H);
+  }
+  return cv;
+}
+/** PNG para a página de configuração (GET /api/preview?dev=d200). */
+export async function renderSurfacePreview(store: Store, pid: number, slot: number): Promise<Buffer> {
+  return (await renderSurface(store, pid, slot)).toBuffer('image/png');
+}

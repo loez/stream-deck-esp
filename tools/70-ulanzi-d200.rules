@@ -1,0 +1,4 @@
+# Ulanzi D200 / D200H (USB 2207:0019): deixa o usuário da sessão abrir o aparelho no Linux sem root.
+# sudo cp tools/70-ulanzi-d200.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
+# Depois, desconecte e conecte o cabo.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2207", ATTRS{idProduct}=="0019", TAG+="uaccess"

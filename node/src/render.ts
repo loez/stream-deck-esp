@@ -269,13 +269,14 @@ function withState(cv: Canvas, st: 'on' | 'off' | 'alert' | null, layer = false)
   o.beginPath(); o.arc(cx, cy, r, 0, 7); o.fillStyle = st === 'on' ? '#35d07f' : st === 'alert' ? '#ff5c5c' : '#8b8d98'; o.fill();
   return cv;
 }
+const D200_ICON = 1.75;   // as teclas do D200 têm 196 px em poucos milímetros: os tamanhos fixos (ícone 44/56 px) crescem junto
 /** `under` = o pedaço do fundo atrás do botão (background.ts): o cartão fica translúcido sobre ele. Um `under` vazio (transparente) devolve a camada para compor depois. */
 export async function renderButton(store: Store, pid: number, i: number, useSpan = true, withLevel = false, under: Canvas | null = null): Promise<Canvas> {
   return withState(await renderButtonBase(store, pid, i, useSpan, withLevel, under), stateOf(store.getButton(pid, i)?.action), !!(under && store.layout));
 }
 async function renderButtonBase(store: Store, pid: number, i: number, useSpan: boolean, withLevel: boolean, under: Canvas | null): Promise<Canvas> {
   const b = JSON.parse(JSON.stringify(store.getButton(pid, i)!)) as NonNullable<ReturnType<Store['getButton']>>;
-  const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, tb = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), kk = Math.max(1, Math.min(tb.w / store.geom.w, tb.h / store.geom.h));   // botão juntado: medidas do tile; ícones crescem junto (kk = 1 em botão 1x1)
+  const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, tb = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), kk = Math.max(1, Math.min(tb.w / store.geom.w, tb.h / store.geom.h)) * (store.layout?.model === 'd200' ? D200_ICON : 1);   // botão juntado: medidas do tile; ícones crescem junto (kk = 1 em botão 1x1)
   const { w: W, h: H, bar } = tb, named = displayLabel(b, (id) => store.getPage(id)?.name) !== '';   // sem título: não há faixa, e o ícone usa o botão todo
   const avail = named ? H - bar : H;   // altura livre acima da faixa do nome (onde ficam ícone e símbolo)
   const avail1 = named ? store.geom.h - store.tileBox(1, 1).bar : store.geom.h, fitK = (sp.c > 1 || sp.r > 1) ? Math.min(W, avail) / Math.min(store.geom.w, avail1) : kk;   // botão juntado: o ícone cresce com o MENOR espaço livre (largura ou altura): tile largo ou alto também aproveita o espaço
@@ -302,7 +303,11 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
   }
   const see = store.layout ? under : null;   // ESP: estes desenhos continuam opacos, como sempre
   if (act.type === 'widget') return widgetCanvas(String(act.kind), W, H, see);
-  if (act.type === 'notif') return notifCanvas(act, W, H, store, see);
+  if (act.type === 'notif') {
+    if (store.layout?.model !== 'd200') return notifCanvas(act, W, H, store, see);
+    const small = notifCanvas(act, Math.round(W / D200_ICON), Math.round(H / D200_ICON), store), out = createCanvas(W, H);   // tela densa: desenha menor e amplia, senão a letra fica ilegível
+    out.getContext('2d').drawImage(small, 0, 0, W, H); return out;
+  }
   if (act.type === 'slider') return sliderCanvas(act, W, H, sp.c, sp.r, withLevel ? levelOf(`${pid}:${i}`) : null, see);
   if (act.type === 'resources') return resourcesCanvas(String(act.res ?? 'all'), W, H, String(act.layout ?? 'auto'), see);
   const appFor = act.type === 'plugin' ? null : await iconAppPath(act, store);   // ícone do app ligado à ação (o próprio, o da sequência ou o da página de destino)

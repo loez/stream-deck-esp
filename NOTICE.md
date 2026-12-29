@@ -18,5 +18,8 @@ The brand logos are trademarks of their respective owners; they are included onl
 ## Protocol references (MiraBox N4 Pro)
 The N4 Pro support was written from scratch. Community projects and the vendor SDK were consulted for the USB protocol; no code from them is included. The list, with licenses, is in [docs/en/N4PRO.md](docs/en/N4PRO.md#references).
 
+## Protocol references (Ulanzi D200 / D200H)
+The D200 support was written from scratch. Community projects (MIT, Apache-2.0 and, for protocol facts only, GPL/AGPL or unlicensed ones) and a read-only analysis of the official Ulanzi Studio application were consulted for the USB protocol; no code or assets from any of them are included. The full list, with licenses, is in [docs/en/D200.md](docs/en/D200.md#references).
+
 ## Trademarks
-"Stream Deck" is a trademark of Corsair Memory, Inc. / Elgato; "Ulanzi" is a trademark of its owner. This project is an independent, community project, **not affiliated with, endorsed or sponsored by** Elgato, Corsair or Ulanzi. The optional MiraBox N4 Pro support is an independent implementation, not affiliated with MiraBox; no vendor SDK, code or binaries are included. Plugins made for Ulanzi Studio can be imported only for compatibility; no Ulanzi code or assets are distributed here.
+"Stream Deck" is a trademark of Corsair Memory, Inc. / Elgato; "Ulanzi" is a trademark of its owner. This project is an independent, community project, **not affiliated with, endorsed or sponsored by** Elgato, Corsair or Ulanzi. The optional MiraBox N4 Pro support is an independent implementation, not affiliated with MiraBox; no vendor SDK, code or binaries are included. The optional Ulanzi D200 support is an independent implementation over USB, not affiliated with Ulanzi. Plugins made for Ulanzi Studio can be imported only for compatibility; no Ulanzi code or assets are distributed here.

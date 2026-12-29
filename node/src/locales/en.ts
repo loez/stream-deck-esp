@@ -3,9 +3,10 @@
 import { N4_CORE } from './n4-core.ts';
 import { N4_UI } from './n4-ui.ts';
 import { N4_PLUGINS } from './n4-plugins.ts';
+import { D200_EN } from './d200.ts';
 
 export const EN: Record<string, string> = {
-  ...N4_CORE, ...N4_UI, ...N4_PLUGINS,
+  ...N4_CORE, ...N4_UI, ...N4_PLUGINS, ...D200_EN,
   "Página {n}": "Page {n}",
   "{k} de {n} falharam: {m}": "{k} of {n} failed: {m}",
   "{n} ações ao mesmo tempo": "{n} actions at once",

@@ -154,6 +154,10 @@
   @media (max-height: 640px) { .stage { padding-top:10px; } }
 </style>
 <link rel="stylesheet" href="/n4.css">
+<style>/* Ulanzi D200 (d200.js): o vão entre colunas é o que dá à janela larga (2 colunas) a proporção 458x196 da tela dela */
+  .grid.d200grid { gap:calc(66px * var(--k, 0.5)); }
+  body.dev-d200 .d200grid .btn { border-radius:10px; }
+</style>
 </head>
 <body>
 <div class="app">
@@ -1274,6 +1278,7 @@ $('pairbtn').onclick = async () => { await api(pairLeft > 0 ? '/api/pairing/stop
 $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? Ela só volta a funcionar depois de ser pareada de novo.'))) return; await api('/api/token/reset', j('POST')); status(); };
 </script>
 <script src="/n4.js"></script>
+<script src="/d200.js"></script>
 <script src="/bg.js"></script>
 <script>
 (async () => {

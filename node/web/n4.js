@@ -352,7 +352,7 @@ drawGridBar = () => {
   $('g_dock').onchange = async () => { const r = await api('/api/dock', j('PUT', { pos: $('g_dock').value })); if (r.erro) return alert(r.erro); sel = null; if (cfg.pages.find((x) => x.id === pg && x.dock)) pg = topOf(live); await load(); drawPanel(); };
   if ($('g_dock_edit')) $('g_dock_edit').onclick = () => { if (dockPage()) { closeSettings(); goPage(dockPage().id); } };
 };
-setTab = (tab) => base.setTab(isN4() && tab === 'auto' ? 'board' : tab);
+setTab = (tab) => base.setTab(DEV !== 'esp' && tab === 'auto' ? 'board' : tab);
 drawProfilesPane = async () => {
   await base.drawProfilesPane(); if (!isN4()) return;
   const note = document.querySelector('#set_profiles h3 + .note'); if (note) note.textContent = t('Os perfis do N4 são separados dos da placa ESP: cada um tem as suas páginas.');
@@ -370,17 +370,18 @@ drawStatus = (s) => {
 };
 
 // ----- troca de aparelho
-function chrome() {   // textos e itens que mudam conforme o aparelho
-  const n4 = DEV === 'n4';
-  document.body.classList.toggle('dev-n4', n4);
-  document.querySelector('.device .brand').textContent = n4 ? 'MiraBox N4 Pro' : 'Stream Deck';
-  $('pairbtn').parentElement.hidden = n4; delete $('boardinfo').dataset.n4;
-  document.querySelector('.tab2[data-tab="auto"]').hidden = n4;
-  const tab = document.querySelector('.tab2[data-tab="board"]'); tab.dataset.src = n4 ? 'Aparelho e tela' : 'Placa e tela'; tab.textContent = t(tab.dataset.src);
+const brandName = () => { const d = devices.find((x) => x.id === DEV); return DEV !== 'esp' && d ? d.name : 'Stream Deck'; };
+function chrome() {   // textos e itens que mudam conforme o aparelho (esp, ou um ligado por USB ao computador: n4, d200)
+  const usb = DEV !== 'esp';
+  for (const id of ['n4', 'd200']) document.body.classList.toggle('dev-' + id, DEV === id);
+  document.querySelector('.device .brand').textContent = brandName();
+  $('pairbtn').parentElement.hidden = usb; delete $('boardinfo').dataset.n4; delete $('boardinfo').dataset.d200;
+  document.querySelector('.tab2[data-tab="auto"]').hidden = usb;
+  const tab = document.querySelector('.tab2[data-tab="board"]'); tab.dataset.src = usb ? 'Aparelho e tela' : 'Placa e tela'; tab.textContent = t(tab.dataset.src);
 }
 function drawSwitch() {
   const box = $('devsw'); box.hidden = devices.length < 2;
-  const html = devices.map((d) => `<button type="button" class="${d.id === DEV ? 'on' : ''}" data-dev="${d.id}"><i class="${d.connected ? 'ok' : ''}"></i>${esc(d.id === 'n4' ? 'N4 Pro' : 'ESP')}</button>`).join('');
+  const html = devices.map((d) => `<button type="button" class="${d.id === DEV ? 'on' : ''}" data-dev="${d.id}"><i class="${d.connected ? 'ok' : ''}"></i>${esc(d.id === 'n4' ? 'N4 Pro' : d.id === 'd200' ? d.name.replace('Ulanzi ', '') : 'ESP')}</button>`).join('');
   if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; box.querySelectorAll('[data-dev]').forEach((b) => b.onclick = () => setDevice(b.dataset.dev)); }
 }
 async function fetchDevices() {   // sem o ?dev= de propósito (a lista vale para os dois)
@@ -400,10 +401,11 @@ async function setDevice(id) {
 }
 initDevices = async () => {
   await fetchDevices();
-  const n4 = devices.find((d) => d.id === 'n4'), esp = devices.find((d) => d.id === 'esp'), want = localStorage.getItem('deck-dev');
-  if (n4 && (want === 'n4' || (!want && n4.connected && !(esp && esp.connected)))) DEV = 'n4';
+  const esp = devices.find((d) => d.id === 'esp'), want = localStorage.getItem('deck-dev');
+  const usb = devices.find((d) => d.id !== 'esp' && (want ? d.id === want : d.connected && !(esp && esp.connected)));
+  if (usb) DEV = usb.id;
   chrome(); drawSwitch();
-  setInterval(async () => { await fetchDevices(); if (DEV === 'n4' && !devices.some((d) => d.id === 'n4')) await setDevice('esp'); else drawSwitch(); }, 3000);
+  setInterval(async () => { await fetchDevices(); if (DEV !== 'esp' && !devices.some((d) => d.id === DEV)) await setDevice('esp'); else { drawSwitch(); document.querySelector('.device .brand').textContent = brandName(); } }, 3000);
 };
 // soltar fora de um alvo (ou numa tela que sumiu no meio) não pode deixar a página em "modo arrastar"
 document.addEventListener('drop', () => { if (isN4()) dragEnd(); });

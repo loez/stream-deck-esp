@@ -8,7 +8,7 @@ import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
 import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, DOCK_POS } from './config.ts';
 import type { Action, Background, Button, Config, Page, Store } from './config.ts';
 import { bgFiles, BG_FILE } from './background.ts';
-import { TOTAL_SLOTS, controlOf } from './layout.ts';
+import { TOTAL_SLOTS, controlOf, hasKnobs } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 
 export const BACKUP_FORMAT = 'streamdeck-esp-backup';
@@ -59,8 +59,8 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
   for (const p of c.pages) {
     if (!p || !Number.isInteger(p.id) || p.id < 1 || ids.has(p.id) || !Array.isArray(p.buttons)) throw new Error('página inválida no backup');
     ids.add(p.id);
-    const buttons: Button[] = (from !== STRIDE ? restride(p.buttons, from, STRIDE) : p.buttons).slice(0, layout ? TOTAL_SLOTS : MAX_SLOTS).map((b: any, slot: number): Button => {
-      const ctx = layout ? { kind: controlOf(slot).kind } : undefined;
+    const buttons: Button[] = (from !== STRIDE ? restride(p.buttons, from, STRIDE) : p.buttons).slice(0, hasKnobs(layout) ? TOTAL_SLOTS : MAX_SLOTS).map((b: any, slot: number): Button => {
+      const ctx = layout ? { kind: hasKnobs(layout) ? controlOf(slot).kind : 'key' as const } : undefined;   // D200: tudo é tecla (sem deslizante)
       const o = emptyButton();
       if (!b || typeof b !== 'object') return o;
       o.label = typeof b.label === 'string' ? b.label.slice(0, 30) : '';
@@ -75,7 +75,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
       o.imgrev = randomInt(1, 2 ** 30);   // versão nova: o cache de imagens e a placa não confundem com as de antes
       return o;
     });
-    while (buttons.length < (layout ? TOTAL_SLOTS : slots)) buttons.push(emptyButton());
+    while (buttons.length < (hasKnobs(layout) ? TOTAL_SLOTS : slots)) buttons.push(emptyButton());
     const pg: Page = { id: p.id, name: typeof p.name === 'string' && p.name.trim() ? p.name.slice(0, 20) : `Página ${p.id}`, buttons };
     if (Array.isArray(p.apps)) pg.apps = p.apps.filter((a: any) => a && typeof a.name === 'string' && typeof a.bundle === 'string').slice(0, 10).map((a: any) => ({ name: a.name.slice(0, 100), bundle: a.bundle.slice(0, 200) }));
     if (Number.isInteger(p.parent)) pg.parent = p.parent;

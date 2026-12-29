@@ -1,6 +1,6 @@
 # Stream Deck ESP
 
-**A touch-screen macro deck for ESP32 boards (S3 and P4), controlled by your own computer (macOS, Windows or Linux).**
+**A macro deck for ESP32 touch boards (S3 and P4) and for USB decks (MiraBox N4 Pro, Ulanzi D200/D200H), controlled by your own computer (macOS, Windows or Linux).**
 Tap a button on the little screen and your computer opens an app, sends a shortcut, changes the volume, calls a webhook, toggles a Home Assistant light… no cloud, no account.
 
 *[Leia em português](README.pt-BR.md)*
@@ -31,6 +31,14 @@ Besides the ESP32 boards, the same app drives the **MiraBox N4 Pro**, a commerci
 
 Tested on macOS only. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.4.0 on ([how to use](docs/en/INSTALL.md#mirabox-n4-pro)). Full usage and references: [docs/en/N4PRO.md](docs/en/N4PRO.md).
 
+## Ulanzi D200 / D200H (experimental)
+The same app also drives the **Ulanzi D200H** (and, in principle, the D200) over the USB cable, without Ulanzi Studio. It can run together with the ESP board and the N4, each with its own pages and profiles.
+- **13 keys and one wide window**, all with image, tap action and hold action.
+- Pages, folders, widgets, per-app profiles and backup, like the other devices. Plugin buttons are supported; actions that only work on knobs are hidden, since the device has none.
+- Brightness and sleep set on the configuration page; screen off when the computer sleeps or is locked.
+
+**Tested so far:** keys, images and basic use on a single D200H (firmware 5.3.6) on macOS; the packaged app opens and connects to it. **Not yet tested on the device:** plugins, lock/sleep, long-running use, the D200, Windows and Linux. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.6.0 on. With our app closed, the device goes back to its own screen. How to use it and references: [docs/en/D200.md](docs/en/D200.md).
+
 ## How it works
 ```
  ESP32-S3 or P4 board (firmware, src/)  <--Wi-Fi (mDNS) or USB cable-->  desktop app (Electron + Node server, node/ and app/)
@@ -43,6 +51,7 @@ The board finds the app by mDNS (`_streamdeck._tcp`), downloads button images, a
 - **Guition JC1060P470C**: ESP32-P4 (JC-ESP32P4-M3 module), 7" 1024×600 MIPI-DSI (JD9165) + GT911 touch, 16 MB flash, 32 MB PSRAM, Wi-Fi via the on-board ESP32-C6 — the "big board": grids up to 8×6 (48 buttons). Image, touch, Wi-Fi, pairing, USB cable and the large screen: tested ([notes and pitfalls](docs/en/hardware/JC1060P470.md)). The Release does **not** ship a binary for it: build with `pio run -e jc1060p470 -t upload` (careful: it writes the bootloader and partition table; back up the flash first). Only one board is connected at a time; each screen size uses its own [profile](docs/en/PROFILES.md).
 - **Other boards:** the firmware is portable (one `src/board_<name>.cpp` per board). Needs an ESP32-S3 or ESP32-P4 with PSRAM and a touch screen. See [docs/en/ADAPT-BOARD.md](docs/en/ADAPT-BOARD.md).
 - **MiraBox N4 Pro** (experimental, optional): a commercial USB deck with 10 keys, a touch strip and 4 knobs, driven directly by the server without the official app. Tested on macOS only ([details and references](docs/en/N4PRO.md)). Not affiliated with MiraBox.
+- **Ulanzi D200H / D200** (experimental, optional): a commercial USB deck with 13 keys and a wide window, driven directly by the server. Only the D200H was tested, on macOS ([details and references](docs/en/D200.md)). Not affiliated with Ulanzi.
 
 ## Quick start
 1. **App:** download the package for your system from the Releases page (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`; see [docs/en/INSTALL.md](docs/en/INSTALL.md) for the unsigned-app steps). Or run from source: `cd node && npm ci && npm start`, then open <http://localhost:8765>.
@@ -73,7 +82,7 @@ Every document is also available in Portuguese (the `docs/` root).
 The server listens on all interfaces so the board can reach it, but the configuration page and settings accept **localhost only**; the board authenticates with a token obtained in a 90-second pairing window. Do not expose port 8765 outside your LAN. **Plugins run code with your user's permissions** — install only plugins you trust. Standalone mode stores webhook/Home Assistant/MQTT secrets in the board's flash in clear text; never publish a flash dump. See [SECURITY.md](SECURITY.md).
 
 ## Credits
-Who made it: [CONTRIBUTORS.md](CONTRIBUTORS.md). References for the N4 Pro support: [docs/en/N4PRO.md](docs/en/N4PRO.md#references).
+Who made it: [CONTRIBUTORS.md](CONTRIBUTORS.md). References for the USB decks: [MiraBox N4 Pro](docs/en/N4PRO.md#references) · [Ulanzi D200/D200H](docs/en/D200.md#references).
 
 ## License
 MIT — see [LICENSE](LICENSE). Third-party components: [NOTICE.md](NOTICE.md).

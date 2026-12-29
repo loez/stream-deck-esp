@@ -4,7 +4,7 @@
 //  - PERFIS por app: uma página nova com os atalhos do app (VS Code, Figma, Photoshop, Premiere, Chrome), vinculada ao app para trocar sozinha quando ele vem para a frente.
 // Tudo é só configuração do servidor (nenhum firmware novo): a placa recebe botões juntados e deslizantes como sempre.
 import type { DeviceLayout } from './layout.ts';
-import { CTL, controlOf, applyDefaultControls } from './layout.ts';
+import { CTL, controlOf, hasKnobs, applyDefaultControls, D200_WIDE_SLOT } from './layout.ts';
 import { tr } from './i18n.ts';
 import { newPage, STRIDE } from './config.ts';
 import type { Action, Button, Page, Store } from './config.ts';
@@ -63,7 +63,7 @@ export function occupancy(store: Store, pg: Page): boolean[] {
 }
 const fits = (store: Store, occ: boolean[], col: number, row: number, c: number, r: number): boolean => {
   const g = store.geom; if (col < 0 || row < 0 || col + c > g.cols || row + r > g.rows) return false;
-  for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) if (occ[(row + rr) * g.cols + col + cc]) return false;
+  for (let rr = 0; rr < r; rr++) for (let cc = 0; cc < c; cc++) { const k = (row + rr) * g.cols + col + cc; if (k >= g.count || occ[k]) return false; }   // count: no D200 a célula depois da janela larga não existe
   return true;
 };
 function put(store: Store, pg: Page, occ: boolean[], col: number, row: number, it: Item): void {
@@ -79,7 +79,8 @@ export function insertBlock(store: Store, pid: number, slot: number, id: unknown
   if (!def) return { erro: 'bloco desconhecido' };
   if (!pg || !Number.isInteger(slot) || slot < 0 || slot >= pg.buttons.length) return { erro: 'posição inválida' };
   if (pg.dock) return { erro: 'blocos prontos não valem na barra fixa' };
-  if (store.layout && controlOf(slot).kind === 'zone') {   // trecho da faixa de toque: recebe a peça direto
+  if (store.layout && !store.validSlot(slot)) return { erro: 'esta posição está fora da grade' };
+  if (store.knobs && controlOf(slot).kind === 'zone') {   // trecho da faixa de toque: recebe a peça direto
     const b = pg.buttons[slot]!; if (!isEmpty(b)) return { erro: 'não cabe aqui: escolha um canto com botões vazios (ou limpe os botões da área)' };
     const it = def.make(1, 1)[0]!; b.action = it.action; b.label = it.label ?? ''; b.imgrev++;
     return { slots: [slot] };
@@ -102,7 +103,8 @@ export function insertBlock(store: Store, pid: number, slot: number, id: unknown
 export function pack(store: Store, pg: Page, blocks: { id: string }[]): number {
   const g = store.geom, occ = occupancy(store, pg); let placed = 0;
   for (const b of blocks) {
-    if (store.layout && b.id.startsWith('n4-')) { placed += putControls(pg, b.id); continue; }
+    if (store.knobs && b.id.startsWith('n4-')) { placed += putControls(pg, b.id); continue; }
+    if (b.id === 'd200-panel') { if (store.layout?.model === 'd200') placed += putD200(pg); continue; }
     const def = blockById(b.id, store.layout); if (!def) continue;
     let done = false;
     for (const [c, r] of def.sizes) {
@@ -159,8 +161,17 @@ export function packKeys(store: Store, pg: Page, keys: { label: string; keys: st
     if (k >= g.count) break;
     put(store, pg, occ, k % g.cols, Math.floor(k / g.cols), { dx: 0, dy: 0, c: 1, r: 1, action: { type: 'hotkey', keys: key.keys }, label: key.label }); n++;
   }
-  const pr = store.layout ? PROFILES.find((p) => p.keys.length === keys.length && p.keys.every((x, i) => x.keys === keys[i]!.keys)) : undefined;
+  const pr = store.knobs ? PROFILES.find((p) => p.keys.length === keys.length && p.keys.every((x, i) => x.keys === keys[i]!.keys)) : undefined;
   if (pr) [volumeKnob(), turnKeys('Desfazer', 'cmd+z', 'cmd+shift+z'), PROFILE_KNOB[pr.id]!, pagesKnob].forEach((kn, i) => putKnob(pg, i, kn));
+  return n;
+}
+
+/** "Painel" do D200: relógio na janela larga, widgets em cima e teclas de volume (não há knobs). Só ocupa o que estiver vazio. */
+function putD200(pg: Page): number {
+  const items: [number, Action, string][] = [[D200_WIDE_SLOT, widget('clock'), ''], [0, widget('weather'), ''], [1, widget('nowplaying'), ''], [2, { type: 'resources', res: 'all' }, ''], [3, widget('notifications'), ''],
+    [8, { type: 'media', key: 'voldown' }, 'Volume -'], [9, { type: 'media', key: 'mute' }, 'Mudo'], [10, { type: 'media', key: 'volup' }, 'Volume +']];
+  let n = 0;
+  for (const [slot, action, label] of items) { const b = pg.buttons[slot]; if (b && isEmpty(b)) { b.action = action; b.label = label && tr(label); b.imgrev++; n++; } }
   return n;
 }
 
@@ -174,10 +185,13 @@ export const N4_TEMPLATES: Template[] = [
   { id: 'n4-dashboard', name: 'Painel N4', desc: 'Widgets na faixa de toque e knobs de volume, brilho, faixa e páginas', pageName: 'Painel', blocks: ['n4-zones', 'n4-knobs', 'resources'] },
   { id: 'n4-mixer', name: 'Mixer N4', desc: 'Volume por app nos 4 knobs', pageName: 'Mixer', blocks: ['n4-mixer', 'nowplaying', 'clock'] },
 ];
+export const D200_TEMPLATES: Template[] = [
+  { id: 'd200-dashboard', name: 'Painel D200', desc: 'Relógio na janela larga, widgets e teclas de volume', pageName: 'Painel', blocks: ['d200-panel'] },
+];
 /** Blocos e modelos oferecidos a um aparelho (layout null = placa ESP). */
 export function blocksFor(layout: DeviceLayout | null): BlockDef[] { return layout ? N4_BLOCKS : BLOCKS; }
-export function templatesFor(layout: DeviceLayout | null): Template[] { return layout ? N4_TEMPLATES : TEMPLATES; }
-export const templateById = (id: unknown): Template | undefined => [...TEMPLATES, ...N4_TEMPLATES].find((t) => t.id === id);
+export function templatesFor(layout: DeviceLayout | null): Template[] { return !layout ? TEMPLATES : hasKnobs(layout) ? N4_TEMPLATES : D200_TEMPLATES; }
+export const templateById = (id: unknown): Template | undefined => [...TEMPLATES, ...N4_TEMPLATES, ...D200_TEMPLATES].find((t) => t.id === id);
 
 // ---------- perfis por aplicativo ----------
 // `cmd` vira Ctrl fora do Mac (só atalhos iguais nos dois sistemas). `match`: pedaços do nome do app (minúsculas) para achar o app instalado/em foco.
@@ -217,12 +231,17 @@ export function appForProfile<T extends { name: string }>(apps: T[], pr: Profile
     .sort((a, b) => rank(a.name) - rank(b.name) || a.name.length - b.name.length)[0];
 }
 
+/** Onde fica o "Início" de uma página nova: o último botão. No D200, a última tecla comum (a janela larga fica livre para um widget). */
+export const homeSlot = (store: Store): number => (store.layout?.model === 'd200' ? D200_WIDE_SLOT - 1 : (store.geom.rows - 1) * STRIDE + store.geom.cols - 1);
+
 /** Cria (e devolve) uma página nova montada pelo modelo ou pelo perfil. */
 export function buildPage(store: Store, name: string, fill: (pg: Page) => number): { page: Page; placed: number } {
   const page = newPage(store.cfg.next_id++, name, store.pageLen);
+  const d200 = store.layout?.model === 'd200';
+  if (d200) page.buttons[homeSlot(store)]!.action = { type: 'page', op: 'home' };   // sem deslizar nem knobs: a saída é reservada antes de encher a página
   const placed = fill(page);
-  if (store.layout) applyDefaultControls(page.buttons);   // os knobs que o modelo/perfil não usou
+  if (store.knobs) applyDefaultControls(page.buttons);   // os knobs que o modelo/perfil não usou
   const g = store.geom;
-  if (!store.dockPage()) { const home = (g.rows - 1) * STRIDE + g.cols - 1, b = page.buttons[home]; if (b && !occupancy(store, page)[g.count - 1]) b.action = { type: 'page', op: 'home' }; }   // sem barra fixa: o último botão volta ao início (como numa página nova)
+  if (!d200 && !store.dockPage()) { const home = homeSlot(store), b = page.buttons[home]; if (b && !occupancy(store, page)[g.count - 1]) b.action = { type: 'page', op: 'home' }; }   // sem barra fixa: o último botão volta ao início (como numa página nova)
   return { page, placed };
 }

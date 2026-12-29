@@ -39,5 +39,6 @@ export const DEFAULT_NAMES = Boolean(process.env.DECK_DEFAULT_NAMES);
 
 // ---------- MiraBox N4 (USB HID) ----------
 export const N4_MOCK = process.env.DECK_N4 === 'mock';              // aparelho virtual no lugar do USB
+export const D200_MOCK = process.env.DECK_D200 === 'mock';          // Ulanzi D200 virtual no lugar do USB
 /** Abrir HID de verdade? Instâncias de teste (DECK_DRYRUN ou DECK_NOMDNS) só com DECK_HID=1 explícito; DECK_NOHID sempre vence. */
 export const HID_ALLOWED = !process.env.DECK_NOHID && Boolean(process.env.DECK_HID || !(DRY || NOMDNS));

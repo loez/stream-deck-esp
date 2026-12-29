@@ -8,13 +8,27 @@ export const CTL_BASE = 48;
 export const CTL = { dial: 48, dialPress: 56, zone: 64, swipe: 72 } as const;
 export const TOTAL_SLOTS = 80;
 export type ControlKind = 'key' | 'dial' | 'dialPress' | 'zone' | 'swipe';
-export type DeviceLayout = {
+export type N4Layout = {
   model: 'n4pro';
   keys: { cols: 5; rows: 2; w: 112; h: 112 };
   zones: { n: 4; w: 176; h: 112 };   // faixa de toque: um trecho acima de cada knob
   dials: 4; leds: 4; swipe: true;
 };
-export const N4: DeviceLayout = { model: 'n4pro', keys: { cols: 5, rows: 2, w: 112, h: 112 }, zones: { n: 4, w: 176, h: 112 }, dials: 4, leds: 4, swipe: true };
+/** Ulanzi D200/D200H: grade 5x3 sem knobs nem faixa; a janela larga é um botão comum que ocupa as colunas 3 e 4 da última linha (o slot 20 não existe). */
+export type D200Layout = {
+  model: 'd200';
+  keys: { cols: 5; rows: 3; w: 196; h: 196 };
+  wide: { slot: 19; w: 458; h: 196 };
+};
+export type DeviceLayout = N4Layout | D200Layout;
+export const D200_WIDE_SLOT = 19;
+export const D200: D200Layout = { model: 'd200', keys: { cols: 5, rows: 3, w: 196, h: 196 }, wide: { slot: D200_WIDE_SLOT, w: 458, h: 196 } };
+/** Aparelho com controles fora da grade (knobs, faixa): só o N4. Um layout sem isso guarda as páginas como as da placa ESP. */
+export const hasKnobs = (l: DeviceLayout | null | undefined): l is N4Layout => l?.model === 'n4pro';
+/** Tecla i do D200 (0..13, linha por linha; 13 = janela larga) -> slot da página. */
+export const d200Slot = (i: number): number => Math.floor(i / 5) * 8 + (i % 5);
+
+export const N4: N4Layout = { model: 'n4pro', keys: { cols: 5, rows: 2, w: 112, h: 112 }, zones: { n: 4, w: 176, h: 112 }, dials: 4, leds: 4, swipe: true };
 
 const KEY_STRIDE = 8;   // = STRIDE de config.ts (o modo legado, com STRIDE 4, não tem N4)
 /** Tecla i (0..9, linha por linha a partir do canto superior esquerdo) -> slot da página. */
@@ -32,6 +46,7 @@ export function controlOf(slot: number): { kind: ControlKind; i: number } {
 /** Todos os slots válidos do aparelho. */
 export function slotsOf(l: DeviceLayout): number[] {
   const n = (count: number, f: (i: number) => number) => Array.from({ length: count }, (_, i) => f(i));
+  if (l.model === 'd200') return n(14, d200Slot);
   return [...n(l.keys.cols * l.keys.rows, keySlot), ...n(l.dials, (i) => CTL.dial + i), ...n(l.dials, (i) => CTL.dialPress + i), ...n(l.zones.n, (i) => CTL.zone + i), ...(l.swipe ? [CTL.swipe, CTL.swipe + 1] : [])];
 }
 

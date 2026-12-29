@@ -32,6 +32,9 @@ O app é assinado "ad hoc" (sem conta da Apple): roda neste Mac sem aviso. Na pr
 ## Rede local (a placa achar o servidor)
 A placa descobre o servidor por mDNS (`_streamdeck._tcp`). O app registra o serviço com o **`dns-sd` do macOS** (`dns-sd -R ... _streamdeck._tcp local 8765`, processo filho que fica vivo enquanto o app roda), que fala com o mDNSResponder do sistema. Mandar o multicast direto de dentro do app (o que o `bonjour-service` faz, e funciona no Terminal) falhava com `send EHOSTUNREACH 224.0.0.251:5353` mesmo com "Rede local" permitida, e antes derrubava o servidor em loop. Hoje o erro de mDNS nunca derruba o servidor (`advertise()` e `uncaughtException` em `node/src`). Para conferir de fora: `dns-sd -B _streamdeck._tcp local` deve listar "Stream Deck (Mac)". O `Info.plist` ainda declara `NSLocalNetworkUsageDescription`/`NSBonjourServices` (inofensivo).
 
+## Ulanzi D200 / D200H
+Usa o mesmo `DECK_HID=1` e o mesmo `node-hid` do N4; o menu da barra mostra o estado dele. Experimental: [docs/D200.md](../docs/D200.md).
+
 ## MiraBox N4 Pro
 O app liga o USB HID do N4 no servidor (`DECK_HID=1`, módulo nativo `node-hid`) e mostra o estado dele no menu da barra. `node scripts/smoke-hid.mjs` (depois do `dist`) confere se o módulo carrega no app empacotado. Uso: [docs/N4PRO.md](../docs/N4PRO.md).
 

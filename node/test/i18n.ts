@@ -51,6 +51,12 @@ async function main() {
   const bg = fs.readFileSync(path.join(ROOT, 'web', 'bg.js'), 'utf8'), bgmissing = [...bg.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!).filter((k) => !(k in EN));
   check(!bgmissing.length, 'o bloco de fundo tem tradução', bgmissing.join(' | '));
   check(n4keys.size > 60 && !n4missing.length, `todas as ${n4keys.size} chaves da página do N4 têm tradução`, n4missing.join(' | '));
+  // Ulanzi D200 (web/d200.js): chaves t('...'), os textos neutros (WORDS) e os estados
+  const d2 = fs.readFileSync(path.join(ROOT, 'web', 'd200.js'), 'utf8').replace(/\r\n/g, '\n'), d2keys = new Set<string>();
+  for (const m of d2.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) d2keys.add(m[1]!.replace(/\\'/g, "'"));
+  for (const block of d2.matchAll(/const (?:WORDS|STATE) = \{([\s\S]*?)\};/g)) for (const m of block[1]!.matchAll(/: '([^'\n]*)'/g)) d2keys.add(m[1]!);
+  const d2missing = [...d2keys].filter((k) => !(k in EN));
+  check(d2keys.size > 25 && !d2missing.length, `todas as ${d2keys.size} chaves da página do D200 têm tradução`, d2missing.join(' | '));
   const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort().join(',');
   const bad = Object.entries(EN).filter(([k, v]) => vars(k) !== vars(v));
   check(!bad.length, 'as variáveis {x} são as mesmas no original e na tradução', bad.map(([k]) => k).join(' | '));

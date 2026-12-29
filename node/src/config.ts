@@ -6,7 +6,7 @@ import path from 'node:path';
 import { setLang } from './i18n.ts';
 import { randomInt } from 'node:crypto';
 import { loadSettings, saveSettings, geometry, slotCount, slotOf, tileBox, STRIDE, MAX_SLOTS, MARGIN_X, GAP } from './settings.ts';
-import { CTL, TOTAL_SLOTS, controlOf, slotsOf, applyDefaultControls } from './layout.ts';
+import { CTL, TOTAL_SLOTS, D200_WIDE_SLOT, controlOf, slotsOf, hasKnobs, applyDefaultControls } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 import { randomUUID } from 'node:crypto';
 import type { Settings, Geom, Screen } from './settings.ts';
@@ -47,15 +47,15 @@ export function restride(buttons: Button[], from: number, to: number): Button[] 
   return out;
 }
 
-/** Aparelho com controles fora da grade: `layout` liga os slots 48..79; `idBase` = início da faixa de ids de página (N4: 10000, a primeira é a 10001). */
+/** Aparelho ligado por USB ao servidor: `layout` diz qual (no N4 liga os slots 48..79); `idBase` = início da faixa de ids de página (N4: 10000, a primeira é a 10001; D200: 20000). */
 export type StoreOpts = { layout?: DeviceLayout; idBase?: number };
 export const ID_SPAN = 10_000;
 const TMP_PAGE_IDS = 900_000;
 
 /** Configuração nova (uma página "Principal"). */
 export function defaultCfg(N: number, opts: StoreOpts = {}): Config {
-  const id = (opts.idBase ?? 0) + 1, pg = newPage(id, 'Principal', opts.layout ? TOTAL_SLOTS : N);
-  if (opts.layout) applyDefaultControls(pg.buttons);
+  const knobs = hasKnobs(opts.layout), id = (opts.idBase ?? 0) + 1, pg = newPage(id, 'Principal', knobs ? TOTAL_SLOTS : N);
+  if (knobs) applyDefaultControls(pg.buttons);
   return { rev: 1, next_id: id + 1, current: id, pages: [pg], ...(DEFAULT_NAMES ? {} : { stride: STRIDE }) };   // config nova já nasce no formato atual (sem isso o próximo carregamento a migraria de novo)
 }
 
@@ -86,7 +86,7 @@ export function rebaseIds(cfg: Config, files: Record<string, Buffer>, idBase: nu
 }
 
 export function loadCfg(file: string, N: number, opts: StoreOpts = {}): Config {
-  const len = opts.layout ? TOTAL_SLOTS : N, max = opts.layout ? TOTAL_SLOTS : MAX_SLOTS;
+  const len = hasKnobs(opts.layout) ? TOTAL_SLOTS : N, max = hasKnobs(opts.layout) ? TOTAL_SLOTS : MAX_SLOTS;
   try {
     let c: any = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!('pages' in c)) {   // formato antigo (uma página só): vira a página "Principal"
@@ -119,7 +119,7 @@ export class Store {
   history: number[] = [];                    // páginas visitadas (ação "voltar"); só em memória
   dockRev: number[];                         // idem a viewRev, para os botões da barra fixa: NÃO sobe a cada troca de página (a placa não baixa a barra de novo)
   viewRev: number[];                         // por slot: muda quando o que a placa deve mostrar naquele botão muda (troca de página ou edição da página atual)
-  readonly layout: DeviceLayout | null;      // null = placa ESP (só a grade)
+  readonly layout: DeviceLayout | null;      // null = placa ESP (só a grade); senão, um aparelho ligado por USB ao servidor
   readonly idBase: number;
   private opts: StoreOpts;
   file: string;                              // arquivo do perfil carregado (muda em loadFrom)
@@ -127,7 +127,7 @@ export class Store {
   constructor(file: string = CFG_FILE, settingsFile?: string, opts: StoreOpts = {}) {
     this.file = file; this.settingsFile = settingsFile;
     this.opts = opts; this.layout = opts.layout ?? null; this.idBase = opts.idBase ?? 0;
-    const n = this.layout ? TOTAL_SLOTS : MAX_SLOTS; this.viewRev = Array(n).fill(REV0); this.dockRev = Array(n).fill(REV0 + 500_000);
+    const n = hasKnobs(this.layout) ? TOTAL_SLOTS : MAX_SLOTS; this.viewRev = Array(n).fill(REV0); this.dockRev = Array(n).fill(REV0 + 500_000);
     this.settings = loadSettings(settingsFile, this.layout?.model); if (!this.layout) setLang(this.settings.lang); this.geom = geometry(this.settings);   // o idioma é do app: só o Store do ESP o define
     const before = fs.existsSync(file) ? Number((() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stride; } catch { return 4; } })()) || 4 : STRIDE;
     this.cfg = loadCfg(file, slotCount(this.settings), opts);
@@ -146,12 +146,15 @@ export class Store {
   /** Slots guardados por página (4 x linhas). */
   get slots(): number { return slotCount(this.settings); }
   /** Tamanho do vetor de botões de uma página (com controles: TOTAL_SLOTS). */
-  get pageLen(): number { return this.layout ? TOTAL_SLOTS : this.slots; }
+  get pageLen(): number { return this.knobs ? TOTAL_SLOTS : this.slots; }
+  /** Tem controles fora da grade (N4)? */
+  get knobs(): boolean { return hasKnobs(this.layout); }
   /** Este slot pode ser editado/acionado neste aparelho? */
   validSlot(i: number): boolean { return Number.isInteger(i) && (this.layout ? slotsOf(this.layout).includes(i) : i >= 0 && i < this.slots); }
   /** Medidas da imagem do botão (pid, slot): na grade, o tile; no N4, a tela do controle (knob e faixa: 176x112, o trecho da faixa). */
   boxOf(pid: number, slot: number): Geom {
     if (!this.layout) { const sp = this.spanOf(pid, slot); return this.tileBox(sp.c, sp.r); }
+    if (this.layout.model === 'd200') { const w = this.layout.wide; return slot === D200_WIDE_SLOT ? { ...this.geom, w: w.w, h: w.h, textW: w.w - 7 } : this.geom; }
     const kind = controlOf(slot).kind; if (kind === 'key' || kind === 'swipe') return this.geom;
     const z = this.layout.zones; return { ...this.geom, w: z.w, h: z.h, textW: z.w - 7 };
   }
@@ -215,7 +218,7 @@ export class Store {
   dockPage(): Page | undefined { const d = this.cfg.dock; return d ? this.getPage(d.id) : undefined; }
   /** Células da barra na grade atual: j = posição na barra, k = índice na placa, slot = onde o botão fica guardado na página da barra (linha 0 se horizontal, coluna 0 se vertical). */
   dockCells(): { j: number; k: number; slot: number }[] {
-    const d = this.cfg.dock, g = this.geom; if (!d || !this.dockPage()) return [];
+    const d = this.cfg.dock, g = this.geom; if (!d || !this.dockPage() || this.layout?.model === 'd200') return [];   // D200: sem barra fixa (a janela larga não se divide)
     const horiz = d.pos === 'bottom' || d.pos === 'top', n = horiz ? g.cols : g.rows, out: { j: number; k: number; slot: number }[] = [];
     for (let j = 0; j < n; j++) {
       const k = d.pos === 'bottom' ? (g.rows - 1) * g.cols + j : d.pos === 'top' ? j : d.pos === 'left' ? j * g.cols : j * g.cols + g.cols - 1;
@@ -299,7 +302,7 @@ export class Store {
   /** Troca dois controles de lugar (só com layout). Tecla <-> trecho da faixa vale; knob <-> knob leva junto o aperto e o trecho da faixa; os demais só entre iguais.
    *  Devolve os slots que mudaram (para redesenhar) ou o erro. Não salva. */
   swapControls(pid: number, a: number, b: number): { slots: number[] } | { erro: string } {
-    const pg = this.getPage(pid); if (!pg || !this.layout || a === b || !this.validSlot(a) || !this.validSlot(b)) return { erro: 'posições inválidas' };
+    const pg = this.getPage(pid); if (!pg || !this.knobs || a === b || !this.validSlot(a) || !this.validSlot(b)) return { erro: 'posições inválidas' };
     const x = controlOf(a), y = controlOf(b), face = (k: string) => (k === 'zone' ? 'key' : k);
     if (face(x.kind) !== face(y.kind)) return { erro: 'estes controles não podem trocar de lugar' };
     const pairs: [number, number][] = x.kind === 'dial' ? [[a, b], [CTL.dialPress + x.i, CTL.dialPress + y.i], [CTL.zone + x.i, CTL.zone + y.i]] : [[a, b]];

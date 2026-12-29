@@ -1,6 +1,6 @@
 # Stream Deck ESP
 
-**Um deck de macros com tela de toque para placas ESP32 (S3 e P4), controlado pelo seu próprio computador (macOS, Windows ou Linux).**
+**Um deck de macros para placas ESP32 com tela de toque (S3 e P4) e para decks USB (MiraBox N4 Pro, Ulanzi D200/D200H), controlado pelo seu próprio computador (macOS, Windows ou Linux).**
 Toque num botão da telinha e o computador abre um app, manda um atalho, muda o volume, chama um webhook, liga uma luz do Home Assistant… sem nuvem e sem conta.
 
 *[Read in English](README.md)*
@@ -31,6 +31,14 @@ Além das placas ESP32, o mesmo app controla o **MiraBox N4 Pro**, um deck USB c
 
 Testado só no macOS. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.4.0 ([como usar](docs/INSTALAR.md#mirabox-n4-pro)). Uso completo e referências: [docs/N4PRO.md](docs/N4PRO.md).
 
+## Ulanzi D200 / D200H (experimental)
+O mesmo app também controla o **Ulanzi D200H** (e, em princípio, o D200) pelo cabo USB, sem o Ulanzi Studio. Pode funcionar junto com a placa ESP e o N4, cada um com as suas páginas e perfis.
+- **13 teclas e uma janela larga**, todas com imagem, ação ao tocar e ação ao segurar.
+- Páginas, pastas, widgets, perfis por app e backup, como nos outros aparelhos. Botões de plugin são aceitos; ações que só funcionam em knob ficam escondidas, porque o aparelho não tem knobs.
+- Brilho e repouso ajustados na página de configuração; tela apagada quando o computador dorme ou é bloqueado.
+
+**Testado até aqui:** teclas, imagens e uso básico num único D200H (firmware 5.3.6), no macOS; o app empacotado abre e conecta nele. **Ainda não testado no aparelho:** plugins, bloqueio/suspensão, uso prolongado, o D200, Windows e Linux. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.6.0. Com o nosso app fechado, o aparelho volta à tela dele. Como usar e referências: [docs/D200.md](docs/D200.md).
+
 ## Como funciona
 ```
  placa ESP32-S3 ou P4 (firmware, src/)  <--Wi-Fi (mDNS) ou cabo USB-->  app de desktop (Electron + servidor Node, node/ e app/)
@@ -42,6 +50,7 @@ A placa acha o app por mDNS (`_streamdeck._tcp`), baixa as imagens dos botões e
 - **LCDWiki ES3C28P** (Fikra "Preta"): ESP32-S3, tela 2,8" 320×240 ILI9341 + toque FT6336G, 16 MB de flash, 8 MB de PSRAM — a placa de referência, testada. Grade padrão 4×2.
 - **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — a "placa grande": grade de até 8×6 (48 botões). Imagem, toque, Wi-Fi, pareamento, cabo USB e a tela grande: testada ([notas e armadilhas](docs/hardware/JC1060P470.md)). A Release **não** traz binário dela: compile com `pio run -e jc1060p470 -t upload` (cuidado: grava bootloader e tabela de partições; faça antes o backup da flash). Só uma placa fica conectada por vez; cada tamanho de tela usa o seu [perfil](docs/PERFIS.md).
 - **MiraBox N4 Pro** (experimental, opcional): deck USB comercial com 10 teclas, faixa touch e 4 knobs, usado direto pelo servidor, sem o programa oficial. Testado só no macOS ([detalhes e referências](docs/N4PRO.md)). Sem vínculo com a MiraBox.
+- **Ulanzi D200H / D200** (experimental, opcional): deck USB comercial com 13 teclas e uma janela larga, usado direto pelo servidor. Só o D200H foi testado, no macOS ([detalhes e referências](docs/D200.md)). Sem vínculo com a Ulanzi.
 - **Outras placas:** o firmware é portável (um `src/board_<nome>.cpp` por placa). Precisa de ESP32-S3 ou ESP32-P4 com PSRAM e tela de toque. Veja [docs/ADAPTAR-PLACA.md](docs/ADAPTAR-PLACA.md).
 
 ## Começando
@@ -72,7 +81,7 @@ Detalhes e um roteiro de teste manual para o Windows: [docs/PLATAFORMAS.md](docs
 O servidor escuta em todas as interfaces para a placa alcançá-lo, mas a página de configuração aceita **só localhost**; a placa se autentica com um token obtido numa janela de pareamento de 90 s. Não exponha a porta 8765 fora da sua rede local. **Plugins executam código com as permissões do seu usuário**: instale só os de confiança. O modo autônomo guarda segredos de webhook/Home Assistant/MQTT em claro na flash da placa; nunca publique um dump da flash. Veja [SECURITY.md](SECURITY.md).
 
 ## Créditos
-Quem fez: [CONTRIBUTORS.md](CONTRIBUTORS.md). Referências do suporte ao N4 Pro: [docs/N4PRO.md](docs/N4PRO.md#referências).
+Quem fez: [CONTRIBUTORS.md](CONTRIBUTORS.md). Referências dos decks USB: [MiraBox N4 Pro](docs/N4PRO.md#referências) · [Ulanzi D200/D200H](docs/D200.md#referências).
 
 ## Licença
 MIT — veja [LICENSE](LICENSE). Componentes de terceiros: [NOTICE.md](NOTICE.md).

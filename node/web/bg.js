@@ -182,7 +182,7 @@ function bgStatus() {
   return bgScope === 'page' && !own ? t('Usando o fundo de todas as páginas ({kind}).', { kind }) : t('Fundo atual: {kind}.', { kind });
 }
 function bgBlock() {
-  const bar = $('gridbar'); if (!bar || !st || !cfg) return;
+  const bar = $('gridbar'); if (!bar || !st || !cfg || DEV === 'd200') return;   // D200: ainda sem fundo
   let box = $('bg_box');
   if (!box) { box = document.createElement('div'); box.id = 'bg_box'; box.style.cssText = 'width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid rgba(127,127,127,.3);padding-top:8px'; bar.appendChild(box); }
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;

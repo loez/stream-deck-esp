@@ -38,6 +38,8 @@ const EN = {
   'Iniciando…': 'Starting…', 'Servidor parado': 'Server stopped', 'Placa conectada ({ip})': 'Board connected ({ip})', 'Placa aguardando pareamento': 'Board waiting to pair', 'Aguardando a placa': 'Waiting for the board',
   'MiraBox N4 Pro conectado': 'MiraBox N4 Pro connected', 'MiraBox N4 Pro: procurando': 'MiraBox N4 Pro: searching', 'MiraBox N4 Pro: desligado': 'MiraBox N4 Pro: off',
   'MiraBox N4 Pro: feche o programa oficial (Stream Dock)': 'MiraBox N4 Pro: close the official app (Stream Dock)', 'MiraBox N4 Pro: USB indisponível': 'MiraBox N4 Pro: USB unavailable',
+  '{d200} conectado': '{d200} connected', '{d200}: procurando': '{d200}: searching', '{d200}: desligado': '{d200}: off',
+  '{d200}: feche o Ulanzi Studio': '{d200}: close Ulanzi Studio', '{d200}: USB indisponível': '{d200}: USB unavailable',
   'Abrir Stream Deck ESP': 'Open Stream Deck ESP', 'Parear a placa (90 s)': 'Pair the board (90 s)', 'Abrir ao ligar o Mac': 'Open when the Mac starts', 'Abrir ao iniciar o sistema': 'Open at system startup',
   'Mostrar a pasta de dados': 'Show the data folder', 'Mostrar o log do servidor': 'Show the server log', 'Sair do Stream Deck ESP': 'Quit Stream Deck ESP',
 };
@@ -131,7 +133,9 @@ function openWindow() {
 }
 
 // ---------- ícone da barra de menu ----------
-let tray = null, shown = '', status = { connected: false, key: 'Iniciando…' }, n4Key = '';   // n4Key: linha do MiraBox N4 (vazia = nunca visto)
+let tray = null, shown = '', status = { connected: false, key: 'Iniciando…' }, n4Key = '', d200Line = null;   // n4Key / d200Line: linhas dos aparelhos USB (vazias = nunca vistos)
+const D200_STATES = { connected: '{d200} conectado', searching: '{d200}: procurando', off: '{d200}: desligado', busy: '{d200}: feche o Ulanzi Studio', unavailable: '{d200}: USB indisponível' };
+const d200Text = () => (d200Line ? L(d200Line.key, { d200: d200Line.name }) : '');
 const N4_STATES = { connected: 'MiraBox N4 Pro conectado', searching: 'MiraBox N4 Pro: procurando', off: 'MiraBox N4 Pro: desligado', busy: 'MiraBox N4 Pro: feche o programa oficial (Stream Dock)', unavailable: 'MiraBox N4 Pro: USB indisponível' };
 function trayIcon() {
   if (process.platform === 'darwin') {   // modelo (só o alfa importa): o macOS pinta conforme o tema
@@ -149,6 +153,7 @@ function buildMenu() {
     { label: L('Abrir Stream Deck ESP'), click: openWindow },
     { label: statusText(), enabled: false },
     ...(n4Key ? [{ label: L(n4Key), enabled: false }] : []),
+    ...(d200Line ? [{ label: d200Text(), enabled: false }] : []),
     { type: 'separator' },
     { label: L('Parear a placa (90 s)'), click: async () => { await post('/api/pairing/start'); openWindow(); } },
     { label: process.platform === 'darwin' ? L('Abrir ao ligar o Mac') : L('Abrir ao iniciar o sistema'), type: 'checkbox', checked: login, enabled: app.isPackaged && process.platform !== 'linux', click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked, openAsHidden: true }) },
@@ -163,10 +168,12 @@ async function refreshStatus() {
   const [r, devs] = await Promise.all([get('/api/status', 1200), get('/api/devices', 1200)]);
   const n4 = Array.isArray(devs?.json) ? devs.json.find((d) => d.id === 'n4') : null;   // só aparece depois que o N4 foi visto
   n4Key = (n4 && N4_STATES[n4.status?.state]) || '';
+  const d2 = Array.isArray(devs?.json) ? devs.json.find((d) => d.id === 'd200') : null;
+  d200Line = d2 && D200_STATES[d2.status?.state] ? { key: D200_STATES[d2.status.state], name: String(d2.name) } : null;
   const s = r && r.json;
   status = !s ? { connected: false, key: 'Servidor parado' } : s.connected ? { connected: true, key: 'Placa conectada ({ip})', vars: { ip: s.board_ip } } : s.unpaired_ip ? { connected: false, key: 'Placa aguardando pareamento' } : { connected: false, key: 'Aguardando a placa' };
-  const now = lang() + '|' + statusText() + '|' + n4Key;   // o idioma entra na comparação: trocar de idioma refaz o menu
-  if (tray && now !== shown) { shown = now; tray.setToolTip([`Stream Deck ESP: ${statusText()}`, n4Key && L(n4Key)].filter(Boolean).join('\n')); tray.setContextMenu(buildMenu()); }   // só refaz o menu se mudou (um menu aberto não fecha)
+  const now = lang() + '|' + statusText() + '|' + n4Key + '|' + d200Text();   // o idioma entra na comparação: trocar de idioma refaz o menu
+  if (tray && now !== shown) { shown = now; tray.setToolTip([`Stream Deck ESP: ${statusText()}`, n4Key && L(n4Key), d200Text()].filter(Boolean).join('\n')); tray.setContextMenu(buildMenu()); }   // só refaz o menu se mudou (um menu aberto não fecha)
 }
 
 // ---------- ciclo de vida ----------

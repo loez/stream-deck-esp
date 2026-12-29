@@ -34,6 +34,9 @@ The board discovers the server by mDNS (`_streamdeck._tcp`). The app registers t
 ## MiraBox N4 Pro
 The app enables the N4 USB HID access in the server (`DECK_HID=1`, native module `node-hid`) and shows its state in the tray menu. `node scripts/smoke-hid.mjs` (after `dist`) checks that the module loads in the packaged app. Usage: [docs/en/N4PRO.md](../docs/en/N4PRO.md).
 
+## Ulanzi D200 / D200H
+Uses the same `DECK_HID=1` and `node-hid` as the N4; the tray menu shows its state. Experimental: [docs/en/D200.md](../docs/en/D200.md).
+
 ## Notes
 - Memory footprint: the server ~50 MB idle; with no window the whole app sits around 130 MB; the server runs compiled JS (without Node's "strip types", ~28 MB less).
 - The server tests (`cd ../node && npm test`) also pass when run on Electron's Node: `ELECTRON_RUN_AS_NODE=1 app/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron node/test/plugins.ts`.

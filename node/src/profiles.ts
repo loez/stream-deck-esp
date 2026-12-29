@@ -6,9 +6,9 @@ import path from 'node:path';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DATA, UPLOADS } from './env.ts';
 import { Store, emptyButton, newPage, loadCfg, defaultCfg, STRIDE } from './config.ts';
-import { CTL_BASE } from './layout.ts';
+import { CTL_BASE, D200_WIDE_SLOT } from './layout.ts';
 import type { Config, Page, Button } from './config.ts';
-import { DEFAULT_SETTINGS, DEFAULT_SCREEN, N4_SETTINGS, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
+import { DEFAULT_SETTINGS, DEFAULT_SCREEN, modelSettings, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
 import type { Settings, Screen } from './settings.ts';
 import { bgFiles } from './background.ts';
 
@@ -23,7 +23,12 @@ function keepControls(pg: Page, ctl: Button[]): void { if (!ctl.length) return; 
  *  ocupando o primeiro espaço livre (botões juntados são reduzidos se preciso). Não altera `cfg`. Se algum botão não couber, devolve onde faltou lugar. */
 export function adaptConfig(cfg: Config, tgt: Settings): Adapted {
   const out: Config = structuredClone(cfg), cols = tgt.cols, rows = tgt.rows, slots = Math.max(slotCount(tgt), STRIDE * rows), nofit: NoFit[] = [];
+  if (tgt.model === 'd200') {   // sem barra fixa nem botões juntados; a célula depois da janela larga não existe
+    delete out.dock; delete out.bg; out.pages = out.pages.filter((p) => !p.dock);   // nem fundo
+    for (const pg of out.pages) { delete pg.bg; for (const b of pg.buttons) delete b.span; }
+  }
   const dk = out.dock, blocked = new Set<number>();   // células da grade tomadas pela barra fixa (índice linha*cols+coluna)
+  if (tgt.model === 'd200') blocked.add((Math.floor(D200_WIDE_SLOT / STRIDE)) * cols + (D200_WIDE_SLOT % STRIDE) + 1);
   if (dk) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if ((dk.pos === 'bottom' && r === rows - 1) || (dk.pos === 'top' && r === 0) || (dk.pos === 'left' && c === 0) || (dk.pos === 'right' && c === cols - 1)) blocked.add(r * cols + c);
   const grow = (pg: Page) => { while (pg.buttons.length < slots) pg.buttons.push(emptyButton()); };
   let moved = 0;
@@ -127,7 +132,7 @@ export class Profiles {
   }
   /** Grades candidatas para a tela `sc`, da mais confortável à maior que o tamanho mínimo do dedo permite (telas bem maiores que a de origem usam só a maior). */
   private candidates(base: Settings, sc: Screen): Settings[] {
-    if (this.store.layout) return [{ ...base, ...N4_SETTINGS, font: base.font, lang: base.lang }];
+    if (this.store.layout) return [{ ...base, ...modelSettings(this.store.layout.model), font: base.font, lang: base.lang }];
     const lim = limitsFor(sc), font = Math.min(Math.max(base.font, lim.font[0]), lim.font[1]), mk = (cols: number, rows: number): Settings => ({ ...base, screen: sc, cols, rows, font });
     if (sc.w * sc.h > base.screen.w * base.screen.h) return [mk(lim.cols[1], lim.rows[1])];
     const cmf = mk(Math.min(base.cols, defaultGrid(sc).cols), Math.min(base.rows, defaultGrid(sc).rows)), max = mk(Math.min(base.cols, lim.cols[1]), Math.min(base.rows, lim.rows[1]));
@@ -135,7 +140,7 @@ export class Profiles {
   }
   /** Encaixa uma configuração (importada) na grade da placa `sc`: usa a grade do próprio `base` se a tela comporta; senão tenta a confortável e a maior permitida. Não grava nada. */
   fit(cfg: Config, base: Settings, sc: Screen): { cfg: Config; settings: Settings; moved: number } | { nofit: NoFit[] } {
-    const lim = limitsFor(sc, this.store.layout?.model), own: Settings = { ...base, screen: sc, font: Math.min(Math.max(base.font, lim.font[0]), lim.font[1]), ...(this.store.layout ? { cols: N4_SETTINGS.cols, rows: N4_SETTINGS.rows, status: false, model: this.store.layout.model } : {}) };
+    const lim = limitsFor(sc, this.store.layout?.model), own: Settings = { ...base, screen: sc, font: Math.min(Math.max(base.font, lim.font[0]), lim.font[1]), ...(this.store.layout ? { cols: modelSettings(this.store.layout.model).cols, rows: modelSettings(this.store.layout.model).rows, status: false, model: this.store.layout.model } : {}) };
     const list = base.cols <= lim.cols[1] && base.rows <= lim.rows[1] ? [own] : this.candidates(own, sc); let last: NoFit[] = [];
     for (const s of list) { const r = adaptConfig(cfg, s); if (!('nofit' in r)) return { cfg: r.cfg, settings: s, moved: r.moved }; last = r.nofit; }
     return { nofit: last };
@@ -146,7 +151,7 @@ export class Profiles {
   }
   /** Perfil vazio já no tamanho da tela. */
   createEmpty(name: string, sc: Screen): string {
-    if (this.store.layout) { const settings: Settings = { ...N4_SETTINGS, lang: this.store.settings.lang }; return this.write(name, defaultCfg(slotCount(settings), this.storeOpts()), settings); }
+    if (this.store.layout) { const settings: Settings = { ...modelSettings(this.store.layout.model), lang: this.store.settings.lang }; return this.write(name, defaultCfg(slotCount(settings), this.storeOpts()), settings); }
     const { cols, rows } = defaultGrid(sc), settings: Settings = { ...DEFAULT_SETTINGS, lang: this.store.settings.lang, screen: sc, cols, rows, font: Math.min(Math.max(DEFAULT_SETTINGS.font, limitsFor(sc).font[0]), limitsFor(sc).font[1]) };
     return this.write(name, { rev: 1, next_id: 2, current: 1, pages: [newPage(1, 'Principal', slotCount(settings))], stride: STRIDE }, settings);
   }
