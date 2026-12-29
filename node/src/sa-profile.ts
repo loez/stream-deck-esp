@@ -6,6 +6,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import type { Store } from './config.ts';
 import { labelFit } from './fit.ts';
+import { bakedTitle } from './render.ts';
 import { OFFLINE_TYPES } from './netactions.ts';
 import { getStandalone, tzOf } from './standalone.ts';
 import { WEATHER_KINDS, weatherIcon } from './weather.ts';
@@ -71,6 +72,8 @@ export function buildProfile(store: Store): SaProfile | null {
     if (bw) o.wd = bw;
     else if (a?.type === 'widget' && a.kind !== 'nowplaying' && a.kind !== 'notifications') o.wd = String(a.kind);   // "Tocando agora" precisa do computador: na placa sozinha o botão fica sem imagem própria
     else if (a && OFFLINE_TYPES.includes(a.type)) { const ex: Record<string, unknown> = { k: a.type }; for (const k of EX_FIELDS[a.type]!) if (a[k] !== undefined && a[k] !== '' && a[k] !== false) ex[k] = a[k]; o.ex = ex; }
+    const baked = o.wd ? null : bakedTitle(store, pg.id, t.slot, tb);   // título em cima: já vem na imagem. Botões que a própria placa desenha (wd) continuam com o nome embaixo
+    if (baked) { o.label = ''; o.img = (crypto.createHash('sha1').update(`${bt.imgrev}|${baked.fs}|${baked.text}`).digest().readUInt32BE(0) & 0x7fffffff) || 1; }   // texto novo = imagem nova
     return o;
   });
   const tz = tzOf(s), w = s.weather;

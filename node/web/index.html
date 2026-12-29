@@ -66,7 +66,7 @@
   .cfg-body { display:grid; grid-template-columns:auto minmax(0,1fr); gap:30px; padding-top:18px; max-width:980px; }
   .tile { border-radius:16px; overflow:hidden; border:2px solid var(--line); background:#0c0c0e; position:relative; } .tile img { width:100%; height:100%; display:block; }
   button.icon { border:0; background:transparent; color:var(--dim); padding:6px; } button.icon:hover { color:var(--bad); background:transparent; }
-  .titlerow { display:flex; align-items:center; gap:12px; } .titlerow label { margin:0; font-size:15px; text-transform:none; letter-spacing:0; color:var(--txt); }
+  .titlerow { display:flex; align-items:center; gap:12px; } .titlerow select { width:auto; flex:none; } .titlerow label { margin:0; font-size:15px; text-transform:none; letter-spacing:0; color:var(--txt); }
   .empty { color:var(--dim); padding:34px 0; text-align:center; }
   .search { padding:10px 10px 6px; display:flex; gap:8px; }
   .search input { flex:1; padding:7px 11px; font-size:13px !important; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--txt); font:inherit; }
@@ -596,7 +596,7 @@ async function uploadImage(slot, file) {
   if (r.erro) return toast(r.erro);
   await load(); selectButton(slot); toast(r.gif ? t('GIF enviado: a placa mostra a animação.') : t('Imagem enviada.'));
 }
-function selectButton(i) { sel = i; pending = false; rectSel = null; const b = page().buttons[i]; draft = { label: b.label, color: b.color, action: b.action ? JSON.parse(JSON.stringify(b.action)) : null, alt: b.alt ? JSON.parse(JSON.stringify(b.alt)) : null }; drawGrid(); drawPanel(); }
+function selectButton(i) { sel = i; pending = false; rectSel = null; const b = page().buttons[i]; draft = { label: b.label, labelPos: b.labelPos, color: b.color, action: b.action ? JSON.parse(JSON.stringify(b.action)) : null, alt: b.alt ? JSON.parse(JSON.stringify(b.alt)) : null }; drawGrid(); drawPanel(); }
 // ---------- biblioteca de ações (lado direito): arraste para um botão
 const svg = (d, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
@@ -807,7 +807,7 @@ function drawPanel() {
     $('e_up').onclick = () => $('e_file').click(); $('e_ic').onclick = () => openIconPicker(sel, async () => { await load(); selectButton(sel); toast(t('Ícone aplicado.')); }); $('e_file').onchange = (e) => uploadImage(sel, e.target.files[0]); return;
   }
   $('panel').innerHTML = `
-    <div class="cfg-head"><span>${esc(actionTitle(a))} <small>· ${esc(p.name)}, ${esc(cx.where)}</small></span><button class="icon" id="b_clear" title="${t('Limpar botão')}">${IC.trash}</button></div>
+    <div class="cfg-head"><span>${esc(actionTitle(a))} <small>· ${esc(p.name)}, ${esc(cx.where)}</small></span><button class="icon" id="b_clear" title="${t('Limpar botão')} (Delete)">${IC.trash}</button></div>
     <div class="cfg-body">
       <div class="cfg-left">
         <div class="tile" style="width:calc(${cx.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${cx.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && /\.gif$/i.test(b.image) ? devUrl('/api/upload/' + encodeURIComponent(b.image)) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
@@ -817,7 +817,7 @@ function drawPanel() {
         <div class="row"><input type="color" id="f_color" value="${draft.color || '#3a3f55'}"><label class="chk" style="margin:0"><input type="checkbox" id="f_auto" ${draft.color ? '' : 'checked'}> ${t('automática')}</label></div>
       </div>
       <div class="cfg-right">
-        <div class="titlerow"><label for="f_label">${t('Título:')}</label><input type="text" id="f_label" maxlength="30" value="${esc(draft.label)}" placeholder="${t('Digite um título (vazio: sem texto nem faixa preta)')}"></div>
+        <div class="titlerow"><label for="f_label">${t('Título:')}</label><input type="text" id="f_label" maxlength="30" value="${esc(draft.label)}" placeholder="${t('Digite um título (vazio: sem texto nem faixa preta)')}"><select id="f_pos" title="${t('Posição do título')}" aria-label="${t('Posição do título')}">${opts({ bottom: 'Embaixo', top: 'Em cima' }, draft.labelPos || 'bottom')}</select></div>
         <div class="msg" id="fit"></div>
         <label>${t('O que este botão faz')}</label>
         <select data-type="action">${opts(cx.types, typeKey(a))}</select>
@@ -830,6 +830,7 @@ function drawPanel() {
     </div>`;
   bindFields(); bindStruct(); bindPlugin(); bindFolder(); bindHome();
   $('f_label').oninput = () => { draft.label = $('f_label').value; fitCheck(); }; fitCheck();
+  $('f_pos').onchange = () => { draft.labelPos = $('f_pos').value === 'top' ? 'top' : undefined; };
   $('f_color').oninput = () => { $('f_auto').checked = false; draft.color = $('f_color').value; };
   $('f_auto').onchange = () => { draft.color = $('f_auto').checked ? null : $('f_color').value; };
   if ($('b_fav')) $('b_fav').onclick = async () => {   // ícone do site: usa o endereço digitado agora (mesmo sem salvar a ação)
@@ -849,7 +850,8 @@ function drawPanel() {
     const r = await api(`/api/test/${p.id}/${sel}`, { method: 'POST' }); await load(); msg(r.ok ? t('Executado.') : t('Não executou:') + ' ' + r.msg, r.ok ? 'ok' : 'bad');
   };
   $('b_clear').onclick = async () => {
-    const fp = a && a.type === 'folder' && a.page ? cfg.pages.find(x => x.id === a.page) : null, n = fp ? fp.buttons.filter((x, i) => i > 0 && (x.action || x.label || x.image)).length : 0;
+    const sv = page().buttons[sel]?.action;   // o que está SALVO: o rascunho pode já ter outro tipo
+    const fp = sv && sv.type === 'folder' && sv.page ? cfg.pages.find(x => x.id === sv.page) : null, n = fp ? fp.buttons.filter((x, i) => i > 0 && (x.action || x.label || x.image)).length : 0;
     if (n && !confirm(t('Apagar a subpasta e os {n} botões dela? Isso não pode ser desfeito.', { n }))) return;
     draft = { label: '', color: null, action: null }; const r = await save({ clearImage: true }); drawPanel(); if (r.erro) toast(r.erro); else toast(t('Botão limpo.')); };
 }
@@ -926,7 +928,7 @@ function bindStruct() {
 let appNav = null;   // navegação feita nesta janela que ainda não chegou à placa: { id, até } (evita que uma leitura antiga do estado "volte" a página)
 function goPage(id) { pg = id; sel = null; pending = false; menuFor = null; drawTabs(); drawGrid(); drawPanel(); if (!(cfg.pages.find(x => x.id === id) || {}).dock) showOnBoard(id); }   // a barra fixa nunca vira a página da placa
 function showOnBoard(id) { if (!cfg || id === live) return; live = cfg.current = id; markLive(); appNav = { id, until: Date.now() + 3000 }; api('/api/current/' + id, j('POST')).catch(() => {}); }
-const draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.color || null, b.action || null, b.alt || null]); };
+const draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.labelPos || null, draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.labelPos || null, b.color || null, b.action || null, b.alt || null]); };
 function followBoard(id) {   // a placa mudou de página: esta janela vai junto, a menos que haja algo não salvo sendo editado
   if (pg === id || pending || draftDirty() || !cfg.pages.some(x => x.id === id) || (cfg.pages.find(x => x.id === pg) || {}).dock) return;   // editando a barra fixa: não vai junto (ela não é página da placa)
   pg = id; sel = null; menuFor = null; drawTabs(); drawGrid(); drawPanel();
@@ -1227,7 +1229,7 @@ function resolveApps(a) {   // liga o nome digitado ao app instalado (caminho ex
 }
 async function save(extra) {
   const p = page();
-  const body = Object.assign({ label: (draft.label || '').trim(), action: resolveApps(draft.action), alt: resolveApps(draft.alt) || null, color: draft.color }, extra);
+  const body = Object.assign({ label: (draft.label || '').trim(), labelPos: draft.labelPos || null, action: resolveApps(draft.action), alt: resolveApps(draft.alt) || null, color: draft.color }, extra);
   const r = await api(`/api/button/${p.id}/${sel}`, j('PUT', body)); if (!r.erro) { pending = false; await load(); const sb = page().buttons[sel]; if (sb && sb.label !== body.label) { draft.label = sb.label; } if (draft.action && draft.action.type === 'folder' && sb && sb.action) draft.action = JSON.parse(JSON.stringify(sb.action)); }   // a pasta (id) é criada pelo servidor ao salvar
   return r;
 }
@@ -1294,6 +1296,17 @@ $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? E
   });
   $('libtoggle').onclick = () => document.body.classList.toggle('lib-open'); $('libclose').onclick = () => document.body.classList.remove('lib-open');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.body.classList.remove('lib-open'); closeSettings(); if (rectSel) { rectSel = null; drawGrid(); } } });
+  // Delete (no Mac, a tecla "delete" é Backspace) = clicar na lixeira do botão/controle selecionado, com a mesma confirmação dela.
+  // Só a lixeira do painel (#b_clear): páginas, perfis e plugins não têm seleção clara e ficam só no clique.
+  document.addEventListener('keydown', (e) => {
+    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented || e.repeat || e.isComposing) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select:not(#f_pos)')) return;   // inclui o campo que grava atalho; o seletor de posição do título não usa a tecla (e fica com o foco depois de escolher)
+    if (document.querySelector('.modal-back:not([hidden]), #bg_crop, .pop:not([hidden]), .picker')) return;   // janela ou menu aberto
+    if (rectSel || document.body.matches('.dragging, .switching')) return;   // várias células marcadas para juntar: não há um botão só
+    const trash = $('b_clear'); if (!trash) return;
+    e.preventDefault(); trash.click();
+  });
   $('statusbtn').onclick = () => { $('statusmenu').hidden = !$('statusmenu').hidden; };
   $('gearbtn').onclick = () => { $('statusmenu').hidden = true; openSettings('board'); };
   $('set_close').onclick = closeSettings; $('settings').addEventListener('mousedown', (e) => { if (e.target === $('settings')) closeSettings(); });

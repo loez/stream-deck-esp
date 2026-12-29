@@ -64,6 +64,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
       const o = emptyButton();
       if (!b || typeof b !== 'object') return o;
       o.label = typeof b.label === 'string' ? b.label.slice(0, 30) : '';
+      if (b.labelPos === 'top') o.labelPos = 'top';
       o.color = typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color : null;
       if (typeof b.image === 'string' && files[b.image]) o.image = b.image;
       if (b.span && Number.isInteger(b.span.c) && Number.isInteger(b.span.r) && b.span.c >= 1 && b.span.r >= 1 && b.span.c <= 8 && b.span.r <= 6) o.span = { c: b.span.c, r: b.span.r };

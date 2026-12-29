@@ -137,7 +137,7 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 - Sem ícone seu: vale o `states[0].image` da ação (ou o `icon`). Para usar outro estado do manifesto mande a mensagem crua: `plugin.send({ type: 'button.set', id: b.id, image: { state: 1 } })`.
 
 Regras e dicas:
-- Ícone **quadrado**, 144x144 é o padrão; o app ajusta ao botão (em botão **juntado** o ícone cresce com o menor lado). Desenhe com margens: a faixa do nome cobre a parte de baixo quando o botão tem título.
+- Ícone **quadrado**, 144x144 é o padrão; o app ajusta ao botão (em botão **juntado** o ícone cresce com o menor lado). Desenhe com margens: a faixa do nome cobre a parte de baixo quando o botão tem título (ou a de cima, se o usuário escolher o título "Em cima"; o texto enviado pelo plugin segue a mesma escolha).
 - Reenviar o **mesmo** ícone não custa nada (o app compara), mas não mande `set` em alta frequência: cada ícone novo reenvia a imagem à placa. Atualize no máximo uma vez por segundo.
 - **GIF:** no máximo **8 botões animados por página** e ~3 MB de quadros por página (a placa tem pouca RAM; o app reduz quadros se passar); arquivo até 25 MB. Prefira poucos quadros e ícone pequeno.
 - Para gerar ícones sem biblioteca, SVG em data URI resolve (veja `plugins-proprios/bateria-esp.deckplugin`, e o PNG de cor sólida do exemplo).

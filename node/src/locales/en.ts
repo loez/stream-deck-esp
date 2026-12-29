@@ -269,6 +269,7 @@ export const EN: Record<string, string> = {
   "Cor do fundo": "Background color",
   "automática": "automatic",
   "Título:": "Title:",
+  "Posição do título": "Title position",
   "Digite um título (vazio: sem texto nem faixa preta)": "Type a title (empty: no text and no black strip)",
   "O que este botão faz": "What this button does",
   "Salvar": "Save",

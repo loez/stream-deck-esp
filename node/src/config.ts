@@ -23,7 +23,8 @@ export const LABEL_MAX = 30, MAX_PAGES = 20, PAGE_NAME_MAX = 20;
 
 export type Action = { type: string; [k: string]: any };
 export type Button = { label: string; action: Action | null; alt?: Action | null;   // alt: ação ao SEGURAR o botão na placa
-   color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number } };   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1
+   color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number };
+   labelPos?: 'top' };   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1. labelPos: título em cima (ausente = embaixo, o padrão)
 /** Um botão como a placa o desenha: retângulo em pixels e índice da placa (linha*colunas + coluna) do canto superior esquerdo. */
 export type Tile = { pid: number; slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };   // pid: a página dona do botão (a atual, ou a barra fixa)
 /** Fundo atrás dos botões (background.ts). file '' = esta página não usa fundo, mesmo havendo um para todas. area só vale no N4. */

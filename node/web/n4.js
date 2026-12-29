@@ -278,7 +278,7 @@ function controlPanel() {   // knobs e deslizar: não têm imagem própria
   else body = `<label>${tab === 'swipe' ? t('Ao deslizar o dedo na faixa') : t('Ao apertar o knob')}</label>${pluginDial && tab === 'press' && !a ? `<div class="note">${t('O knob está com um plugin: o aperto é tratado por ele. Escolha uma ação aqui só se quiser outra coisa.')}</div>` : ''}${select('action', types, a)}<div id="fields">${fields(a, 'action')}</div>${tab === 'swipe' && !a ? `<div class="note">${c.i ? t('Vazio: volta à página anterior.') : t('Vazio: vai à próxima página.')}</div>` : ''}`;
   const tabs = knob ? `<div class="n4tabs">${[['turn', t('Girar')], ['press', t('Apertar')], ['hold', t('Segurar')]].map(([k, v]) => `<button type="button" class="tab2 ${tab === k ? 'on' : ''}" data-k="${k}">${v}</button>`).join('')}</div>` : '';
   const tests = tab === 'turn' ? `<button data-test="-1">${t('Testar esquerda')}</button><button data-test="1">${t('Testar direita')}</button>` : hold ? '' : `<button data-test="">${t('Testar')}</button>`;
-  $('panel').innerHTML = `<div class="cfg-head"><span>${esc(ctlName(sel))} <small>· ${esc(p.name)}</small></span><button class="icon" id="b_clear" title="${knob ? t('Limpar o knob') : t('Limpar')}">${IC.trash}</button></div>
+  $('panel').innerHTML = `<div class="cfg-head"><span>${esc(ctlName(sel))} <small>· ${esc(p.name)}</small></span><button class="icon" id="b_clear" title="${knob ? t('Limpar o knob') : t('Limpar')} (Delete)">${IC.trash}</button></div>
     ${tabs}<div class="n4cfg">${body}<div class="row" style="margin-top:20px"><button class="primary" id="b_save">${t('Salvar')}</button>${tests}</div><div class="msg" id="msg"></div></div>`;
   bindFields(); bindStruct(); bindPlugin(); bindFolder(); bindHome();
   if ($('b_up')) {
@@ -300,7 +300,7 @@ function controlPanel() {   // knobs e deslizar: não têm imagem própria
   $('b_clear').onclick = async () => {   // knob: limpa o giro, o aperto e o segurar
     if (knob && !confirm(t('Limpar o giro, o aperto e o segurar deste knob nesta página?'))) return;
     for (const slot of knob ? [st.ctl.dial + c.i, st.ctl.dialPress + c.i] : [sel]) {
-      const r = await api(`/api/button/${p.id}/${slot}`, j('PUT', { label: '', color: null, action: null, alt: null, clearImage: true })); if (r.erro) return toast(r.erro);
+      const r = await api(`/api/button/${p.id}/${slot}`, j('PUT', { label: '', labelPos: null, color: null, action: null, alt: null, clearImage: true })); if (r.erro) return toast(r.erro);
     }
     await load(); selectButton(sel); toast(t('Limpo.'));
   };

@@ -39,7 +39,7 @@ import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
 import { fitLabel, labelFit, textWidth } from './fit.ts';
 import zlib from 'node:zlib';
-import { renderRaw, rawRev, renderPreview, processUpload, pageIconFile, invalidateRaw, toRgb565 } from './render.ts';
+import { renderRaw, rawRev, renderPreview, processUpload, pageIconFile, invalidateRaw, toRgb565, boardLabel } from './render.ts';
 import { BAT_CURVE, BAT_K, buildProfile, iconCanvas, offlineReport } from './sa-profile.ts';
 import { isGif, decodeGif, animTiles, planLimits, tileAnim, animRev, encodeAnim } from './anim.ts';
 import { listApps, bundleIdOf } from './apps.ts';
@@ -285,12 +285,12 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             const tiles = store.boardTiles(pg.id), revs = DEFAULT_NAMES ? null : await Promise.all(tiles.map((t) => rawRev(store, t.pid, t.slot, true))), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
             for (const at of anims) { try { animBy.set(at.i, { n: tileAnim(at, lim).n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
             return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
-              buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = labelFit(bt, pageName, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.text, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
+              buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
                 ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${t.pid}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
           }
           const lt = store.boardTiles(pg.id, false), lrevs = DEFAULT_NAMES ? null : await Promise.all(lt.map((t) => rawRev(store, t.pid, t.slot, false)));   // firmware sem botões juntados: a versão também é pelo conteúdo
           return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top,   // grade, botão e faixa do nome: a placa monta a tela com isto
-            buttons: boardIdx.map((k) => { const ti = lt.findIndex((x) => x.i === k), t = lt[ti]!, f = labelFit(store.getButton(t.pid, t.slot)!, pageName, g); return { label: f.text, fs: f.fs, img: lrevs ? lrevs[ti] : store.revOf(t) }; }) });
+            buttons: boardIdx.map((k) => { const ti = lt.findIndex((x) => x.i === k), t = lt[ti]!, f = boardLabel(store, t.pid, t.slot, g); return { label: f.label, fs: f.fs, img: lrevs ? lrevs[ti] : store.revOf(t) }; }) });
         }
         if (p.startsWith('/api/anim/') && p.endsWith('.bin')) {   // placa: quadros do GIF do botão i (u16 n, u16 reservado, n x u16 atraso, n quadros RGB565)
           if (!boardOk(req, res)) return;
@@ -830,6 +830,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         const [pid, i] = k; let d: any;
         try { d = await readJson(req, 100_000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
         const b = store.getButton(pid, i)!; let imgChanged = false;
+        const pos = 'labelPos' in d ? (d.labelPos === 'top' ? 'top' as const : undefined) : b.labelPos;   // título em cima; ausente = embaixo
         let lbl = strip(slice(pyStr('label' in d ? d.label : b.label), 0, LABEL_MAX));
         let incoming = 'action' in d ? d.action : b.action;
         // plugin já atribuído: a página não é dona das configurações dele (a tela do plugin as grava): mantém o que está salvo
@@ -857,6 +858,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         let color = 'color' in d ? d.color : b.color; color = typeof color === 'string' && hexRgb(color) ? color : null;
         if (!isDeepStrictEqual(act, b.action) || color !== b.color || (!DEFAULT_NAMES && !lbl !== !b.label)) imgChanged = true;   // título que aparece/some muda a faixa e o tamanho do ícone
         if (pyBool(d.clearImage) && b.image) { fs.rmSync(path.join(UPLOADS, b.image), { force: true }); b.image = null; imgChanged = true; }
+        if (pos !== b.labelPos) imgChanged = true;
+        if (pos && (lbl || act || b.image)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
         b.label = lbl; b.action = act; b.color = color; if (alt) b.alt = alt; else delete b.alt;
         if (imgChanged) b.imgrev++;
         if (imgChanged) store.bumpSlot(pid, i);

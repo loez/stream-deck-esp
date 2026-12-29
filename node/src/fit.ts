@@ -156,6 +156,9 @@ export function displayLabel(b: Button, pageName: (id: number) => string | undef
   return b.action?.type === 'plugin' && b.action.showText === true ? hooks.pluginText?.(b) ?? '' : '';   // texto de plugin: só se o usuário marcou "mostrar texto" na configuração do botão
 }
 
+/** O título deste botão vai em cima? (só vale quando há texto a mostrar; o padrão é embaixo) */
+export const titleOnTop = (b: Button, pageName: (id: number) => string | undefined): boolean => b.labelPos === 'top' && displayLabel(b, pageName) !== '';
+
 /** Texto do botão já ajustado ao espaço da placa (plugins: preserva as quebras de linha que o plugin pediu, salvo se o usuário digitou um nome). */
 export function labelFit(b: Button, pageName: (id: number) => string | undefined, box: FitBox = DEFAULT_BOX): Fit {
   return fitLabel(displayLabel(b, pageName), b.action?.type === 'plugin' && !b.label, box);

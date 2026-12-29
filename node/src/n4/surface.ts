@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createCanvas, ImageData } from '@napi-rs/canvas';
 import type { Canvas, SKRSContext2D } from '@napi-rs/canvas';
 import { renderButton, decodeImageBuffer } from '../render.ts';
-import { labelFit, metrics, textWidth } from '../fit.ts';
+import { labelFit, metrics, textWidth, titleOnTop } from '../fit.ts';
 import { levelOf, isAbsolute, cleanApp } from '../slider.ts';
 import { stateOf } from '../state.ts';
 import { hooks } from '../hooks.ts';
@@ -45,9 +45,9 @@ export function toCanvas(r: Raster): Canvas {
 export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: number, k = 1, over = false): void {
   const tb = store.boxOf(pid, slot), b = store.getButton(pid, slot); if (!b) return;
   const { text, fs: px } = labelFit(b, (id) => store.getPage(id)?.name, tb); if (!text) return;
-  const { w: W, h: H, bar } = tb, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
-  o.save(); o.fillStyle = over ? PLATE : 'rgba(0,0,0,0.549)'; o.fillRect(0, (H - bar) * k, W * k, bar * k); if (over) textShadow(o);
-  let y = (H - bar) * k + Math.floor((bar * k - lh * lines.length) / 2);
+  const { w: W, h: H, bar } = tb, y0 = titleOnTop(b, (id) => store.getPage(id)?.name) ? 0 : H - bar, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
+  o.save(); o.fillStyle = over ? PLATE : 'rgba(0,0,0,0.549)'; o.fillRect(0, y0 * k, W * k, bar * k); if (over) textShadow(o);
+  let y = y0 * k + Math.floor((bar * k - lh * lines.length) / 2);
   o.fillStyle = '#fff'; o.font = `${px * k}px ${FONT}`; o.textBaseline = 'alphabetic'; o.textAlign = 'left';
   for (const ln of lines) { o.fillText(ln, (W * k - textWidth(ln, px * k)) / 2, y + asc); y += lh; }
   o.restore();
@@ -56,7 +56,7 @@ export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: num
 /** Bolinha de estado (para os quadros de GIF, que não passam pelo renderButton). */
 export function drawStateDot(o: SKRSContext2D, store: Store, pid: number, slot: number, W: number, H: number, over = false): void {
   const st = stateOf(store.getButton(pid, slot)?.action); if (!st) return;
-  const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, cy = r + 3;
+  const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, b = store.getButton(pid, slot)!, cy = (titleOnTop(b, (id) => store.getPage(id)?.name) ? store.boxOf(pid, slot).bar : 0) + r + 3;
   if (st === 'off') { o.save(); if (over) o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); o.restore(); }
   o.beginPath(); o.arc(cx, cy, r, 0, 7); o.fillStyle = st === 'on' ? '#35d07f' : st === 'alert' ? '#ff5c5c' : '#8b8d98'; o.fill();
 }
