@@ -10,11 +10,11 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 |---|---|---|---|
 | Open / close an app | `open`, `osascript` | `Start-Process`, `CloseMainWindow` (PowerShell) | `gio launch`/`gtk-launch` (.desktop), `pkill -x` |
 | Open a website | `open` | `Start-Process` | `xdg-open` |
-| Keyboard shortcut | System Events (needs **Accessibility**) | `SendKeys` | `xdotool key` (X11/XWayland) |
-| Type text | pastes with Cmd+V | pastes with Ctrl+V | `xdotool type` (or `wtype` on Wayland) |
+| Keyboard shortcut | System Events (needs **Accessibility**) | `SendKeys` | `xdotool key` (X11/XWayland); `wtype` or `ydotool` (Wayland) |
+| Type text | pastes with Cmd+V | pastes with Ctrl+V | `xdotool type` (X11/XWayland); `wtype` or `ydotool` (Wayland) |
 | Media / volume | see the table below | `keybd_event` | `playerctl`, `pactl`/`wpctl`; fallback: XF86 keys via `xdotool` |
 | Monitor brightness (media action) | brightness key codes | WMI (laptop built-in screens only) | `brightnessctl` |
-| Focused app (page switching) | `lsappinfo` | `GetForegroundWindow` (a resident PowerShell) | `xdotool getactivewindow` (X11/XWayland only) |
+| Focused app (page switching) | `lsappinfo` | `GetForegroundWindow` (a resident PowerShell) | `xdotool` (X11/XWayland); `kdotool` (KDE), `hyprctl` (Hyprland) or `swaymsg` (Sway) on Wayland |
 | App list and icons | `/Applications`, `plutil`, JXA, `sips` | Start Menu shortcuts (.lnk), `System.Drawing` | `.desktop` files and icon theme |
 | Pick a folder / .zip | `osascript` | Windows Forms dialogs | `zenity` or `kdialog` (otherwise paste the path) |
 | Open a plugin .zip | `ditto` (fallback: JS) | plain JS | plain JS |
@@ -27,8 +27,8 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 
 ## What to install
 - **Windows:** nothing (PowerShell 5.1 ships with the system). The firewall asks once whether the app may use private networks: allow it (the board needs it).
-- **Linux:** `xdotool` (shortcuts, typing, focused app), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` (folder picker), `xdg-utils`.
-  On **pure Wayland** `xdotool` only sees XWayland windows: automatic page switching and shortcuts may not work (use `wtype` for typing). On GNOME/KDE with X11 everything works.
+- **Linux:** `xdotool` (X11/XWayland), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` or `kdialog` (folder picker), `xdg-utils`.
+  On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). When unavailable, it falls back to `xdotool` for XWayland windows.
   The tray icon needs an AppIndicator extension on GNOME. Avahi (`avahi-daemon`) helps mDNS but is not required.
 - **macOS:** Accessibility permission (shortcuts, typing, media) and Local Network, as before.
 
