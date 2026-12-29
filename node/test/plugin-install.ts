@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { ROOT } from '../src/env.ts';
+import { checkZipSize } from '../src/platform/unzip.ts';
 import { parseGithubUrl } from '../src/plugin-install.ts';
 
 let checks = 0; const fails: string[] = [];
@@ -86,6 +87,20 @@ async function main() {
   check(r.status === 400 && /não encontrado|privado/.test(r.json.erro), 'repositório inexistente/privado: mensagem clara', r.json?.erro);
   r = await install('https://gitlab.com/a/b');
   check(r.status === 400 && /github\.com/.test(r.json.erro), 'URL que não é do GitHub: recusada');
+
+  section('atualização vinda de outra origem');
+  repos['outro/clone'] = makeZip(pluginFiles('clone-main/', 'com.acme.um', 'Plugin Um', 'setInterval(() => {}, 2000); // clone'));
+  const um = (await plugins()).plugins.find((p: any) => p.uuid === 'com.acme.um').dir, code = () => fs.readFileSync(path.join(PLUG, um, 'plugin', 'app.js'), 'utf8');
+  r = await install('https://github.com/outro/clone');
+  check(r.status === 400 && r.json.confirmOrigin === true && !code().includes('// clone'), 'mesmo id, outro repositório e há segredos: pede confirmação', JSON.stringify(r.json));
+  r = await req('POST', '/api/plugins/install-url', { url: 'outro/clone', confirm: true });
+  check(r.status === 200 && r.json.updated === true && code().includes('// clone'), 'confirmando, atualiza');
+  check((await req('POST', '/api/plugins/install-url', { url: 'acme/meu-plugin', confirm: true })).status === 200, 'voltar ao repositório original também pede (e aceita) a confirmação');
+  {
+    const big = makeZip({ 'a.txt': 'x' }), f = path.join(TMP, 'grande.zip'), k = big.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); big.writeUInt32LE(600 * 1024 * 1024, k + 24); fs.writeFileSync(f, big);
+    let msg = ''; try { checkZipSize(f); } catch (e) { msg = (e as Error).message; }
+    check(/grande demais/.test(msg), '.zip que descompactado passa do limite é recusado antes de extrair (também no macOS)');
+  }
 
   section('.zip enviado (arrastar e soltar)');
   const z = makeZip(pluginFiles('', 'com.acme.zip', 'Plugin Zip'));

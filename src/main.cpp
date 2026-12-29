@@ -187,13 +187,17 @@ static void evGesture(lv_event_t *) {   // Core 1: deslizar para a esquerda = pr
   const lv_dir_t d = lv_indev_get_gesture_dir(in); int code = d == LV_DIR_LEFT ? PRESS_SWIPE_NEXT : d == LV_DIR_RIGHT ? PRESS_SWIPE_PREV : 0;
   if (!code) return; g_swipeAt = millis(); Serial.printf("[gesto] %s\n", code == PRESS_SWIPE_NEXT ? "proxima pagina" : "pagina anterior"); xQueueSend(pressQ, &code, 0);
 }
+static void pressPush(int code, int t) {   // Core 1: entrega o toque ao Core 0; fila cheia (rede parada): borda vermelha, em vez de sumir em silêncio
+  if (xQueueSend(pressQ, &code, 0) == pdTRUE) return;
+  g_flashReq[t] = 2; Serial.println("[botao] fila cheia: toque descartado");
+}
 static void evBtn(lv_event_t *e) {
   int t = (int)(intptr_t)lv_event_get_user_data(e); lv_event_code_t c = lv_event_get_code(e);   // t = posição do botão na lista (não o índice da placa)
   if (g_ui.t[t].sl) { slEvent(t, c); return; }   // controle deslizante: não é toque de botão
   if (c == LV_EVENT_PRESSED) lv_obj_set_style_bg_opa(g_overlay[t], 120, 0);
   else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) lv_obj_set_style_bg_opa(g_overlay[t], LV_OPA_TRANSP, 0);
-  else if (c == LV_EVENT_LONG_PRESSED) { int idx = g_ui.t[t].i + PRESS_LONG; Serial.printf("[botao] %d segurado\n", g_ui.t[t].i); xQueueSend(pressQ, &idx, 0); }   // segurar: o servidor roda a ação alternativa do botão (ou a normal, se não houver); o LVGL não manda o CLICKED depois
-  else if (c == LV_EVENT_CLICKED) { if (millis() - g_swipeAt < 400) return; int idx = g_ui.t[t].i; Serial.printf("[botao] %d (%s)\n", idx, lv_label_get_text(g_lbl[t])); xQueueSend(pressQ, &idx, 0); }   // o servidor identifica o botão pelo índice do canto superior esquerdo
+  else if (c == LV_EVENT_LONG_PRESSED) { int idx = g_ui.t[t].i + PRESS_LONG; Serial.printf("[botao] %d segurado\n", g_ui.t[t].i); pressPush(idx, t); }   // segurar: o servidor roda a ação alternativa do botão (ou a normal, se não houver); o LVGL não manda o CLICKED depois
+  else if (c == LV_EVENT_CLICKED) { if (millis() - g_swipeAt < 400) return; int idx = g_ui.t[t].i; Serial.printf("[botao] %d (%s)\n", idx, lv_label_get_text(g_lbl[t])); pressPush(idx, t); }   // o servidor identifica o botão pelo índice do canto superior esquerdo
 }
 static void flashEnd(lv_timer_t *t) { int i = (int)(intptr_t)lv_timer_get_user_data(t); if (g_btn[i]) lv_obj_set_style_outline_width(g_btn[i], 0, 0); }   // a grade pode ter mudado nesse meio tempo
 static void flashBtn(int i, bool ok) {
@@ -346,8 +350,11 @@ static void netFail() { if (++g_fail >= 3) { g_status = ST_OFF; g_host = ""; g_p
 
 static bool discover() {
   g_status = g_status == ST_OK ? ST_OFF : g_status;
-  String fixed = prefs.getString("host", "");   // endereço fixo opcional (serial: H a.b.c.d), se o mDNS da rede não funcionar
-  if (fixed.length()) { g_host = fixed; g_port = 8765; return true; }
+  String fixed = prefs.getString("host", "");   // endereço fixo opcional (serial: H a.b.c.d ou H a.b.c.d:porta), se o mDNS da rede não funcionar
+  if (fixed.length()) {
+    const int c = fixed.indexOf(':'); const long port = c > 0 ? fixed.substring(c + 1).toInt() : 0;
+    g_host = c > 0 ? fixed.substring(0, c) : fixed; g_port = port > 0 && port < 65536 ? port : 8765; return true;
+  }
   int n = MDNS.queryService("streamdeck", "tcp");
   if (n > 0) { g_host = MDNS.address(0).toString(); g_port = MDNS.port(0); Serial.printf("[rede] Mac achado por mDNS: %s:%u\n", g_host.c_str(), g_port); return true; }
   return false;
@@ -374,7 +381,7 @@ static bool inflateTo(uint8_t *dst, size_t bytes, const uint8_t *src, size_t n) 
 }
 static int imgGet(int t, const char *ext, uint8_t *dst, size_t cap, size_t *n) {   // GET /api/img/<i>.<ext> pelo cabo ou Wi-Fi: devolve o código HTTP (200 = *n bytes em dst)
   *n = 0; char path[40]; snprintf(path, sizeof path, "/api/img/%d.%s", g_net.t[t].i, ext);
-  if (g_usbMode) return usbRequest(1, path, nullptr, 0, dst, cap, n, 3000);
+  if (g_usbMode) { const int c = usbRequest(1, path, nullptr, 0, dst, cap, n, 3000); if (*n > cap) { *n = 0; return -2; } return c; }   // pelo cabo o excesso é cortado, mas o tamanho informado é o inteiro
   HTTPClient http; http.setConnectTimeout(1500); http.setTimeout(3000); http.setUserAgent("StreamDeckESP/1");
   http.begin(url(path)); http.addHeader("X-Deck", g_tok);   // addHeader DEPOIS do begin: begin() limpa os cabeçalhos
   int code = http.GET(); REPLIED(code);
@@ -440,31 +447,37 @@ static bool fetchAnim(int t, int n) {
 // GET de um caminho do servidor (por Wi-Fi ou pelo cabo) para um buffer: devolve o status HTTP (ou <= 0) e o tamanho do corpo
 static int netGet(const char *path, uint8_t *dst, size_t cap, size_t *len) {
   *len = 0;
-  if (g_usbMode) return usbRequest(1, path, nullptr, 0, dst, cap, len, 4000);
+  if (g_usbMode) { const int c = usbRequest(1, path, nullptr, 0, dst, cap, len, 4000); if (*len > cap) { *len = 0; return -2; } return c; }   // idem imgGet(): nunca usar mais do que coube
   HTTPClient http; http.setConnectTimeout(1500); http.setTimeout(4000); http.setUserAgent("StreamDeckESP/1"); http.begin(url(path)); http.addHeader("X-Deck", g_tok);
   int code = http.GET(); REPLIED(code); if (code != 200) { http.end(); return code; }
   int sz = http.getSize(); if (sz <= 0 || (size_t)sz > cap) { http.end(); return -2; }
   size_t got = http.getStream().readBytes((char *)dst, sz); http.end(); *len = got; return got == (size_t)sz ? 200 : -3;
 }
 static uint32_t g_saFailAt = 0;
-// O servidor anunciou outra revisão do perfil autônomo: baixa o perfil e as imagens e só então troca (commit). "0" = o modo autônomo foi desligado: apaga.
+// O servidor anunciou outra revisão do perfil autônomo: baixa o perfil e as imagens (em arquivos .new) e só então troca (commit). "0" = o modo autônomo foi desligado: apaga.
 static void saSync(const char *want) {
   if (!strcmp(want, "0")) { if (saHave()) saClear(); return; }
   if (!strcmp(want, saRev())) return;
   if (g_saFailAt && millis() - g_saFailAt < 30000) return;
-  const size_t CAP = 64 * 1024; uint8_t *buf = (uint8_t *)heap_caps_malloc(CAP, MALLOC_CAP_SPIRAM), *prof = nullptr;
-  if (!buf) return;
+  const size_t CAP = max((size_t)SW * SH * 2, (size_t)(64 * 1024));   // o maior botão possível é a tela inteira (S3: 150 KB; P4: 1,2 MB, tudo na PSRAM); o mínimo vale para o JSON do perfil
+  uint8_t *buf = (uint8_t *)heap_caps_malloc(CAP, MALLOC_CAP_SPIRAM), *prof = nullptr;
   bool ok = false; size_t n = 0; JsonDocument d;
-  if (netGet("/api/sa", buf, CAP, &n) == 200 && n > 0 && !deserializeJson(d, (const char *)buf, n)) {
+  if (buf && netGet("/api/sa", buf, CAP, &n) == 200 && n > 0 && !deserializeJson(d, (const char *)buf, n)) {
     prof = (uint8_t *)heap_caps_malloc(n, MALLOC_CAP_SPIRAM); ok = prof != nullptr; if (ok) memcpy(prof, buf, n);
+    if (ok) {
+      size_t need = n + 16 * 4096;   // folga: perfil, ícones e metadados do LittleFS
+      for (JsonObject t : d["tiles"].as<JsonArray>()) if (!t["wd"].is<const char *>()) need += ((size_t)(t["w"] | 0) * (size_t)(t["h"] | 0) * 2 + 4095) / 4096 * 4096;
+      saPrepare(need);
+    }
     for (JsonObject t : d["tiles"].as<JsonArray>()) {
       if (!ok) break; if (t["wd"].is<const char *>()) continue;   // relógio/clima: a placa desenha
-      char path[40], file[32]; snprintf(path, sizeof path, "/api/sa/img/%d.raw", (int)(t["i"] | 0)); snprintf(file, sizeof file, "/sa/img/%d.raw", (int)(t["i"] | 0));
+      char path[40], file[32]; snprintf(path, sizeof path, "/api/sa/img/%d.raw", (int)(t["i"] | 0)); snprintf(file, sizeof file, "/sa/img/%d.new", (int)(t["i"] | 0));
       size_t m = 0; ok = netGet(path, buf, CAP, &m) == 200 && m > 0 && saWriteFile(file, buf, m);
     }
     static const char *KINDS[8] = {"sun", "moon", "partly", "cloud", "fog", "rain", "storm", "snow"};
     for (int k = 0; k < 8 && ok; k++) { char path[40], file[32]; snprintf(path, sizeof path, "/api/sa/icon/%s.raw", KINDS[k]); snprintf(file, sizeof file, "/sa/icon/%s.raw", KINDS[k]); size_t m = 0; ok = netGet(path, buf, CAP, &m) == 200 && m > 0 && saWriteFile(file, buf, m); }
     if (ok) ok = saCommitProfile(prof, n) && saLoadProfile();
+    if (ok) saPrune(); else saDiscard();
   }
   heap_caps_free(buf); heap_caps_free(prof);
   if (ok) { g_saFailAt = 0; Serial.printf("[sa] perfil %s recebido do servidor\n", saRev()); } else { g_saFailAt = millis(); Serial.println("[sa] falha ao baixar o perfil (tenta de novo em 30 s)"); }
@@ -472,7 +485,7 @@ static void saSync(const char *want) {
 static uint32_t batMv() { return boardBatteryMv(); }   // divisor da bateria (src/board_<nome>.cpp); 0 = sem bateria
 static void poll() {
   const bool wokeSent = g_wokePend;
-  const String deckPath = "/api/deck?w=" + String(BOARD.w) + "&h=" + String(BOARD.h) + "&ppi=" + String(BOARD.ppi) + "&fill=" + String(BOARD.fill) + "&sa=" + String(saRev()) + "&cap=tiles,anim,slide&bmv=" + String(batMv()) + (g_wokePend ? "&woke=1" : "");   // informa a tela: o servidor calcula a grade
+  const String deckPath = "/api/deck?w=" + String(BOARD.w) + "&h=" + String(BOARD.h) + "&ppi=" + String(BOARD.ppi) + "&fill=" + String(BOARD.fill) + "&sa=" + String(saRev()) + "&cap=tiles,anim,slide,saimg&bmv=" + String(batMv()) + (g_wokePend ? "&woke=1" : "");   // informa a tela: o servidor calcula a grade
   JsonDocument doc;
   if (g_usbMode) {   // pelo cabo
     size_t n = 0; int code = g_pollBuf ? usbRequest(1, deckPath.c_str(), nullptr, 0, g_pollBuf, POLL_CAP, &n, 3000) : -1;
@@ -837,7 +850,7 @@ void setup() {
   allocImages(g_ui);   // imagens na PSRAM para a grade inicial; começam com fundo escuro até o Mac mandar as reais
   for (int i = 0; i < 8; i++) strlcpy(g_labelCur[i], DEMO_LABELS[i], sizeof g_labelCur[i]);
   for (int i = 0; i < MAXBTN; i++) g_fsCur[i] = 12;
-  pressQ = xQueueCreate(4, sizeof(int)); slideQ = xQueueCreate(8, sizeof(SlideEv));
+  pressQ = xQueueCreate(8, sizeof(int)); slideQ = xQueueCreate(8, sizeof(SlideEv));
 
   lv_init(); lv_tick_set_cb((lv_tick_get_cb_t)millis);
   g_disp = lv_display_create(SW, SH);
@@ -868,7 +881,7 @@ void loop() {
   static uint32_t lastP = 0;
   if (millis() - lastP > 15000) { lastP = millis(); Serial.printf("[dbg] status=%d host=%s wifi=%d psram=%uK anim=%uK interna=%uK maior=%uK\n", (int)g_status, g_host.c_str(), (int)WiFi.status(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(g_animUsed / 1024),
                                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024)); }
-  // comandos de teste pelo serial (lidos pela task do usblink e entregues por usbCmd()): T x,y toque virtual; P captura da tela (RGB565); H a.b.c.d fixa o endereço do Mac (H - limpa); S estado; W abre o portal de Wi-Fi; K esquece a chave de acesso
+  // comandos de teste pelo serial (lidos pela task do usblink e entregues por usbCmd()): T x,y toque virtual; P captura da tela (RGB565); H a.b.c.d[:porta] fixa o endereço do Mac (H - limpa); S estado; W abre o portal de Wi-Fi; K esquece a chave de acesso
   while (usbCmd().available()) {
     char c = usbCmd().read();
     if (c == 'A') { appsVoltarInicio(); continue; }   // A: volta ao lançador de apps (se a placa tiver um)

@@ -8,6 +8,7 @@ import { randomInt } from 'node:crypto';
 import { loadSettings, saveSettings, geometry, slotCount, slotOf, tileBox, STRIDE, MAX_SLOTS, MARGIN_X, GAP } from './settings.ts';
 import { CTL, TOTAL_SLOTS, D200_WIDE_SLOT, controlOf, slotsOf, hasKnobs, applyDefaultControls } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
+import { writeAtomic, keepBackup, readJson, quarantine, reportRecovery, holdUploads, removeUpload } from './safe-file.ts';
 import { randomUUID } from 'node:crypto';
 import type { Settings, Geom, Screen } from './settings.ts';
 export { STRIDE, MAX_SLOTS };
@@ -86,10 +87,14 @@ export function rebaseIds(cfg: Config, files: Record<string, Buffer>, idBase: nu
   return true;
 }
 
-export function loadCfg(file: string, N: number, opts: StoreOpts = {}): Config {
+export type CfgRead = { state: 'ok'; cfg: Config } | { state: 'missing' | 'bad' | 'unreadable' };
+/** Lê um config.json sem efeitos colaterais (só a cópia .bak-stride da migração): distingue "não existe" de "corrompido". */
+export function readCfg(file: string, N: number, opts: StoreOpts = {}): CfgRead {
+  const read = readJson(file);
+  if (read.state !== 'ok') return { state: read.state };
   const len = hasKnobs(opts.layout) ? TOTAL_SLOTS : N, max = hasKnobs(opts.layout) ? TOTAL_SLOTS : MAX_SLOTS;
   try {
-    let c: any = JSON.parse(fs.readFileSync(file, 'utf8'));
+    let c: any = read.value;
     if (!('pages' in c)) {   // formato antigo (uma página só): vira a página "Principal"
       const btns: Button[] = (c.buttons || []).slice(0, N);
       while (btns.length < N) btns.push(emptyButton());
@@ -108,10 +113,16 @@ export function loadCfg(file: string, N: number, opts: StoreOpts = {}): Config {
     if (!c.pages.some((pg: Page) => pg.id === c.current && !pg.dock)) c.current = (c.pages.find((pg: Page) => !pg.dock) ?? c.pages[0]).id;
     if (c.dock && !(DOCK_POS as readonly string[]).includes(c.dock.pos)) delete c.dock;
     if (c.dock && !c.pages.some((pg: Page) => pg.id === c.dock.id && pg.dock)) delete c.dock;   // a página da barra sumiu: barra desligada
-    return c as Config;
+    return { state: 'ok', cfg: c as Config };
   } catch {
-    return defaultCfg(N, opts);
+    return { state: 'bad' };   // JSON válido, mas sem a estrutura de uma configuração
   }
+}
+/** Configuração para CONSULTA (perfil que não está em uso): a do arquivo; se ele está corrompido, a última gravação boa; senão, uma nova. */
+export function loadCfg(file: string, N: number, opts: StoreOpts = {}): Config {
+  let r = readCfg(file, N, opts);
+  if (r.state === 'bad' || r.state === 'unreadable') r = readCfg(file + '.bak', N, opts);
+  return r.state === 'ok' ? r.cfg : defaultCfg(N, opts);
 }
 
 export class Store {
@@ -131,8 +142,30 @@ export class Store {
     const n = hasKnobs(this.layout) ? TOTAL_SLOTS : MAX_SLOTS; this.viewRev = Array(n).fill(REV0); this.dockRev = Array(n).fill(REV0 + 500_000);
     this.settings = loadSettings(settingsFile, this.layout?.model); if (!this.layout) setLang(this.settings.lang); this.geom = geometry(this.settings);   // o idioma é do app: só o Store do ESP o define
     const before = fs.existsSync(file) ? Number((() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stride; } catch { return 4; } })()) || 4 : STRIDE;
-    this.cfg = loadCfg(file, slotCount(this.settings), opts);
+    this.cfg = this.open(file);
     if (!DEFAULT_NAMES && before !== STRIDE && fs.existsSync(file)) this.save();   // grava a configuração já migrada
+  }
+  /** O arquivo do perfil não pôde ser lido nem posto de lado: não gravar por cima dele. */
+  readOnly = false;
+  /** Carrega o perfil para USO. Arquivo corrompido: é posto de lado, a última gravação boa volta (e é regravada) e o usuário é avisado. */
+  private open(file: string): Config {
+    const n = slotCount(this.settings), r = readCfg(file, n, this.opts);
+    this.readOnly = false;
+    if (r.state === 'ok') { keepBackup(file); return r.cfg; }   // instalação que ainda não tinha .bak passa a ter já na abertura
+    if (r.state === 'missing') {   // sumiu com cópia boa ao lado: recuperação interrompida (disco cheio, queda) não vira configuração vazia
+      const last = readCfg(file + '.bak', n, this.opts); if (last.state !== 'ok') return defaultCfg(n, this.opts);
+      reportRecovery({ file, copy: null, from: 'bak' }); this.rewrite(file, last.cfg); return last.cfg;
+    }
+    // "não consegui ler" (permissão, arquivo preso) não é corrupção: o arquivo fica onde está e não é sobrescrito
+    const copy = r.state === 'bad' ? quarantine(file) : null, bak = readCfg(file + '.bak', n, this.opts), cfg = bak.state === 'ok' ? bak.cfg : defaultCfg(n, this.opts);
+    this.readOnly = copy === null;
+    reportRecovery({ file, copy, from: this.readOnly ? 'none' : bak.state === 'ok' ? 'bak' : 'default' });
+    if (this.readOnly) holdUploads(); else this.rewrite(file, cfg);
+    return cfg;
+  }
+  /** Regrava o arquivo recuperado; se não der (disco cheio), nada mais é gravado nem apagado nesta sessão, e o .bak fica como está. */
+  private rewrite(file: string, cfg: Config): void {
+    try { writeAtomic(file, JSON.stringify(cfg, null, 2)); } catch (e) { this.readOnly = true; holdUploads(); console.error('[config] não deu para regravar', file, e instanceof Error ? e.message : e); }
   }
   private settingsFile?: string;
   /** Troca o perfil carregado: guarda o atual e carrega a configuração e a grade de outros arquivos (o idioma é do app, não do perfil). Quem ouve onSave reconcilia plugins e páginas. */
@@ -141,7 +174,7 @@ export class Store {
     const lang = this.settings.lang;
     this.file = file; this.settingsFile = settingsFile;
     this.settings = { ...loadSettings(settingsFile, this.layout?.model), ...(lang ? { lang } : {}) }; this.geom = geometry(this.settings);
-    this.cfg = loadCfg(file, slotCount(this.settings), this.opts); this.history = [];
+    this.cfg = this.open(file); this.history = [];
     this.bumpAll(); this.save();
   }
   /** Slots guardados por página (4 x linhas). */
@@ -177,10 +210,8 @@ export class Store {
   private padPages(c: Config): void { for (const pg of c.pages) while (pg.buttons.length < this.pageLen) pg.buttons.push(emptyButton()); }
   save(): void {
     if (this.layout) this.padPages(this.cfg);   // páginas criadas com `slots` ganham a faixa dos controles
-    const tmp = this.file.replace(/\.json$/, '') + '.tmp';
     const cur = this.getPage(this.cfg.current), out = this.cfg.pages.some((p) => p.tmp) ? { ...this.cfg, pages: this.cfg.pages.filter((p) => !p.tmp), current: cur?.tmp ? (cur.parent !== undefined && this.getPage(cur.parent) ? cur.parent : this.cfg.pages[0]!.id) : this.cfg.current } : this.cfg;
-    fs.writeFileSync(tmp, JSON.stringify(out, null, 2));
-    fs.renameSync(tmp, this.file);
+    if (!this.readOnly) writeAtomic(this.file, JSON.stringify(out, null, 2), { backup: true });
     for (const f of this.onSave) { try { f(); } catch (e) { console.error('[onSave]', e); } }
   }
   getPage(pid: number): Page | undefined { return this.cfg.pages.find((p) => p.id === pid); }
@@ -325,7 +356,7 @@ export class Store {
       const dead = this.cfg.pages.filter((p) => p.parent !== undefined && !p.tmp && !used.has(p.id));
       if (!dead.length) return changed;
       for (const pg of dead) {
-        for (const bb of pg.buttons) if (bb.image) fs.rmSync(path.join(UPLOADS, bb.image), { force: true });
+        for (const bb of pg.buttons) if (bb.image) removeUpload(path.join(UPLOADS, bb.image));
         this.cfg.pages.splice(this.cfg.pages.indexOf(pg), 1); this.history = this.history.filter((h) => h !== pg.id);
         if (this.cfg.current === pg.id) { this.cfg.current = pg.parent !== undefined && this.getPage(pg.parent) ? pg.parent : this.cfg.pages[0]!.id; this.bumpAll(); }
       }

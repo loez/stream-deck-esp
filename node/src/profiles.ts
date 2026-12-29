@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DATA, UPLOADS } from './env.ts';
-import { Store, emptyButton, newPage, loadCfg, defaultCfg, STRIDE } from './config.ts';
+import { Store, emptyButton, newPage, loadCfg, readCfg, defaultCfg, STRIDE } from './config.ts';
+import { writeAtomic, keepBackup, readJson, quarantine, hasQuarantined, reportRecovery, holdUploads } from './safe-file.ts';
 import { CTL_BASE, D200_WIDE_SLOT } from './layout.ts';
 import type { Config, Page, Button } from './config.ts';
 import { DEFAULT_SETTINGS, DEFAULT_SCREEN, modelSettings, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
@@ -88,19 +89,62 @@ export class Profiles {
   readonly store: Store; readonly dir: string;
   /** Imagens usadas fora destes perfis (os outros aparelhos; workspaces.ts): uploads/ é compartilhada. */
   extraUsed: () => Set<string> = () => new Set();
+  /** Os outros aparelhos também estão com os perfis legíveis? (workspaces.ts) */
+  extraSafe: () => boolean = () => true;
   constructor(store: Store, dir: string = DATA) {
     this.store = store; this.dir = dir;
     this.regFile = path.join(dir, 'profiles.json');
-    let r: Registry | null = null;
-    try { const j = JSON.parse(fs.readFileSync(this.regFile, 'utf8')); if (Array.isArray(j.profiles) && j.profiles.length && typeof j.boards === 'object') r = j; } catch { /* sem registro: perfil único */ }
+    const r = this.openReg();
     this.reg = r ?? { profiles: [{ id: 'main', name: 'Principal' }], active: 'main', boards: {} };
     if (!r && fs.existsSync(this.files('main').settings)) this.reg.boards[boardKey(store.settings.screen)] = 'main';   // quem já usava o app: o perfil Principal pertence à placa da última grade salva
     if (!this.reg.profiles.some((p) => p.id === this.reg.active)) this.reg.active = this.reg.profiles[0]!.id;
     for (const [k, id] of Object.entries(this.reg.boards)) if (!this.reg.profiles.some((p) => p.id === id)) delete this.reg.boards[k];
     const act = this.reg.active; if (act !== 'main' && this.files(act).cfg !== store.file) store.loadFrom(this.files(act).cfg, this.files(act).settings);   // reinício: volta ao perfil que estava ativo
   }
+  /** profiles.json. Corrompido: é posto de lado e a lista é refeita pelo .bak e pelas pastas de profiles/ (senão os outros perfis ficariam órfãos). */
+  private openReg(): Registry | null {
+    const parse = (file: string): Registry | 'missing' | 'bad' | 'unreadable' => {
+      const r = readJson(file); if (r.state !== 'ok') return r.state;
+      const j = r.value;
+      return j && Array.isArray(j.profiles) && j.profiles.length && j.profiles.every((p: any) => typeof p?.id === 'string') && j.boards && typeof j.boards === 'object' ? j : 'bad';
+    };
+    const main = parse(this.regFile);
+    if (main === 'missing') {
+      const last = parse(this.regFile + '.bak'); if (typeof last === 'string') return null;   // nunca houve perfis além do principal
+      reportRecovery({ file: this.regFile, copy: null, from: 'bak' }); this.rewriteReg(last); return last;   // recuperação interrompida
+    }
+    if (typeof main !== 'string') { keepBackup(this.regFile); return main; }
+    // ilegível por permissão/trava: segue sem o registro, mas sem regravar por cima dele
+    const copy = main === 'bad' ? quarantine(this.regFile) : null, bak = parse(this.regFile + '.bak');
+    this.regReadOnly = copy === null;
+    const reg: Registry = typeof bak !== 'string' ? bak : { profiles: [{ id: 'main', name: 'Principal' }], active: 'main', boards: {} };
+    let ids: string[] = []; try { ids = fs.readdirSync(path.join(this.dir, 'profiles')); } catch { /* sem perfis extras */ }
+    let n = 1;
+    for (const id of ids) {
+      if (reg.profiles.some((p) => p.id === id) || !fs.existsSync(this.files(id).cfg)) continue;
+      reg.profiles.push({ id, name: `Recuperado ${n++}` });
+      const sc = loadSettings(this.files(id).settings, this.store.layout?.model).screen; reg.boards[boardKey(sc)] ??= id;
+    }
+    if (typeof bak === 'string' && fs.existsSync(this.files('main').settings)) reg.boards[boardKey(this.store.settings.screen)] = 'main';
+    reportRecovery({ file: this.regFile, copy, from: this.regReadOnly ? 'none' : typeof bak !== 'string' ? 'bak' : 'folders' });
+    if (this.regReadOnly) holdUploads(); else this.rewriteReg(reg);
+    return reg;
+  }
+  private rewriteReg(reg: Registry): void {
+    try { writeAtomic(this.regFile, JSON.stringify(reg, null, 2)); } catch (e) { this.regReadOnly = true; holdUploads(); console.error('[perfis] não deu para regravar', this.regFile, e instanceof Error ? e.message : e); }
+  }
+  private regReadOnly = false;
+  /** Dá para apagar imagens "sem uso" com segurança? Só se TODOS os perfis puderam ser lidos e não há arquivo corrompido guardado (ele ainda pode citar imagens). */
+  safeToSweep(): boolean { return this.ownSafe() && this.extraSafe(); }
+  ownSafe(): boolean {
+    if (this.regReadOnly || this.store.readOnly || hasQuarantined(this.dir)) return false;
+    return this.reg.profiles.every((p) => {
+      const f = this.files(p.id).cfg; if (hasQuarantined(path.dirname(f))) return false;
+      return p.id === this.reg.active || readCfg(f, slotCount(this.store.settings), this.storeOpts()).state === 'ok';
+    });
+  }
   files(id: string): { cfg: string; settings: string } { const d = id === 'main' ? this.dir : path.join(this.dir, 'profiles', id); return { cfg: path.join(d, 'config.json'), settings: path.join(d, 'settings.json') }; }
-  private saveReg(): void { const tmp = this.regFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.reg, null, 2)); fs.renameSync(tmp, this.regFile); }
+  private saveReg(): void { if (!this.regReadOnly) writeAtomic(this.regFile, JSON.stringify(this.reg, null, 2), { backup: true }); }
   get active(): Meta { return this.reg.profiles.find((p) => p.id === this.reg.active)!; }
   get(id: string): Meta | undefined { return this.reg.profiles.find((p) => p.id === id); }
   /** Dados de um perfil (o ativo vem da memória, os outros do disco). */
@@ -127,7 +171,7 @@ export class Profiles {
       if (!b.image) return; const ext = path.extname(b.image) || '.png', nn = `p${pg.id}_b${slot}_${Date.now()}${seq++}${ext}`;
       try { fs.copyFileSync(path.join(UPLOADS, b.image), path.join(UPLOADS, nn)); b.image = nn; b.imgrev = randomInt(1, 2 ** 30); } catch { b.image = null; }
     });
-    fs.writeFileSync(f.cfg, JSON.stringify(cfg, null, 2)); saveSettings(settings, f.settings);
+    writeAtomic(f.cfg, JSON.stringify(cfg, null, 2)); saveSettings(settings, f.settings);
     this.reg.profiles.push({ id, name: this.uniqueName(name) }); this.saveReg(); return id;
   }
   /** Grades candidatas para a tela `sc`, da mais confortável à maior que o tamanho mínimo do dedo permite (telas bem maiores que a de origem usam só a maior). */
@@ -201,8 +245,8 @@ export class Profiles {
     const old = this.read(id).cfg, imgs = new Set([...bgFiles(old), ...old.pages.flatMap((pg) => pg.buttons.map((b) => b.image).filter(Boolean) as string[])]);
     this.reg.profiles = this.reg.profiles.filter((x) => x.id !== id); for (const [k, v] of Object.entries(this.reg.boards)) if (v === id) delete this.reg.boards[k];
     this.saveReg();
-    if (id !== 'main') fs.rmSync(path.dirname(this.files(id).cfg), { recursive: true, force: true }); else { fs.rmSync(this.files('main').cfg, { force: true }); }
-    const still = this.usedImages(); for (const f of imgs) if (!still.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true });
+    if (id !== 'main') fs.rmSync(path.dirname(this.files(id).cfg), { recursive: true, force: true }); else { for (const f of [this.files('main').cfg, this.files('main').cfg + '.bak']) fs.rmSync(f, { force: true }); }
+    if (this.safeToSweep()) { const still = this.usedImages(); for (const f of imgs) if (!still.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); }
     return null;
   }
 }

@@ -9,13 +9,13 @@ Code: `node/src/slider.ts` (logic), `render.ts` (`sliderCanvas`), `server.ts` (`
 | Mode | Type | What it does |
 |---|---|---|
 | `volume` | absolute | the finger position is the system's master volume (macOS `osascript`, Linux `pactl`/`amixer`, Windows Core Audio) |
-| `appvolume` | absolute | volume of **Spotify** or **Apple Music** (macOS: AppleScript, only if the app is already open; Linux: Spotify only via `playerctl`; Windows: not yet) |
+| `appvolume` | absolute | volume of **one app**. macOS: only **Spotify** or **Apple Music** (AppleScript, only if the app is already open). Linux: any app that is playing (`pactl`; Spotify also through `playerctl`). Windows: any app with sound (Core Audio sessions; **not yet validated on real hardware**) |
 | `brightness` | relative | dragging = steps on the brightness keys (macOS does not let you set absolute brightness) |
 | `scrub` | relative | dragging = steps of a key (default ← →; also Shift+← →, ↑ ↓, J/K/L, `,` `.`): steps frame by frame on a video editor timeline |
 
-**Honest limit:** the volume of an arbitrary app (Discord, a browser) **cannot** be controlled from outside on macOS without a virtual audio driver; only apps with their own control (Spotify, Music). Windows has per-app volume (audio sessions), but it is not implemented.
+**Honest limit:** the volume of an arbitrary app (Discord, a browser) **cannot** be controlled from outside on macOS without a virtual audio driver; only apps with their own control (Spotify, Music). On Linux and Windows the name is that of the app that is playing (`discord`, `firefox`...); see the [audio mixer](LARGE-SCREEN.md#audio-mixer-per-app-volume).
 
-Action fields: `{type: 'slider', mode, app?: 'spotify'|'music', axis?: 'h'|'v', sens?: 4-80, inc?, dec?}`. Automatic `axis`: wider than tall = horizontal. `sens` = steps when dragging across the whole button (relative modes, default 24).
+Action fields: `{type: 'slider', mode, app?: 'spotify'|'music'|<app name on Linux/Windows>, axis?: 'h'|'v', sens?: 4-80, inc?, dec?}`. Automatic `axis`: wider than tall = horizontal. `sens` = steps when dragging across the whole button (relative modes, default 24).
 
 ## How the board and the server talk
 - `GET /api/deck?cap=tiles,anim,slide`: each slider button carries `sl: {o: 'h'|'v', v: level 0-1000, r: 0|1 relative, c: RGB color}`. Firmware without the `slide` capability does not get the field (the button shows only its icon).

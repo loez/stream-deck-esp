@@ -34,6 +34,11 @@ server (whenever connected)                    board (flash: LittleFS on the "sp
 - **"Board Battery" plugin:** its 5 buttons (*Battery level*, *Brightness +/-*, *Blank screen*, *Power off board*) only affect the board itself, so they **work without the PC**: the server marks them in the profile (`wd` = `battery`/`bup`/`bdown`/`boff`/`bpower`, `sa-profile.ts: boardWidget`) and the board draws and runs them (battery read from GPIO9 every 5 s with the same curve, sent in `bat`; brightness in steps of 10 % kept in flash; blanking wakes on touch; power off only returns with RESET). Brightness and night dimming combine (the lower wins).
 - **In normal mode** the Clock/Weather buttons are **images drawn by the server** (updated every 15 s); only in standalone mode does the board draw them live.
 
+## Image size and profile swap
+- A button image takes `width × height × 2` bytes and can be **as big as the whole screen** (150 KB on the ES3C28P, 1.2 MB on the JC1060P470C); the board receives it in PSRAM.
+- **Firmware up to v1.6.1:** the board does not download the profile if any image is over **64 KB** (large merged buttons; on the P4, several grids fail even with single buttons) and retries every 30 s. Update the firmware.
+- On a profile swap the new images are written as `/sa/img/<i>.new` and only become `.raw` after everything arrived; if the download fails, the previous profile stays in use. Images the new profile does not use are deleted. If both profiles do not fit in flash together, the old one is erased before downloading.
+
 ## Actions run by the board (`src/netexec.cpp`)
 In a task of its own (16 KB stack in PSRAM), one at a time; the result becomes the button's green/red border.
 - **Webhook:** method, body, content type and headers (`Name: value` per line); follows redirects; success = HTTP 2xx. HTTPS works.
@@ -44,6 +49,9 @@ In a task of its own (16 KB stack in PSRAM), one at a time; the result becomes t
 ## Secrets
 Home Assistant tokens and MQTT user/password stay **in the board's flash** (`/sa/profile.json`, in clear text) while standalone mode is on. A full flash backup then contains these secrets (as it already contains the Wi-Fi password): **do not share or commit backups**.
 They never go to logs. To erase: turn standalone mode off in the app (the board erases on the next contact) or send `X` over serial.
+
+## Fixed computer address
+If mDNS does not work on your network, send `H a.b.c.d` (port 8765) or `H a.b.c.d:8800` (another port, if you use `DECK_PORT`) over serial; `H -` goes back to automatic discovery.
 
 ## Bench and tests
 - `python3 tools/mock_services.py`: simulated webhook/Home Assistant/MQTT that print every request (test HA token: `teste-1234`); it proves that **the board** (not the server) ran the action with the app closed.

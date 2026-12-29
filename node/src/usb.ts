@@ -51,6 +51,11 @@ export interface Link {
   close?(cb?: () => void): void;
   destroy?(): void;
 }
+/** O que a placa pede pelo cabo. Nada mais é repetido no servidor: o resto da API é "só localhost" e um aparelho qualquer na porta USB não pode alcançá-la. */
+const BOARD_PATHS = {
+  GET: /^\/api\/(deck|img\/\d+\.(raw|z)|anim\/\d+\.bin|sa|sa\/img\/\d+\.raw|sa\/icon\/[\w-]+\.raw)(\?[^#\s]*)?$/,
+  POST: /^\/api\/(press\/\d+|slide\/\d+|swipe\/(next|prev))(\?[^#\s]*)?$/,
+};
 export type Handler = (method: 'GET' | 'POST', path: string) => Promise<{ status: number; body: Buffer }>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -111,7 +116,7 @@ export class UsbSession {
     if (f.type === T.BEACON) { this.board = f.payload.toString('utf8').replace(/\0.*$/s, '') || 'deck'; this.beacon?.(this.board); this.onBoard?.(this.board); return; }
     if (f.type !== T.REQ || f.payload.length < 2) return;
     const method = f.payload[0] === 2 ? 'POST' : 'GET', p = f.payload.subarray(1).toString('utf8');
-    if (!p.startsWith('/api/') || p.length > 400) { void this.reply(f.id, 400, Buffer.from('{"erro":"pedido inválido"}')); return; }
+    if (p.length > 400 || !BOARD_PATHS[method].test(p)) { void this.reply(f.id, 400, Buffer.from('{"erro":"pedido inválido"}')); return; }
     this.requests++;
     this.handle(method, p).then((r) => this.reply(f.id, r.status, r.body), () => this.reply(f.id, 502, Buffer.from('{"erro":"falha no servidor"}')));
   }

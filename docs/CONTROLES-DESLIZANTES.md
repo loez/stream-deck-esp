@@ -9,13 +9,13 @@ Código: `node/src/slider.ts` (lógica), `render.ts` (`sliderCanvas`), `server.t
 | Modo | Tipo | O que faz |
 |---|---|---|
 | `volume` | absoluto | a posição do dedo é o volume geral do sistema (macOS `osascript`, Linux `pactl`/`amixer`, Windows Core Audio) |
-| `appvolume` | absoluto | volume do **Spotify** ou do **Apple Music** (macOS: AppleScript, só se o app já estiver aberto; Linux: só Spotify via `playerctl`; Windows: ainda não) |
+| `appvolume` | absoluto | volume de **um app**. macOS: só **Spotify** ou **Apple Music** (AppleScript, só se o app já estiver aberto). Linux: qualquer app tocando (`pactl`; o Spotify também por `playerctl`). Windows: qualquer app com som (sessões de áudio do Core Audio; **ainda não validado em hardware real**) |
 | `brightness` | relativo | arrastar = passos nas teclas de brilho (o macOS não deixa definir o brilho absoluto) |
 | `scrub` | relativo | arrastar = passos de uma tecla (padrão ← →; também Shift+← →, ↑ ↓, J/K/L, `,` `.`): anda quadro a quadro numa linha do tempo de editor de vídeo |
 
-**Limite honesto:** o volume de um app qualquer (Discord, navegador) **não** dá para controlar de fora no macOS sem um driver de áudio virtual; só apps com controle próprio (Spotify, Music). No Windows existe volume por app (sessões de áudio), mas não foi implementado.
+**Limite honesto:** o volume de um app qualquer (Discord, navegador) **não** dá para controlar de fora no macOS sem um driver de áudio virtual; só apps com controle próprio (Spotify, Music). No Linux e no Windows o nome é o do app que está tocando (`discord`, `firefox`...); veja o [mixer de áudio](TELA-GRANDE.md#mixer-de-áudio-volume-por-app).
 
-Campos da ação: `{type: 'slider', mode, app?: 'spotify'|'music', axis?: 'h'|'v', sens?: 4-80, inc?, dec?}`. `axis` automático: mais largo que alto = horizontal. `sens` = passos ao arrastar o botão inteiro (relativos, padrão 24).
+Campos da ação: `{type: 'slider', mode, app?: 'spotify'|'music'|<nome do app no Linux/Windows>, axis?: 'h'|'v', sens?: 4-80, inc?, dec?}`. `axis` automático: mais largo que alto = horizontal. `sens` = passos ao arrastar o botão inteiro (relativos, padrão 24).
 
 ## Como a placa e o servidor conversam
 - `GET /api/deck?cap=tiles,anim,slide`: cada botão-controle traz `sl: {o: 'h'|'v', v: nível 0-1000, r: 0|1 relativo, c: cor RGB}`. Firmware sem a capacidade `slide` não recebe o campo (o botão fica só com o ícone).

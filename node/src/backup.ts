@@ -1,5 +1,6 @@
 // Backup da configuração: UM arquivo .json (botões, páginas, imagens enviadas e ajustes da grade) para guardar ou levar a outro computador.
-// Segredos (token do Home Assistant, senha do MQTT, cabeçalho Authorization) ficam FORA por padrão; o usuário escolhe incluí-los. Plugins e modo autônomo não entram (têm instalação/ajustes próprios).
+// Segredos (token do Home Assistant, senha do MQTT, cabeçalhos e ajustes de plugin com nome de segredo, usuário/senha e chaves na URL) ficam FORA por padrão; o usuário escolhe incluí-los.
+// O endereço, o corpo do webhook e o texto de "Digitar texto" vão como estão (a página avisa): não dá para saber o que neles é segredo. Plugins e modo autônomo não entram (têm instalação/ajustes próprios).
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
@@ -15,6 +16,25 @@ import type { DeviceLayout } from './layout.ts';
 export const BACKUP_FORMAT = 'streamdeck-esp-backup';
 const IMG = /^p\d+_b\d+_\d+\.(png|gif)$/;
 
+/** Nomes de ajuste de plugin (e de parâmetro de URL) que guardam segredo. */
+const SECRET_NAME = /^(pass|pwd|key|auth|sig)$|passw|passphrase|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?key|credential|authorization|cookie/i;
+const SECRET_HEADER = /auth|cookie|key|token|secret|passw|session|signature/i;
+/** Tira usuário/senha e parâmetros secretos de uma URL; o resto (inclusive o caminho) fica, e ela continua válida. */
+function stripUrl(v: string): string {
+  let u: URL; try { u = new URL(v); } catch { return v; }
+  const bad = [...u.searchParams.keys()].filter((k) => SECRET_NAME.test(k));
+  if (!u.username && !u.password && !bad.length) return v;
+  u.username = ''; u.password = ''; for (const k of bad) u.searchParams.delete(k);
+  return u.toString();
+}
+/** Ajustes de plugin: cada plugin dá os nomes que quer, então vale o nome do campo. */
+function stripSettings(a: any): any {
+  if (Array.isArray(a)) return a.map(stripSettings);
+  if (typeof a === 'string') return stripUrl(a);
+  if (!a || typeof a !== 'object') return a;
+  return Object.fromEntries(Object.entries(a).filter(([k]) => !SECRET_NAME.test(k)).map(([k, v]) => [k, stripSettings(v)]));
+}
+
 /** Cópia profunda da ação sem os campos secretos. */
 function stripSecrets(a: any): any {
   if (Array.isArray(a)) return a.map(stripSecrets);
@@ -22,10 +42,22 @@ function stripSecrets(a: any): any {
   const o: Record<string, any> = {};
   for (const [k, v] of Object.entries(a)) {
     if (k === 'token' || k === 'pass') continue;
-    if (k === 'headers' && typeof v === 'string') { const h = v.split('\n').filter((l) => !/^\s*(authorization|cookie|x-api-key)\s*:/i.test(l)).join('\n'); if (h) o[k] = h; continue; }
+    if (k === 'headers' && typeof v === 'string') { const h = v.split('\n').filter((l) => !SECRET_HEADER.test(l.split(':')[0]!)).join('\n'); if (h) o[k] = h; continue; }
+    if (k === 'url' && typeof v === 'string') { o[k] = stripUrl(v); continue; }
+    if (k === 'settings' && a.type === 'plugin') { o[k] = stripSettings(v); continue; }
     o[k] = stripSecrets(v);
   }
   return o;
+}
+
+const SAFETY = /^antes-da-importacao-.*\.json$/, AUTO = /^antes-da-importacao-.*-auto\.json$/, KEEP = 5;
+/** Cópia do perfil em uso antes de uma importação (leva segredos: só o dono lê). Guarda as 5 últimas; cópias de versões anteriores do app não são apagadas. */
+export function saveSafetyCopy(dir: string, backup: unknown): void {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `antes-da-importacao-${new Date().toISOString().replace(/[:.]/g, '-')}-auto.json`), JSON.stringify(backup), { mode: 0o600 });
+  const all = fs.readdirSync(dir);
+  for (const f of all.filter((x) => SAFETY.test(x))) { try { fs.chmodSync(path.join(dir, f), 0o600); } catch { /* sem permissões POSIX */ } }
+  for (const f of all.filter((x) => AUTO.test(x)).sort().slice(0, -KEEP)) fs.rmSync(path.join(dir, f), { force: true });
 }
 
 export type BackupProfile = { name: string; board: string };   // de qual perfil e de qual tamanho de tela é o backup

@@ -44,11 +44,14 @@ import { BAT_CURVE, BAT_K, buildProfile, iconCanvas, offlineReport } from './sa-
 import { isGif, decodeGif, animTiles, planLimits, tileAnim, animRev, encodeAnim } from './anim.ts';
 import { listApps, bundleIdOf } from './apps.ts';
 import { fetchSiteIcon, composeIcon, FaviconError } from './favicon.ts';
+import { OriginChanged } from './plugins.ts';
 import type { PluginHost } from './plugins.ts';
 import type { AutoSwitch } from './focus.ts';
 import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAction, runCmd } from './actions.ts';
 import { stateKey, stateRefresh } from './state.ts';
-import { exportBackup, parseBackup, stripCommands } from './backup.ts';
+import { exportBackup, parseBackup, stripCommands, saveSafetyCopy } from './backup.ts';
+import { recoveries, removeUpload } from './safe-file.ts';
+import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents } from './lock.ts';
 import { commandsAllowed, allowCommands } from './command.ts';
 import { iconIndex, iconSvg, renderIcon, HEX, ICON_ID } from './icones.ts';
 import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
@@ -70,7 +73,8 @@ const loadNotifyToken = (): string => {
   const t = newToken(); fs.mkdirSync(path.dirname(NOTIFY_TOKEN_FILE), { recursive: true }); fs.writeFileSync(NOTIFY_TOKEN_FILE, t, { mode: 0o600 }); fs.chmodSync(NOTIFY_TOKEN_FILE, 0o600); return t;
 };
 let notifyToken = loadNotifyToken();
-const pairing = { until: 0 };   // segundos (epoch) até quando a janela de pareamento fica aberta
+const pairing = { until: 0, delivered: null as { ip: string; at: number } | null };   // delivered: quem recebeu a chave (a página avisa até o usuário dispensar)
+// until: segundos (epoch) até quando a janela de pareamento fica aberta
 // Bateria (LiHV 4,35 V, divisor do GPIO9 com K=2,0; curva LiPo: 3,30 V = 0% .. 4,20 V = 100%). Sem bateria/leitura fora de 3,0-4,6 V: null.
 export function batteryInfo(mv: number): { mv: number; volts: number; percent: number } | null {
   const v = mv * BAT_K / 1000; if (!mv || v < 3.0 || v > 4.6) return null;
@@ -142,7 +146,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   const bgSweeper = (): (() => void) => {
     const cited = () => new Set(workspaces.all().flatMap((w) => bgFiles(w.store.cfg))), before = cited();
     return () => {
-      const now = cited(), gone = [...before].filter((f) => !now.has(f)); if (!gone.length) return;
+      const now = cited(), gone = [...before].filter((f) => !now.has(f)); if (!gone.length || !workspaces.all().every((w) => w.profiles.ownSafe())) return;   // algum perfil ilegível: não apaga nada
       const used = new Set(workspaces.all().flatMap((w) => [...w.profiles.ownImages()]));
       for (const f of gone) if (!used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true });
     };
@@ -250,6 +254,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Revisão do perfil autônomo (memoizada pela revisão da configuração + as configurações do modo autônomo): "0" = sem perfil. */
   let saMemo: { key: string; rev: string } | null = null;
   const saRev = (): string => { const key = espProfiles.reg.active + '|' + espStore.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + espStore.geom.cols + 'x' + espStore.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(espStore)?.rev ?? '0' }; return saMemo.rev; };
+  /** Firmware sem a capacidade "saimg" não baixa o perfil autônomo se alguma imagem passa de 64 KB: a página pede para atualizar. */
+  const oldFirmware = (): boolean => board.ts > 0 && now() - board.ts < 120 && !board.caps.has('saimg') && !!buildProfile(espStore)?.tiles.some((t) => !t.wd && t.w * t.h * 2 > 65536);
   /** Chamadas da placa exigem o token no cabeçalho X-Deck (sem ele: 401; uma placa ainda não pareada aparece como "aguardando pareamento"). */
   const boardOk = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
     if (safeEq(String(req.headers['x-deck'] || ''), token)) {
@@ -372,23 +378,23 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           templates: templatesFor(store.layout).map((t) => ({ id: t.id, name: tr(t.name), desc: tr(t.desc) })),
           profiles: PROFILES.map((x) => ({ id: x.id, name: x.name, keys: x.keys.length })) });
         if (p === '/api/audio-apps') return send(res, 200, { apps: await (platform.audioApps?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]) });   // apps com som agora (sugestões do mixer)
-        if (p === '/api/standalone') { void ensureLocation().catch(() => {}); const s = getStandalone(); return send(res, 200, { ...s, tzEffective: s.tz || Intl.DateTimeFormat().resolvedOptions().timeZone, rev: saRev(), boardRev: board.saRev ?? null, report: offlineReport(store) }); }   // configurações do modo autônomo / relógio / clima
+        if (p === '/api/standalone') { void ensureLocation().catch(() => {}); const s = getStandalone(); return send(res, 200, { ...s, tzEffective: s.tz || Intl.DateTimeFormat().resolvedOptions().timeZone, rev: saRev(), boardRev: board.saRev ?? null, oldFirmware: oldFirmware(), report: offlineReport(store) }); }   // configurações do modo autônomo / relógio / clima
         if (p === '/api/standalone/geocode') { if (!localOnly(req, res)) return; try { return send(res, 200, await geocode(url.searchParams.get('q') ?? '')); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); } }
         if (p === '/api/usb') return send(res, 200, usb?.status() ?? { enabled: false, state: 'off', port: null, board: null, requests: 0, error: null });   // estado da conexão por cabo
         if (p === '/api/resources') return send(res, 200, await readResources());   // CPU/RAM/GPU do computador (plugin "Monitor de Recursos")
         if (p === '/api/status' && ws.id === 'n4') {
           const st = n4?.status() ?? N4_OFF;
-          return send(res, 200, { connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status' && ws.id === 'd200') {
           const st = d200?.status() ?? D200_OFF;
-          return send(res, 200, { connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -398,6 +404,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="stream-deck-esp-backup-${stamp}.json"`, 'Cache-Control': 'no-store', Connection: 'close' }); return res.end(body);
         }
         if (p === '/api/commands') return send(res, 200, { allow: commandsAllowed() });   // permissão de "Executar comando" (só deste computador)
+        if (p === '/api/lock-policy') return send(res, 200, { available: lockEvents(), ignore: ignoreWhenLocked() });
         if (p === '/api/icones') return send(res, 200, iconIndex());   // pacote local de ícones: índice de busca/categorias (nada vem da internet)
         if (p.startsWith('/api/icone/') && p.endsWith('.svg')) {   // /api/icone/l/house.svg?c=ffffff&w=2 (l = Lucide, s = logo de marca)
           const id = p.slice(11, -4).replace('/', ':'), c = '#' + (url.searchParams.get('c') || 'ffffff'), ic = ICON_ID.test(id) && HEX.test(c) ? iconSvg(id, c, Number(url.searchParams.get('w')) || 2) : null;
@@ -424,11 +431,12 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/pair') {   // placa: recebe o token se a janela de pareamento estiver aberta (aberta pelo botão "Parear placa" na página local)
           if (!isBoard(req)) return send(res, 403, { erro: 'somente a placa' });
           board.unpaired_ip = remote(req); board.unpaired_ts = now();
-          if (now() < pairing.until) { pairing.until = 0; console.log(`[pareamento] token entregue a ${remote(req)}`); return send(res, 200, { token }); }
+          if (now() < pairing.until) { pairing.until = 0; pairing.delivered = { ip: remote(req), at: now() }; console.log(`[pareamento] token entregue a ${remote(req)}`); return send(res, 200, { token }); }
           return send(res, 403, { erro: 'pareamento fechado' });
         }
         if (p.startsWith('/api/slide/')) {   // placa: dedo arrastando num botão-controle (v = posição 0-1000 ao longo do botão, p = 0 encostou / 1 arrastando / 2 soltou). Token como no toque
           if (!boardOk(req, res)) return;
+          if (boardBlocked()) return send(res, 423, { ok: false, err: 'computador bloqueado' });
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles')), v = Number(url.searchParams.get('v')), ph = Number(url.searchParams.get('p') ?? 1);
           const act = src ? store.getButton(src.pid, src.slot)?.action : null;
           if (bi === null || !src || act?.type !== 'slider' || !Number.isFinite(v) || ![0, 1, 2].includes(ph)) return send(res, 404, { erro: '?' });
@@ -438,11 +446,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/swipe/next' || p === '/api/swipe/prev') {   // placa: deslizar o dedo na grade troca de página (como os botões Próxima/Anterior)
           if (!boardOk(req, res)) return;
+          if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
           const [ok, msg] = await ACTIONS.page!({ type: 'page', op: p.endsWith('next') ? 'next' : 'prev' }, { store, btn: [store.cfg.current, 0] });
           return send(res, ok ? 200 : 500, { ok, msg, quiet: true });
         }
         if (p.startsWith('/api/press/')) {   // placa (token no X-Deck: também impede disparo por páginas web de outros sites)
           if (!boardOk(req, res)) return;
+          if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
           if (bi === null || !src) return send(res, 404, { erro: '?' });
           const r = await press(store, src.pid, src.slot, { hold: url.searchParams.get('long') === '1', index: bi });   // ?long=1: botão segurado (ação alternativa)
@@ -458,6 +468,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           return send(res, n ? 200 : 429, n ? { ok: true, id: n.id } : { erro: 'aviso vazio ou limite por minuto' });
         }
         if (!localOnly(req, res)) return;
+        if (p === '/api/notices/dismiss') { recoveries.length = 0; pairing.delivered = null; return send(res, 200, { ok: true }); }
+        if (p === '/api/lock-policy') {   // ignorar a placa com a tela bloqueada (só localhost e só JSON)
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (typeof d?.ignore !== 'boolean') return send(res, 400, { erro: 'pedido inválido' });
+          setIgnoreWhenLocked(d.ignore); return send(res, 200, { ok: true, ignore: ignoreWhenLocked() });
+        }
         if (p === '/api/commands') {   // liga/desliga "Executar comando". Só localhost e da nossa página (localOnly), e só JSON
           if (!needType(req, res, /^application\/json/i)) return;
           let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
@@ -518,7 +535,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (next) target.bg = next; else delete target.bg;
           for (const pg of store.cfg.pages) pg.buttons.forEach((b, i) => { b.imgrev++; invalidateRaw(pg.id, i); });   // prévia e placa redesenham
           store.bumpAll(); store.save();
-          const used = profiles.usedImages(); for (const f of before) if (!used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true });
+          if (profiles.safeToSweep()) { const used = profiles.usedImages(); for (const f of before) if (!used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); }
           return send(res, 200, { ok: true });
         }
         if (p === '/api/notifications/clear') { clearNotices(); return send(res, 200, { ok: true }); }
@@ -591,8 +608,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const base = { ...(typeof okFields === 'string' ? store.settings : okFields), cols: grid(bs.cols, store.settings.cols), rows: grid(bs.rows, store.settings.rows) };
           const fitted = profiles.fit(parsed.cfg, base, sc);
           if ('nofit' in fitted) return send(res, 400, { erro: store.knobs ? 'o backup não cabe na grade do N4 (5x2)' : store.layout ? 'o backup não cabe na grade do D200 (5x3 com a janela larga)' : 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
-          const dir = path.join(DATA, 'backups'); fs.mkdirSync(dir, { recursive: true });
-          fs.writeFileSync(path.join(dir, `antes-da-importacao-${Date.now()}.json`), JSON.stringify(exportBackup(store, true, { name: profiles.active.name, board: boardKey(sc) })));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
+          saveSafetyCopy(path.join(DATA, 'backups'), exportBackup(store, true, { name: profiles.active.name, board: boardKey(sc) }));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
           fs.mkdirSync(UPLOADS, { recursive: true });
           for (const [n, buf] of Object.entries(parsed.files)) fs.writeFileSync(path.join(UPLOADS, n), buf);
           let name = profiles.active.name;
@@ -601,7 +617,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             name = parsed.profile.name ?? tr('Importado'); profiles.addImported(name, fitted, sc);
           } else { store.replaceConfig(fitted.cfg); store.setSettings({ ...fitted.settings, screen: sc }); }
           const used = profiles.usedImages();   // imagens de TODOS os perfis (a limpeza de sobras não apaga as dos outros)
-          try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }
+          // com algum perfil ilegível ou corrompido guardado, não apaga nada
+          if (profiles.safeToSweep()) try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }
           return send(res, 200, { ok: true, pages: fitted.cfg.pages.length, moved: fitted.moved, removedCommands: removed, grid: `${fitted.settings.cols}x${fitted.settings.rows}`, profile: profiles.active.name, mode: asNew ? 'new' : 'replace', from: parsed.profile });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/favicon')) {   // ação "Abrir um site": baixa o ícone do próprio site (favicon.ts) e o usa como imagem do botão
@@ -614,7 +631,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const old = b.image; b.image = name; b.imgrev++; invalidateRaw(k[0], k[1]); store.cfg.rev++; store.bumpSlot(k[0], k[1]);
-          store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
+          store.save(); if (old && old !== name) removeUpload(path.join(UPLOADS, old));
           return send(res, 200, { ok: true });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/icon')) {   // ícone do pacote local -> imagem do botão (PNG em uploads/, como o envio de imagem)
@@ -627,7 +644,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const b = store.getButton(k[0], k[1])!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
           store.bumpSlot(k[0], k[1]);
-          store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
+          store.save(); if (old && old !== name) removeUpload(path.join(UPLOADS, old));
           return send(res, 200, { ok: true });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/image')) {
@@ -639,7 +656,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             const gname = `p${pid}_b${i}_${Date.now()}.gif`; fs.writeFileSync(path.join(UPLOADS, gname), body);
             const gb = store.getButton(pid, i)!, gold = gb.image; gb.image = gname; gb.imgrev++; invalidateRaw(pid, i); store.cfg.rev++;
             store.bumpSlot(pid, i);
-            store.save(); if (gold && gold !== gname) fs.rmSync(path.join(UPLOADS, gold), { force: true });   // nunca apaga o arquivo que acabou de gravar
+            store.save(); if (gold && gold !== gname) removeUpload(path.join(UPLOADS, gold));   // nunca apaga o arquivo que acabou de gravar
             return send(res, 200, { ok: true, gif: true });
           }
           try { const tb = store.boxOf(k[0], k[1]); png = await processUpload(body, tb.w, tb.h); } catch { return send(res, 400, { erro: 'imagem inválida' }); }
@@ -647,7 +664,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const name = `p${pid}_b${i}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const b = store.getButton(pid, i)!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
           store.bumpSlot(pid, i);
-          store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
+          store.save(); if (old && old !== name) removeUpload(path.join(UPLOADS, old));
           return send(res, 200, { ok: true });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/bg')) {   // imagem de fundo só deste botão (ESP e D200); tirar: PUT do botão com clearBg
@@ -717,9 +734,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             const g = parseGithubUrl(String(d.url ?? ''));
             tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-gh-')), 'repo.zip');
             await downloadRepoZip(g, tmp);
-            const r = host.importFromPath(tmp, { sub: g.sub, update: d.update !== false });
+            const r = host.importFromPath(tmp, { sub: g.sub, update: d.update !== false, origin: `github:${g.owner}/${g.repo}/${g.sub}`.toLowerCase(), confirmOrigin: d.confirm === true });
             return send(res, 200, { ok: true, name: r.name, dir: r.dir, updated: !!r.updated, source: `github.com/${g.owner}/${g.repo}` });
-          } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
+          } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e), ...(e instanceof OriginChanged ? { confirmOrigin: true } : {}) }); }
           finally { if (tmp) fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); }
         }
         if (p === '/api/plugins/upload') {   // .zip arrastado para a página: o corpo é o próprio arquivo
@@ -728,8 +745,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           let body: Buffer; try { body = await readBody(req, 200 * 1024 * 1024); } catch { return send(res, 400, { erro: 'arquivo grande demais (máximo 200 MB)' }); }
           if (!body.length) return send(res, 400, { erro: 'arquivo vazio' });
           const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-zip-')), f = path.join(dir, 'plugin.zip');
-          try { fs.writeFileSync(f, body, { mode: 0o600 }); const r = host.importFromPath(f, { update: true }); return send(res, 200, { ok: true, name: r.name, dir: r.dir, updated: !!r.updated }); }
-          catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
+          try { fs.writeFileSync(f, body, { mode: 0o600 }); const r = host.importFromPath(f, { update: true, origin: 'zip', confirmOrigin: url.searchParams.get('confirm') === '1' }); return send(res, 200, { ok: true, name: r.name, dir: r.dir, updated: !!r.updated }); }
+          catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e), ...(e instanceof OriginChanged ? { confirmOrigin: true } : {}) }); }
           finally { fs.rmSync(dir, { recursive: true, force: true }); }
         }
         if (p === '/api/plugins/dev') {   // modo desenvolvedor: {watch: bool} recarrega as cópias instaladas ao salvar; {uuid, link: "/pasta"} vincula a pasta de código; {uuid, unlink: true}; {uuid, reload: true} reinicia o plugin
@@ -800,7 +817,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/pairing/start') { pairing.until = now() + 90; return send(res, 200, { ok: true, seconds: 90 }); }   // abre a janela de pareamento (90 s)
         if (p === '/api/pairing/stop') { pairing.until = 0; return send(res, 200, { ok: true }); }
         if (p === '/api/token/reset') {   // revoga o token: a placa deixa de ter acesso até ser pareada de novo
-          token = newToken(); fs.writeFileSync(TOKEN_FILE, token, { mode: 0o600 }); fs.chmodSync(TOKEN_FILE, 0o600); pairing.until = 0; board.ts = 0;
+          token = newToken(); fs.writeFileSync(TOKEN_FILE, token, { mode: 0o600 }); fs.chmodSync(TOKEN_FILE, 0o600); pairing.until = 0; pairing.delivered = null; board.ts = 0;
           console.log('[pareamento] token revogado'); return send(res, 200, { ok: true });
         }
         if (p.startsWith('/api/current/')) {   // mostrar esta página na placa
@@ -898,7 +915,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (alt && (NO_HOLD.includes(alt.type) || alt.type === 'plugin' || kind === 'dial' || kind === 'swipe')) return send(res, 400, { erro: 'esta ação não pode ser usada ao segurar o botão' });
         let color = 'color' in d ? d.color : b.color; color = typeof color === 'string' && hexRgb(color) ? color : null;
         if (!isDeepStrictEqual(act, b.action) || color !== b.color || (!DEFAULT_NAMES && !lbl !== !b.label)) imgChanged = true;   // título que aparece/some muda a faixa e o tamanho do ícone
-        if (pyBool(d.clearImage) && b.image) { fs.rmSync(path.join(UPLOADS, b.image), { force: true }); b.image = null; imgChanged = true; }
+        if (pyBool(d.clearImage) && b.image) { removeUpload(path.join(UPLOADS, b.image)); b.image = null; imgChanged = true; }
         if (pyBool(d.clearBg) && b.bg) { delete b.bg; imgChanged = true; }
         if (pos !== b.labelPos) imgChanged = true;
         if (pos && (lbl || act || b.image || b.bg)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
@@ -925,7 +942,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (pg.parent !== undefined) return send(res, 400, { erro: 'esta é uma subpasta: limpe o botão "Subpasta" para apagá-la' });
         if (pg.dock) return send(res, 400, { erro: 'esta é a barra fixa: desligue-a nas configurações da grade' });
         if (store.topPages().length <= 1) return send(res, 400, { erro: 'é preciso manter pelo menos uma página' });
-        for (const bb of pg.buttons) if (bb.image) fs.rmSync(path.join(UPLOADS, bb.image), { force: true });
+        for (const bb of pg.buttons) if (bb.image) removeUpload(path.join(UPLOADS, bb.image));
         store.cfg.pages.splice(store.cfg.pages.indexOf(pg), 1); store.history = store.history.filter((h) => h !== pid);
         if (store.cfg.current === pid) { store.cfg.current = store.topPages()[0]!.id; store.bumpAll(); }   // a placa mostrava a página apagada: troca as imagens
         if (store.cfg.home === pid) delete store.cfg.home;   // apagou a principal: volta a valer a primeira

@@ -22,12 +22,15 @@ Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e font
 - O fundo (imagem, GIF ou vídeo) é de cada perfil: "Todas as páginas" vale para as páginas do perfil em uso. O backup leva os fundos junto.
 - As imagens de [fundo por botão](TELA-GRANDE.md#fundo-por-botão) também vão no backup.
 - O texto das ações [Executar comando](COMANDOS.md) vai no backup, **mesmo sem segredos**. Ao importar, a página lista os comandos e, sem a sua confirmação, eles são removidos.
-- As imagens de [fundo por botão](TELA-GRANDE.md#fundo-por-botão) também vão no backup.
-- O texto das ações [Executar comando](COMANDOS.md) vai no backup, **mesmo sem segredos**. Ao importar, a página lista os comandos e, sem a sua confirmação, eles são removidos.
 - **Exportar** salva só o perfil em uso (botões, páginas, imagens e grade) e registra de qual perfil e de qual tela ele veio. Os outros perfis, plugins e o modo autônomo não entram.
 - **Importar** encaixa o backup na grade da placa conectada, com a mesma regra dos perfis: o que cabe fica onde está, o resto é reposicionado em ordem. Se **não couber**, a importação é **recusada** (nada muda) e a página mostra quais páginas não couberam e quantos botões elas têm; importe então com a placa do tamanho original conectada.
 - Dois modos: **Substituir o perfil em uso** (guarda antes uma cópia dele em `backups/`) ou **Importar como perfil novo** (cria um perfil com o nome do backup e o usa nesta placa).
 - Backups feitos antes dos perfis continuam funcionando (só não trazem o nome do perfil).
+- **Sem segredos** (padrão) ficam de fora: token do Home Assistant, senha do MQTT, ajustes de plugin e cabeçalhos de webhook com nome de segredo, e usuário/senha ou chaves na URL. O endereço (com o caminho) e o corpo do webhook, o texto de "Digitar texto" e os comandos vão como estão: confira antes de compartilhar.
+- Antes de cada importação é guardada uma cópia do perfil em uso, **com segredos**, em `backups/` (ficam as 5 últimas).
+
+## Arquivo corrompido
+Se `config.json` ou `profiles.json` não puder ser lido (arquivo truncado, edição à mão), ele é renomeado para `<nome>.corrompido-<data>`, volta a última gravação boa (`<nome>.bak`) e a página avisa. Sem cópia boa, a configuração começa do zero (ou a lista de perfis é refeita pelas pastas em `profiles/`). Enquanto houver um arquivo `.corrompido-*` na pasta de dados, o app não apaga imagens sem uso: depois de recuperar o que precisar, apague-o.
 
 ## Detalhes
 - Os arquivos: o perfil Principal continua em `config.json` e `settings.json`; os outros ficam em `profiles/<id>/`; a ligação placa→perfil e o perfil ativo ficam em `profiles.json` (tudo na pasta de dados).

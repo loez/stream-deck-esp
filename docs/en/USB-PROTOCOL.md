@@ -5,6 +5,7 @@
 Besides Wi-Fi, the board talks to the server over the USB cable (the ESP32-S3's USB-Serial/JTAG port). It is an **HTTP tunnel**: the board makes the same requests as always
 (`GET /api/deck`, `GET /api/img/N.raw`, `GET /api/anim/N.bin`, `POST /api/press/N`), only as binary frames over serial. The server repeats each request on `127.0.0.1`
 with its own token and returns the response; all the logic (grid, images, actions, plugins) is the same. **No Wi-Fi, no mDNS and no pairing: the cable is the proof of identity.**
+Only the board's own requests are repeated (`/api/deck`, `img`, `anim`, `sa`, `press`, `slide`, `swipe`); any other route gets 400 without reaching the server.
 Code: `node/src/usb.ts` (frames, session), `node/src/usb-port.ts` (port detection), `src/usblink.cpp` (firmware). Test: `node/test/usb.ts`.
 
 ## Frame

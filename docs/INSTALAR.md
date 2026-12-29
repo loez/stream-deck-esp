@@ -56,6 +56,6 @@ git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
 O app fica em `app/dist/`.
 
 ## Gerar os pacotes
-- **Publicar (todas as plataformas):** `git tag v1.0.0 && git push origin v1.0.0` — o workflow `release` compila nos 4 runners, cria a Release e anexa o firmware da placa.
+- **Publicar (todas as plataformas):** `git tag v1.0.0 && git push origin v1.0.0` — o workflow `release` compila nos 4 runners, roda `typecheck` e `test:ci` (menos no Mac Intel), confere que o firmware das duas placas compila, cria a Release e anexa o firmware da placa. Se algo falhar, nada é publicado.
   Teste sem publicar: Actions > release > Run workflow (os pacotes ficam como artefatos por 14 dias).
 - **Só no seu Mac:** `cd app && npm run release` (gera `dist/Stream-Deck-ESP-<versão>-mac-arm64.zip`).

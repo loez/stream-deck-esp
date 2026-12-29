@@ -36,6 +36,7 @@ export class Workspaces {
   onCreate(fn: (ws: Workspace) => void): void { this.listeners.push(fn); for (const w of this.list) fn(w); }
   private wire(ws: Workspace): void {
     ws.profiles.extraUsed = () => new Set(this.list.filter((w) => w !== ws).flatMap((w) => [...w.profiles.ownImages()]));   // uploads/ é compartilhada
+    ws.profiles.extraSafe = () => this.list.every((w) => w === ws || w.profiles.ownSafe());
   }
   get d200Dir(): string { return path.join(this.dir, 'd200'); }
   /** Cria (ou devolve) o workspace do N4. */

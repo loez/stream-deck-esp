@@ -26,6 +26,11 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 - **Import** fits the backup to the connected board's grid with the same rule as profiles: what fits stays where it is, the rest is repositioned in order. If it **does not fit**, the import is **refused** (nothing changes) and the page lists which pages did not fit and how many buttons they have; import again with the original-size board connected.
 - Two modes: **Replace the profile in use** (a copy of it is saved in `backups/` first) or **Import as a new profile** (creates a profile named after the backup and uses it on this board).
 - Backups made before profiles still work (they just carry no profile name).
+- **Without secrets** (the default) these are left out: the Home Assistant token, the MQTT password, plugin settings and webhook headers named like secrets, and user/password or keys in URLs. The webhook address (path included) and body, "Type text" text and commands are saved as they are: check before sharing.
+- Before each import a copy of the profile in use, **with secrets**, is saved in `backups/` (the last 5 are kept).
+
+## Corrupted file
+If `config.json` or `profiles.json` cannot be read (truncated file, hand editing), it is renamed to `<name>.corrompido-<date>`, the last good save (`<name>.bak`) comes back and the page tells you. With no good copy, the configuration starts from scratch (or the profile list is rebuilt from the folders in `profiles/`). While a `.corrompido-*` file exists in the data folder, the app does not delete unused images: once you have recovered what you need, delete it.
 
 ## Details
 - Files: the Principal profile stays in `config.json` and `settings.json`; the others live in `profiles/<id>/`; the board→profile links and the active profile are in `profiles.json` (all in the data folder).

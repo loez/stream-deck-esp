@@ -28,7 +28,7 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 ## What to install
 - **Windows:** nothing (PowerShell 5.1 ships with the system). The firewall asks once whether the app may use private networks: allow it (the board needs it).
 - **Linux:** `xdotool` (X11/XWayland), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` or `kdialog` (folder picker), `xdg-utils`, `dbus-monitor` (`dbus`, to turn off N4/D200 on screen lock).
-  On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). When neither `wtype` nor `ydotool` is installed, it falls back to `xdotool` (XWayland windows only).
+  On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). **GNOME on Wayland has no** automatic switching by focused app (none of these tools works there). When neither `wtype` nor `ydotool` is installed, it falls back to `xdotool` (XWayland windows only).
   **Experimental, not yet confirmed on a real computer.** On KDE/GNOME, text with accents or emoji is pasted with Ctrl+V: install `wl-clipboard` (it does not work in terminals, which paste with Ctrl+Shift+V; non-text clipboard content is lost). `ydotool` assumes a US keyboard: on ABNT2 and other layouts punctuation (and letters, on layouts such as AZERTY) may come out wrong.
   The tray icon needs an AppIndicator extension on GNOME. Avahi (`avahi-daemon`) helps mDNS but is not required.
 - **macOS:** Accessibility permission (shortcuts, typing, media) and Local Network, as before.
@@ -44,6 +44,9 @@ When a tool is missing, the button shows a message like `install xdotool ...` in
 | Off when the screen is locked | tested | implemented, not tested | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) — tested on KDE Plasma Wayland (D200); other desktops not tested |
 
 Turning off on sleep and lock needs the desktop app. See [N4PRO.md](N4PRO.md).
+
+## ESP boards while the computer is locked
+With the desktop app on macOS, Windows or Linux (on Linux, through `dbus-monitor`; tested by a contributor on KDE, other desktops untested), taps on ESP boards are **ignored** while the computer screen is locked, as on the N4 and the D200 (the board stays on and shows the red border). To use the board while the computer is locked, turn off "ignore the board while the computer screen is locked" under Settings > Board and screen. Running the server alone (without the app), or on a Linux desktop that does not signal the lock, locking is not detected and taps keep running actions: if someone can reach the board while you are away, unplug it or close the program. In standalone mode the board itself runs webhook, Home Assistant and MQTT actions and does not know about the lock.
 
 ## Running and packaging
 - Server alone: `node/iniciar.sh` (macOS/Linux) or `node\iniciar.cmd` (Windows); or `cd node && npm ci && npm start`.

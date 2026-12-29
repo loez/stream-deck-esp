@@ -14,7 +14,11 @@ const char *saRev();                             // revisão guardada ("" = nenh
 JsonObjectConst saProfile();                     // raiz do perfil (válido se saHave())
 bool saWriteFile(const char *path, const uint8_t *data, size_t n);
 bool saReadFile(const char *path, uint8_t *dst, size_t cap, size_t *got);
-bool saCommitProfile(const uint8_t *json, size_t n);   // grava como /sa/profile.new e troca por /sa/profile.json (o perfil só vale depois do commit)
+// troca de perfil: saPrepare() -> imagens gravadas em /sa/img/<i>.new -> saCommitProfile() -> saLoadProfile() -> saPrune(); se algo falhar, saDiscard()
+void saPrepare(size_t need);                     // limpa restos e garante `need` bytes livres (sem espaço para os dois perfis: apaga o atual)
+bool saCommitProfile(const uint8_t *json, size_t n);   // renomeia as imagens .new para .raw e troca o /sa/profile.json (o perfil só vale depois disso)
+void saPrune();                                  // apaga as imagens que o perfil atual não usa
+void saDiscard();                                // apaga as imagens .new de um download que falhou
 
 // ---- o que o Core 1 precisa para desenhar o relógio (copiado do perfil; ver g_saUiVer) ----
 struct SaUi {

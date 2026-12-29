@@ -28,7 +28,7 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 ## O que instalar
 - **Windows:** nada (PowerShell 5.1 já vem no sistema). O firewall pergunta uma vez se o app pode usar a rede privada: permita (a placa precisa).
 - **Linux:** `xdotool` (X11/XWayland), `playerctl` e `pactl` (mídia/volume; `wpctl` serve no PipeWire), `brightnessctl` (brilho), `zenity` ou `kdialog` (seletor de pasta), `xdg-utils`, `dbus-monitor` (`dbus`, para apagar N4/D200 ao bloquear a tela).
-  No **Wayland**: para atalhos e digitar texto, use `wtype` (Sway, Hyprland e compositores wlroots) ou `ydotool` com `ydotoold` rodando (funciona em todos, inclusive **KDE Plasma** e **GNOME**, que não implementam o protocolo do `wtype`). Para troca automática de página por app em foco, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) ou `swaymsg` (Sway). Quando `wtype` e `ydotool` estão ausentes, cai em `xdotool` (só janelas XWayland).
+  No **Wayland**: para atalhos e digitar texto, use `wtype` (Sway, Hyprland e compositores wlroots) ou `ydotool` com `ydotoold` rodando (funciona em todos, inclusive **KDE Plasma** e **GNOME**, que não implementam o protocolo do `wtype`). Para troca automática de página por app em foco, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) ou `swaymsg` (Sway). No **GNOME Wayland não há** troca automática por app em foco (nenhuma dessas ferramentas funciona nele). Quando `wtype` e `ydotool` estão ausentes, cai em `xdotool` (só janelas XWayland).
   **Experimental, ainda não confirmado num computador real.** No KDE/GNOME, texto com acento ou emoji é colado com Ctrl+V: instale `wl-clipboard` (em terminais, que colam com Ctrl+Shift+V, não funciona; um conteúdo que não seja texto na área de transferência se perde). O `ydotool` supõe teclado americano: em ABNT2 e outros layouts, pontuação (e letras, em layouts como AZERTY) pode sair trocada.
   O ícone da bandeja precisa de uma extensão AppIndicator no GNOME. Avahi (`avahi-daemon`) ajuda o mDNS, mas não é obrigatório.
 - **macOS:** permissões de Acessibilidade (atalhos, digitar, mídia) e Rede Local, como antes.
@@ -44,6 +44,9 @@ Quando falta uma ferramenta, o botão mostra a mensagem `instale xdotool ...` em
 | Apagar com a tela bloqueada | testado | implementado, não testado | via D-Bus (`dbus-monitor` / `ScreenSaver`: KDE, GNOME, Cinnamon, MATE, XFCE) — testado no KDE Plasma Wayland (D200); demais ambientes não testados |
 
 Apagar no repouso e no bloqueio depende do app de desktop. Ver [N4PRO.md](N4PRO.md).
+
+## Placas ESP com o computador bloqueado
+Com o app de desktop no macOS, no Windows ou no Linux (no Linux, via `dbus-monitor`; testado por um contribuidor no KDE, demais ambientes não testados), os toques nas placas ESP são **ignorados** enquanto a tela do computador está bloqueada, como no N4 e no D200 (a placa continua acesa e mostra a borda vermelha). Para usar a placa com o computador bloqueado, desligue "ignorar a placa com a tela do computador bloqueada" em Configurações > Placa e tela. Rodando só o servidor (sem o app), ou num ambiente Linux que não avise o bloqueio, ele não é detectado e os toques continuam executando as ações: se alguém pode alcançar a placa enquanto você está fora, desconecte-a ou feche o programa. No modo autônomo a própria placa executa webhook, Home Assistant e MQTT, sem saber do bloqueio.
 
 ## Rodar e empacotar
 - Servidor sozinho: `node/iniciar.sh` (macOS/Linux) ou `node\iniciar.cmd` (Windows); ou `cd node && npm ci && npm start`.

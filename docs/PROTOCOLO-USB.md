@@ -5,6 +5,7 @@
 Além do Wi-Fi, a placa fala com o servidor pelo cabo USB (porta USB-Serial/JTAG do ESP32-S3). É um **túnel HTTP**: a placa faz os mesmos pedidos de sempre
 (`GET /api/deck`, `GET /api/img/N.raw`, `GET /api/anim/N.bin`, `POST /api/press/N`), só que em quadros binários pela serial. O servidor repete cada pedido em `127.0.0.1`
 com o token dele e devolve a resposta; toda a lógica (grade, imagens, ações, plugins) é a mesma. **Sem Wi-Fi, sem mDNS e sem pareamento: o cabo é a prova de identidade.**
+Só os pedidos da própria placa são repetidos (`/api/deck`, `img`, `anim`, `sa`, `press`, `slide`, `swipe`); qualquer outra rota recebe 400 sem chegar ao servidor.
 Código: `node/src/usb.ts` (quadros, sessão), `node/src/usb-port.ts` (detecção da porta), `src/usblink.cpp` (firmware). Teste: `node/test/usb.ts`.
 
 ## Quadro

@@ -6,6 +6,20 @@ import zlib from 'node:zlib';
 
 const MAX_TOTAL = 500 * 1024 * 1024;   // total descompactado
 
+/** Recusa um .zip que descompactado passa do limite, pelo índice do próprio arquivo (para quem extrai com um programa do sistema). Índice ilegível: segue, o extrator decide. */
+export function checkZipSize(zipFile: string): void {
+  const buf = fs.readFileSync(zipFile);
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
+    if (buf.readUInt32LE(i) !== 0x06054b50) continue;
+    let p = buf.readUInt32LE(i + 16), total = 0;
+    for (let n = buf.readUInt16LE(i + 10); n > 0 && p + 46 <= buf.length && buf.readUInt32LE(p) === 0x02014b50; n--) {
+      total += buf.readUInt32LE(p + 24); if (total > MAX_TOTAL) throw new Error('.zip grande demais descompactado');
+      p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+    }
+    return;
+  }
+}
+
 export function unzipTo(zipFile: string, dest: string): void {
   const buf = fs.readFileSync(zipFile);
   let eocd = -1;

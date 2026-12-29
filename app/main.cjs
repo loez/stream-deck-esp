@@ -82,7 +82,7 @@ function startAdvertise() {
 function stopAdvertise() { try { adv && adv.kill('SIGTERM'); } catch { /* já saiu */ } }
 
 // ---------- servidor ----------
-let child = null, quitting = false, restarts = [], usingExternal = false;
+let child = null, quitting = false, restarts = [], usingExternal = false, locked = false;
 const get = (p, ms = 1500) => new Promise((resolve) => {
   const r = http.get({ host: '127.0.0.1', port: PORT, path: p, timeout: ms }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => { try { resolve({ status: res.statusCode, json: JSON.parse(b) }); } catch { resolve({ status: res.statusCode, json: null }); } }); });
   r.on('error', () => resolve(null)); r.on('timeout', () => { r.destroy(); resolve(null); });
@@ -94,6 +94,7 @@ function startServer() {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
   child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });   // ipc: aviso de dormir/acordar
   log(`servidor iniciado (pid ${child.pid})`);
+  setTimeout(() => { if (locked && child?.connected) child.send({ power: 'lock-screen' }, () => {}); }, 3000);   // reiniciou com a tela bloqueada: o servidor precisa saber
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logWrite(d));
   child.on('exit', (code, sig) => {
     log(`servidor saiu (código ${code}, sinal ${sig})`); child = null;
@@ -118,6 +119,7 @@ async function ensureServer() {
 }
 
 // ---------- janela (criada sob demanda e destruída ao fechar) ----------
+function originOf(url) { try { return new URL(url).origin; } catch { return ''; } }
 let win = null;
 function openWindow() {
   if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
@@ -128,7 +130,7 @@ function openWindow() {
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { win = null; if (process.platform === 'darwin' && app.dock) app.dock.hide(); });   // sem janela: só o ícone da barra de menu
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (originOf(url) !== ORIGIN) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });   // origem exata: um prefixo aceitaria localhost:87650
   win.loadURL(ORIGIN + '/');
   if (process.platform === 'darwin' && app.dock) app.dock.show();
 }
@@ -191,7 +193,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));   // a página não precisa de câmera, localização etc.
     tray = new Tray(trayIcon()); tray.setToolTip('Stream Deck ESP'); tray.setContextMenu(buildMenu());
     tray.on('click', () => { /* o menu abre sozinho */ });
-    const sendPower = (power) => { log(`computador: ${power}`); if (child?.connected) child.send({ power }, () => {}); };
+    const sendPower = (power) => { log(`computador: ${power}`); if (power === 'lock-screen' || power === 'unlock-screen') locked = power === 'lock-screen'; if (child?.connected) child.send({ power }, () => {}); };
     for (const power of ['suspend', 'resume', 'lock-screen', 'unlock-screen']) powerMonitor.on(power, () => sendPower(power));
     stopLockWatch = watchLinuxLock(sendPower, log);
     if (!(await ensureServer())) { app.quit(); return; }

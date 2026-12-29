@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { ASSETS } from '../env.ts';
-import { unzipTo } from './unzip.ts';
+import { unzipTo, checkZipSize } from './unzip.ts';
 import { axError, runCmd } from '../exec.ts';
 import { killGroup, runShellProcess } from './shell.ts';
 import { slice, sleep, strip } from '../util.ts';
@@ -154,7 +154,7 @@ const mac: Platform = {
     const [rc, o] = await runCmd(['osascript', '-e', script], undefined, 300_000);
     return rc === 0 ? o.trim().replace(/\/$/, '') : '';
   },
-  unzip(zip, dest) { try { execFileSync('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 120_000, stdio: 'ignore' }); } catch { unzipTo(zip, dest); } },   // ditto preserva os atributos do Mac; sem ele (ou se falhar), o extrator em JS
+  unzip(zip, dest) { checkZipSize(zip); try { execFileSync('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 120_000, stdio: 'ignore' }); } catch { unzipTo(zip, dest); } },   // ditto preserva os atributos do Mac; sem ele (ou se falhar), o extrator em JS
   transient: new Set(['com.apple.dock', 'com.apple.loginwindow', 'com.apple.spotlight', 'com.apple.notificationcenterui', 'com.apple.controlcenter', 'com.apple.systemuiserver', 'com.apple.screencaptureui', 'com.apple.universalcontrol']),
 };
 export default mac;

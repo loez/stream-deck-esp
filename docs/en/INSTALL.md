@@ -56,6 +56,6 @@ git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
 The app ends up in `app/dist/`.
 
 ## Building the packages
-- **Publish (all platforms):** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds on 4 runners, creates the Release and attaches the board firmware.
+- **Publish (all platforms):** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds on 4 runners, runs `typecheck` and `test:ci` (except on the Intel Mac), checks that the firmware of both boards builds, creates the Release and attaches the board firmware. If anything fails, nothing is published.
   To test without publishing: Actions > release > Run workflow (packages are kept as artifacts for 14 days).
 - **Only on your Mac:** `cd app && npm run release` (produces `dist/Stream-Deck-ESP-<version>-mac-arm64.zip`).

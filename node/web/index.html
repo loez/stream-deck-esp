@@ -189,13 +189,14 @@
   </aside>
 </div>
 <datalist id="apps"></datalist>
+<div id="sysnote" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:61;max-width:640px;background:#3a2f16;border:1px solid #a8812a;border-radius:8px;padding:10px 14px;font-size:13px;gap:10px;align-items:center;box-shadow:0 4px 18px #0008"></div>
 <div id="profnote" hidden style="position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:60;max-width:640px;background:#3a1d1d;border:1px solid #a33;border-radius:8px;padding:10px 14px;font-size:13px;display:none;gap:10px;align-items:center;box-shadow:0 4px 18px #0008"></div>
 <div class="modal-back" id="settings" hidden>
   <div class="modal" role="dialog" aria-label="Configurações">
     <div class="modal-head"><span data-i18n>Configurações</span><button class="iconbtn" id="set_close" title="Fechar"><span id="set_closeic"></span></button></div>
     <div class="tabs2"><button class="tab2 on" data-tab="board" data-i18n>Placa e tela</button><button class="tab2" data-tab="auto" data-i18n>Modo autônomo</button><button class="tab2" data-tab="plugins" data-i18n>Plugins de Terceiros</button><button class="tab2" data-tab="notif" data-i18n>Notificações</button><button class="tab2" data-tab="profiles" data-i18n>Perfis</button><button class="tab2" data-tab="backup" data-i18n>Backup</button></div>
     <div class="modal-body">
-      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div></div>
+      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div><div id="set_lock"></div></div>
       <div id="set_auto" hidden></div>
       <div id="set_plugins" hidden></div>
       <div id="set_notif" hidden></div>
@@ -1015,7 +1016,7 @@ function closeSettings() { $('settings').hidden = true; }
 function setTab(t) {
   document.querySelectorAll('.tab2[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif'; $('set_profiles').hidden = t !== 'profiles';
-  if (t === 'board') drawCommandBox();
+  if (t === 'board') { drawCommandBox(); drawLockBox(); }
   if (t === 'notif') drawNotifPane();
   if (t === 'plugins') drawPluginsPane();
   if (t === 'backup') drawBackupPane();
@@ -1027,6 +1028,12 @@ async function drawCommandBox() {
   const r = await api('/api/commands').catch(() => null); if (!r) return;
   $('set_cmd').innerHTML = `<label class="chk"><input type="checkbox" id="cmd_allow" ${r.allow ? 'checked' : ''}> ${t('permitir executar comandos')}</label><div class="note">${t('Ligado, os botões com "Executar comando" rodam programas neste computador com as suas permissões. Ligue só se você conhece os comandos de todos os seus botões. Vale para todos os aparelhos.')}</div>`;
   $('cmd_allow').onchange = async () => { const x = await api('/api/commands', j('POST', { allow: $('cmd_allow').checked })); if (x.erro) toast(x.erro); drawCommandBox(); };
+}
+// ---------- ignorar a placa com a tela bloqueada (só onde há quem avise o bloqueio: app no macOS e no Windows)
+async function drawLockBox() {
+  const r = await api('/api/lock-policy').catch(() => null); if (!r) return;
+  $('set_lock').innerHTML = r.available ? `<label class="chk"><input type="checkbox" id="lock_ignore" ${r.ignore ? 'checked' : ''}> ${t('ignorar a placa com a tela do computador bloqueada')}</label><div class="note">${t('Ligado (padrão), os toques não fazem nada enquanto a tela está bloqueada, como no N4 Pro e no D200. A tela da placa continua acesa. Desligue se você usa a placa com o computador bloqueado.')}</div>` : '';
+  if (r.available) $('lock_ignore').onchange = async () => { const x = await api('/api/lock-policy', j('POST', { ignore: $('lock_ignore').checked })); if (x.erro) toast(x.erro); drawLockBox(); };
 }
 // ---------- Notificações do navegador: token da extensão do Chrome e lista dos avisos recebidos
 async function drawNotifPane() {
@@ -1064,7 +1071,7 @@ function backupCommands(v, out = []) { if (v && typeof v === 'object') { if (v.t
 async function drawBackupPane() {
   const box = $('set_backup'), pr = await api('/api/profiles'), cur = pr.profiles.find(p => p.id === pr.active);
   box.innerHTML = `<h3>${t('Exportar')}</h3><div class="note">${t('Salva os botões, as páginas, as imagens enviadas e a grade do perfil em uso («{p}», placa {b}) num arquivo. Os outros perfis, os plugins e o modo autônomo não entram.', { p: esc(cur.name), b: esc(pr.board) })}</div>
-    <label class="chk"><input type="checkbox" id="bk_sec"> ${t('Incluir tokens e senhas (Home Assistant, MQTT)')}</label><div class="note">${t('Sem esta opção os tokens e senhas ficam de fora: depois de importar, é preciso digitá-los de novo. Guarde o arquivo com cuidado se incluí-los.')}</div>
+    <label class="chk"><input type="checkbox" id="bk_sec"> ${t('Incluir tokens e senhas (Home Assistant, MQTT, cabeçalhos, plugins)')}</label><div class="note">${t('Sem esta opção os tokens e senhas ficam de fora: depois de importar, é preciso digitá-los de novo. O endereço e o corpo do webhook e o texto de "Digitar texto" vão no arquivo mesmo assim (o endereço de um webhook do Home Assistant funciona como senha): confira antes de compartilhar. Guarde o arquivo com cuidado se incluir os segredos.')}</div>
     <div class="row" style="margin:10px 0 18px"><a id="bk_dl" href="${devUrl('/api/backup?secrets=0')}" download><button class="primary">${t('Exportar backup')}</button></a></div>
     <h3>${t('Importar')}</h3><div class="note">${t('O backup é encaixado na grade da placa conectada ({b}): se os botões não couberem, a importação é recusada e nada muda. Você pode substituir o perfil em uso («{p}») ou importar como um perfil novo. Antes de substituir, uma cópia do perfil em uso é guardada na pasta backups/.', { p: esc(cur.name), b: esc(pr.board) })}</div>
     <div class="row"><button id="bk_pick">${t('Escolher arquivo de backup…')}</button><input type="file" id="bk_file" accept=".json,application/json" hidden></div><div id="bk_ask"></div><div class="msg" id="bk_msg"></div>`;
@@ -1090,6 +1097,7 @@ async function drawBackupPane() {
 const saPost = (patch) => api('/api/standalone', j('POST', patch));
 async function refreshAutoSync() {
   const el = $('sa_sync'); if (!el) return; const s = await api('/api/standalone').catch(() => null); if (!s) return;
+  const fw = $('sa_fw'); if (fw) fw.innerHTML = s.oldFirmware ? `<div class="msg bad">${t('Atualize o firmware da placa: a versão instalada não baixa o modo autônomo quando a imagem de um botão passa de 64 KB (botões juntados grandes).')}</div>` : '';
   if (!s.enabled) { el.textContent = t('Desligado: a placa não guarda nada para o modo autônomo.'); return; }
   if (s.rev === '0') { el.textContent = t('Escolha a página que a placa vai levar.'); return; }
   el.textContent = s.boardRev === s.rev ? t('Perfil enviado à placa ✓ (versão {rev})', { rev: s.rev }) : s.boardRev ? t('Enviando a versão nova à placa…') : t('A placa ainda não confirmou o perfil (ela precisa de firmware novo e estar conectada).');
@@ -1102,7 +1110,7 @@ async function drawAutoPane() {
     <div class="note">${t('Quando o app (ou o computador) não está disponível, a placa passa sozinha a mostrar um <b>relógio de mesa</b> (hora, data e clima). Ao tocar, aparecem os botões da página escolhida que ela consegue executar sozinha: Webhook, Home Assistant e MQTT. Quando o app volta, ela volta ao modo normal. Tokens e senhas desses botões ficam guardados na memória da própria placa.')}</div>
     <label class="chk"><input type="checkbox" id="sa_on" ${s.enabled ? 'checked' : ''}> ${t('ativar o modo autônomo')}</label>
     <label>${t('Página levada para a placa')}</label><select id="sa_page"><option value="">${t('(escolha)')}</option>${cfg.pages.filter(p => !p.dock).map(p => `<option value="${p.id}" ${s.page === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-    <div id="sa_report" style="margin:6px 0"></div><div id="sa_sync" class="note"></div>
+    <div id="sa_fw"></div><div id="sa_report" style="margin:6px 0"></div><div id="sa_sync" class="note"></div>
     <h3 style="margin-top:20px">${t('Relógio')}</h3>
     <label class="chk"><input type="checkbox" id="sa_h24" ${s.clock.h24 ? 'checked' : ''}> ${t('formato de 24 horas')}</label>
     <label>${t('Fuso horário')}</label><input type="text" id="sa_tz" list="sa_tzs" value="${esc(s.tz)}" placeholder="${esc(s.tzEffective)}" autocomplete="off"><datalist id="sa_tzs">${zones}</datalist>
@@ -1151,7 +1159,8 @@ async function refreshDevLines() {
 async function installZip(f) {
   if (!/\.zip$/i.test(f.name)) return { erro: t('só arquivos .zip') };
   if (!confirm(t('Instalar o plugin do arquivo "{name}"?\n\nPlugins rodam com as permissões deste app. Instale só de quem você confia.', { name: f.name }))) return { erro: t('instalação cancelada') };
-  try { return await (await fetch('/api/plugins/upload', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f })).json(); } catch (e) { return { erro: t('falha ao instalar') }; }
+  const send = async (q) => (await fetch('/api/plugins/upload' + q, { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: f })).json();
+  try { const r = await send(''); return r.confirmOrigin && confirm(r.erro) ? await send('?confirm=1') : r; } catch (e) { return { erro: t('falha ao instalar') }; }
 }
 async function installZipFromWindow(f) {
   const r = await installZip(f);
@@ -1202,7 +1211,9 @@ async function drawPluginsPane() {
     const u = $('gh_url').value.trim(); if (!u) return;
     if (!confirm(t('Instalar plugin de {url}?\n\nPlugins rodam com as permissões deste app. Instale só de quem você confia.', { url: u }))) return;
     ghMsg(t('Baixando...'));
-    await afterInstall(await api('/api/plugins/install-url', j('POST', { url: u })).catch(() => ({ erro: t('falha ao instalar') })));
+    const send = (more) => api('/api/plugins/install-url', j('POST', { url: u, ...more })).catch(() => ({ erro: t('falha ao instalar') }));
+    let r = await send({}); if (r.confirmOrigin && confirm(r.erro)) r = await send({ confirm: true });
+    await afterInstall(r);
   };
   $('gh_go').onclick = installUrl; $('gh_url').onkeydown = (e) => { if (e.key === 'Enter') installUrl(); };
   const zdrop = $('zip_drop');
@@ -1270,6 +1281,15 @@ function profNote(p) {   // aviso fixo quando o perfil não coube na placa que s
   el.innerHTML = `<span>${t('O perfil «{from}» não cabe na placa {board}: {items}. Foi criado o perfil vazio «{created}» para ela.', { from: esc(n.from), board: esc(n.board), items: noFitText(n.items), created: esc(n.created) })}</span> <button type="button" id="pn_see">${t('Ver perfis')}</button><button type="button" id="pn_x">${t('Entendi')}</button>`;
   $('pn_see').onclick = () => openSettings('profiles'); $('pn_x').onclick = async () => { await api('/api/profiles/dismiss', j('POST', {})); profNote({ notice: null }); };
 }
+let sysNoteKey = '';
+function sysNote(s) {   // avisos do servidor até o usuário dispensar: arquivo corrompido recuperado, chave de pareamento entregue
+  const el = $('sysnote'), rec = s.recoveries || [], key = JSON.stringify([rec, s.paired || null]); if (key === sysNoteKey) return; sysNoteKey = key;
+  const lines = rec.map((x) => `${{ bak: t('O arquivo {f} estava corrompido: voltei à última gravação boa.', { f: esc(x.file) }), default: t('O arquivo {f} estava corrompido e não havia cópia boa: a configuração começou do zero.', { f: esc(x.file) }), folders: t('O arquivo {f} estava corrompido: a lista de perfis foi refeita pelas pastas.', { f: esc(x.file) }), none: t('Não consegui ler {f}: nada será gravado por cima dele.', { f: esc(x.file) }) }[x.from]}${x.copy ? ' ' + t('O original foi guardado em {c}.', { c: esc(x.copy) }) : ''}`);
+  if (s.paired) lines.push(t('A chave de acesso foi entregue a {ip}. Se não é a sua placa, clique em Revogar acesso.', { ip: esc(s.paired) }));
+  el.hidden = !lines.length; el.style.display = lines.length ? 'flex' : 'none'; if (!lines.length) return;
+  el.innerHTML = `<span style="word-break:break-word">${lines.join('<br>')}</span> <button type="button" id="sn_x">${t('Entendi')}</button>`;
+  $('sn_x').onclick = async () => { await api('/api/notices/dismiss', j('POST', {})); sysNote({}); };
+}
 function drawStatus(s) {   // bolinha e textos do aparelho no topo
     $('dot').className = 'dot' + (s.connected ? ' on' : s.unpaired_ip ? ' warn' : '');
     $('board').textContent = s.connected ? t('Conectado') : s.unpaired_ip ? t('Aguardando pareamento') : (s.board_ip ? t('Sem resposta') : t('Aguardando a placa')); $('boardinfo').textContent = s.connected ? t('Placa em {ip}', { ip: s.board_ip }) : s.unpaired_ip ? t('Placa {ip} aguardando pareamento: clique em Parear placa.', { ip: s.unpaired_ip }) : (s.board_ip ? t('Última placa: {ip}', { ip: s.board_ip }) : t('Nenhuma placa se conectou ainda.'));
@@ -1282,7 +1302,7 @@ async function status() {
     drawStatus(s);
     frontNow = s.front || null; autoInfo = { enabled: s.enabled !== false, on: !!s.on }; updateFrontInfo(); if ($('auto_on') && document.activeElement !== $('auto_on')) $('auto_on').checked = autoInfo.enabled;
     pv = s.pv || {};
-    profNote(s.profile);
+    profNote(s.profile); sysNote(s);
     if (cfg && s.rev !== undefined) {   // ícones de plugins mudam sozinhos: atualiza só a prévia que mudou (sem redesenhar a grade)
       if (lastRev !== null && s.rev !== lastRev) {
         const oldSt = JSON.stringify(st), oldLay = layoutSig(), c = await api('/api/config'), ns = await api('/api/settings'); if (dev !== DEV) return;

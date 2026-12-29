@@ -9,5 +9,9 @@ Please **do not open a public issue** for security problems. Use GitHub's privat
 - **MiraBox N4 Pro** (USB): the server sends only an allow-list of volatile commands; it never writes the boot logo or firmware. It does not open the device while the official software is running.
 - **Plugins execute code** with your user's permissions. Install only trusted plugins; installing from a GitHub URL or `.zip` downloads and runs third-party code.
 - **Standalone mode** stores webhook / Home Assistant / MQTT secrets on the board's flash in clear text. Never commit or share flash dumps (`*.bin`), and erase them from the board (serial command `X`) before giving it away.
-- Backups exported from the app leave tokens and passwords out unless you tick the option to include them; treat such files as secrets.
+- Backups exported from the app leave tokens and passwords out unless you tick the option to include them: the Home Assistant token, the MQTT password, plugin settings and webhook headers whose names look like secrets, and user/password or secret query parameters in URLs. Webhook addresses (path included) and bodies, typed text and commands are **not** filtered; treat backup files as secrets anyway.
+- The safety copies made before a backup import (`backups/` in the data folder) include secrets; only the 5 most recent are kept.
+- **USB cable:** the server only repeats the board's own requests received over the cable; the rest of the API is not reachable from it.
+- **Locked screen:** with the desktop app on macOS or Windows, taps on ESP boards are ignored while the computer is locked (can be turned off under Settings). Linux does not report locking.
+- **Pairing is not authenticated:** during the 90 s window the first device that identifies itself as a board gets the token. The page shows which address received it; if it is not your board, revoke access.
 - Do not expose port 8765 to the internet.

@@ -4,6 +4,7 @@
 //   - a conexão escolhe a língua na primeira mensagem: `hello` (v2) ou `connected` (legado).
 // Botão = atribuição de uma ação a uma posição; identificado pelo `id` (id da atribuição, guardado em config.json junto com as configurações). key = "coluna_linha".
 // Com mais de um aparelho (workspaces), o host percorre os Stores de todos; os ids de página são únicos entre eles (N4 >= 10001, D200 >= 20001), então (pid, slot) basta.
+import { removeUpload } from './safe-file.ts';
 import { getLang } from './i18n.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,6 +110,10 @@ export type PluginInfo = { uuid: string; name: string; version: string; author: 
   actions: { uuid: string; name: string; tooltip: string; hasPI: boolean; icon: string; controllers: Controller[] }[]; log: string[] };
 export type Importable = { dir: string; name: string; version: string; supported: boolean; why: string; sensitive: string[] };
 
+/** Atualização de um plugin com segredos vinda de outra origem: a página pergunta antes. */
+export class OriginChanged extends Error {
+  constructor(name: string) { super(`o plugin "${name}" já instalado veio de outro lugar e guarda configurações ou segredos neste computador; a versão nova teria acesso a eles. Instale só se confiar na origem.`); }
+}
 export class PluginHost {
   readonly store: Store;
   plugins = new Map<string, Plugin>();
@@ -293,7 +298,7 @@ export class PluginHost {
     const used = this.buttonsUsing(uuid);
     for (const { store, pid, slot } of used) {
       const b = store.getPage(pid)!.buttons[slot]!;
-      if (b.image) fs.rmSync(path.join(UPLOADS, b.image), { force: true });
+      if (b.image) removeUpload(path.join(UPLOADS, b.image));
       const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.bg; b.imgrev++; if (span) b.span = span;
       invalidateRaw(pid, slot); store.bumpSlot(pid, slot);
     }
@@ -302,14 +307,14 @@ export class PluginHost {
     for (let i = 0; p.proc && i < 40; i++) await new Promise((r) => setTimeout(r, 100));   // espera o processo sair: no Windows a pasta fica travada (EPERM) enquanto ele roda dentro dela
     this.plugins.delete(uuid);
     fs.rmSync(p.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });   // tenta de novo se o Windows ainda estiver soltando a pasta
-    fs.rmSync(this.globalFile(uuid), { force: true });
+    fs.rmSync(this.globalFile(uuid), { force: true }); this.setOrigin(uuid, undefined);
     for (const s of this.stores()) { s.gcFolders(); s.cfg.rev++; s.save(); }   // o botão "Subpasta" não vira plugin, mas a limpeza é barata e mantém o invariante
     this.scan(); this.queueSync();
     return { name: p.m.name, cleared: used.length };
   }
 
   /** Importa um plugin de QUALQUER lugar: pasta (com plugin.json ou, do Ulanzi Studio, manifest.json; ou que contenha a pasta do plugin) ou arquivo .zip. Valida o manifesto, não executa nada e devolve o nome. */
-  importFromPath(srcPath: string, opts: { sub?: string; update?: boolean } = {}): { name: string; dir: string; updated?: boolean } {
+  importFromPath(srcPath: string, opts: { sub?: string; update?: boolean; origin?: string; confirmOrigin?: boolean } = {}): { name: string; dir: string; updated?: boolean } {
     if (!path.isAbsolute(srcPath)) throw new Error('informe o caminho completo da pasta ou do .zip');
     const real = fs.realpathSync(srcPath);   // lança se não existir
     if (real === PLUGINS_DIR || real.startsWith(PLUGINS_DIR + path.sep)) throw new Error('esse plugin já está na pasta de plugins do app');
@@ -347,12 +352,27 @@ export class PluginHost {
       const slug = base.replace(PLUGIN_DIR_RE, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || m.id.replace(/[^A-Za-z0-9._-]+/g, '-');
       const dir = `${slug}.${ext}`, dst = path.join(PLUGINS_DIR, dir);
       const same = [...this.plugins.values()].find((p) => p.m.id === m.id);
-      if (same && opts.update) { this.overlayPlugin(root, same.root); this.scan(); this.reloadPlugin(same.m.id, 'atualizado'); return { name: m.name, dir: same.dir, updated: true }; }   // mesmo id: atualiza no lugar (botões e configurações do plugin ficam)
+      if (same && opts.update) {
+        if (opts.origin && !opts.confirmOrigin && (opts.origin === 'zip' || this.origins()[m.id] !== opts.origin) && this.hasSecrets(same.root, m.id)) throw new OriginChanged(same.m.name);   // o código novo leria os segredos do plugin instalado
+        this.overlayPlugin(root, same.root); this.setOrigin(m.id, opts.origin); this.scan(); this.reloadPlugin(same.m.id, 'atualizado'); return { name: m.name, dir: same.dir, updated: true };
+      }   // mesmo id: atualiza no lugar (botões e configurações do plugin ficam)
       if (fs.existsSync(dst)) throw new Error(`já existe um plugin "${dir}" (apague a pasta dele em ${PLUGINS_DIR} para reimportar)`);
       if (same) throw new Error('já existe um plugin com o mesmo id (UUID)');
-      this.copyPlugin(root, dst);
+      this.copyPlugin(root, dst); this.setOrigin(m.id, opts.origin);
       return { name: m.name, dir };
     } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }
+  }
+
+  // De onde veio cada plugin instalado por URL ou .zip (DATA/plugin-origins.json): atualizar de outra origem um plugin que guarda segredos pede confirmação.
+  private originsFile = path.join(DATA, 'plugin-origins.json');
+  private origins(): Record<string, string> { try { return JSON.parse(fs.readFileSync(this.originsFile, 'utf8')); } catch { return {}; } }
+  private setOrigin(id: string, origin: string | undefined): void {
+    const o = this.origins(); if (o[id] === origin) return;
+    if (origin) o[id] = origin; else delete o[id];
+    try { fs.writeFileSync(this.originsFile, JSON.stringify(o)); } catch { /* sem registro: a próxima atualização pergunta de novo */ }
+  }
+  private hasSecrets(root: string, id: string): boolean {
+    try { return fs.existsSync(this.globalFile(id)) || fs.readdirSync(root).some((f) => SENSITIVE.test(f)); } catch { return false; }
   }
 
   /** Copia os arquivos de `src` POR CIMA de um plugin já instalado (atualização): não apaga nada que só exista lá e preserva configurações/segredos locais (config.json, certificados, buttons.json). */

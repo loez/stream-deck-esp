@@ -34,6 +34,11 @@ servidor (sempre que conectado)               placa (flash: LittleFS na partiç�
 - **Plugin "Bateria da Placa":** os 5 botões (*Nível da bateria*, *Brilho +/-*, *Apagar tela*, *Desligar placa*) só mexem na própria placa, então **funcionam sem o PC**: o servidor os marca no perfil (`wd` = `battery`/`bup`/`bdown`/`boff`/`bpower`, `sa-profile.ts: boardWidget`) e a placa os desenha e executa (bateria lida do GPIO9 a cada 5 s com a mesma curva, enviada em `bat`; brilho em passos de 10 % guardado na flash; apagar acorda no toque; desligar só volta com o RESET). Brilho e noite combinam (vale o menor).
 - **No modo normal** os botões Relógio/Clima são **imagens desenhadas pelo servidor** (atualizadas a cada 15 s); só no modo autônomo a placa os desenha ao vivo.
 
+## Tamanho das imagens e troca de perfil
+- A imagem de um botão tem `largura × altura × 2` bytes e pode ser **do tamanho da tela inteira** (150 KB na ES3C28P, 1,2 MB na JC1060P470C); a placa usa a PSRAM para recebê-la.
+- **Firmware até a v1.6.1:** a placa não baixa o perfil se alguma imagem passar de **64 KB** (botões juntados grandes; na P4, várias grades falham até com botões simples) e tenta de novo a cada 30 s. Atualize o firmware.
+- Na troca de perfil as imagens novas são gravadas como `/sa/img/<i>.new` e só viram `.raw` depois que tudo chegou; se o download falhar, o perfil anterior continua valendo. As imagens que o novo perfil não usa são apagadas. Se os dois perfis não couberem juntos na flash, o anterior é apagado antes do download.
+
 ## Ações executadas pela placa (`src/netexec.cpp`)
 Numa task própria (pilha de 16 KB na PSRAM), uma por vez; o resultado vira a borda verde/vermelha do botão.
 - **Webhook:** método, corpo, tipo do conteúdo e cabeçalhos (`Nome: valor` por linha); segue redirecionamentos; sucesso = HTTP 2xx. HTTPS ok.
@@ -44,6 +49,9 @@ Numa task própria (pilha de 16 KB na PSRAM), uma por vez; o resultado vira a bo
 ## Segredos
 Tokens do Home Assistant e usuário/senha do MQTT ficam **na flash da placa** (`/sa/profile.json`, em claro) enquanto o modo autônomo estiver ligado. Um backup completo da flash passa a conter esses segredos (como já contém a senha do Wi-Fi): **não compartilhe nem commite backups**.
 Não vão para logs. Para apagar: desligue o modo autônomo no app (a placa apaga ao próximo contato) ou envie `X` pela serial.
+
+## Endereço fixo do computador
+Se o mDNS da rede não funcionar, envie pela serial `H a.b.c.d` (porta 8765) ou `H a.b.c.d:8800` (outra porta, se você usa `DECK_PORT`); `H -` volta à descoberta automática.
 
 ## Bancada e testes
 - `python3 tools/mock_services.py`: webhook/Home Assistant/MQTT simulados que imprimem cada pedido (token do HA de teste: `teste-1234`); serve para provar que **a placa** (e não o servidor) executou com o app fechado.

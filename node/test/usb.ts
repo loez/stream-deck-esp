@@ -52,6 +52,15 @@ async function main() {
   check(!!r2 && r2.payload.readUInt16LE(0) === 404, 'o status do servidor chega à placa (404)');
   check(!!r3 && r3.payload.readUInt16LE(0) === 400 && calls.length === 2, 'caminho fora de /api/ é recusado sem chegar ao servidor', JSON.stringify(calls));
   check(calls[0] === 'GET /api/img/3.raw' && calls[1] === 'POST /api/press/3', 'método e caminho corretos');
+  const antes = calls.length;
+  const fora = [[1, '/api/config'], [1, '/api/backup?secrets=1'], [1, '/api/notify/token'], [2, '/api/pairing/start'], [2, '/api/token/reset'], [2, '/api/test/1/1'], [1, '/api/img/../config'], [2, '/api/deck']] as const;
+  fora.forEach(([m, p], k) => board.write(encodeFrame(T.REQ, 100 + k, Buffer.concat([Buffer.from([m]), Buffer.from(p)]))));
+  await sleep(300);
+  check(calls.length === antes && fora.every((_, k) => bframes.find((x) => x.type === T.RES && x.id === 100 + k)?.payload.readUInt16LE(0) === 400), 'rotas que não são da placa não chegam ao servidor pelo cabo', JSON.stringify(calls.slice(antes)));
+  const daPlaca = [[1, '/api/deck?w=320&h=240&ppi=143&fill=1000000&sa=0&cap=tiles,anim,slide&bmv=4000&woke=1'], [1, '/api/img/3.z'], [1, '/api/anim/3.bin'], [1, '/api/sa'], [1, '/api/sa/img/3.raw'], [1, '/api/sa/icon/partly-cloudy.raw'], [2, '/api/press/3?long=1'], [2, '/api/slide/3?v=500&p=1'], [2, '/api/swipe/next']] as const;
+  daPlaca.forEach(([m, p], k) => board.write(encodeFrame(T.REQ, 200 + k, Buffer.concat([Buffer.from([m]), Buffer.from(p)]))));
+  await sleep(300);
+  check(calls.length === antes + daPlaca.length, 'todos os pedidos da placa continuam passando', JSON.stringify(calls.slice(antes)));
   let closed = false; s.onClose = () => { closed = true; }; board.close(); await sleep(20);
   check(closed && s.closed, 'cabo desconectado encerra a sessão');
 

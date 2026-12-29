@@ -40,18 +40,43 @@ bool saReadFile(const char *path, uint8_t *dst, size_t cap, size_t *got) {
   size_t sz = f.size(); if (sz > cap) { f.close(); return false; }
   size_t r = f.read(dst, sz); f.close(); if (got) *got = r; return r == sz;
 }
+// Apaga de `d` os arquivos que `drop` escolher. Em lotes: não se apaga enquanto se percorre a pasta, e a P4 pode ter 48 imagens (mais as .new)
+static void sweep(const char *d, bool (*drop)(const char *name)) {
+  for (;;) {
+    File dir = LittleFS.open(d); if (!dir || !dir.isDirectory()) return;
+    String names[16]; int n = 0; for (File e = dir.openNextFile(); e && n < 16; e = dir.openNextFile()) if (!e.isDirectory() && drop(e.name())) names[n++] = String(d) + "/" + e.name();
+    dir.close(); int removed = 0; for (int i = 0; i < n; i++) removed += LittleFS.remove(names[i]);
+    if (n < 16 || !removed) return;
+  }
+}
+static bool isNew(const char *name) { return String(name).endsWith(".new"); }
+static bool unused(const char *name) {   // imagem (<i>.raw) de um botão que o perfil atual não tem, ou que a placa desenha sozinha
+  if (!g_have) return true;
+  const int i = atoi(name);
+  for (JsonObjectConst t : g_doc["tiles"].as<JsonArrayConst>()) if ((t["i"] | 0) == i) return t["wd"].is<const char *>();
+  return true;
+}
+void saDiscard() { if (g_fsOk) sweep("/sa/img", isNew); }
+void saPrune() { if (g_fsOk) sweep("/sa/img", unused); }
+void saPrepare(size_t need) {
+  if (!g_fsOk) return;
+  saDiscard(); saPrune();
+  if (g_have && LittleFS.totalBytes() - LittleFS.usedBytes() < need) saClear();
+}
 bool saCommitProfile(const uint8_t *json, size_t n) {
   if (!saWriteFile("/sa/profile.new", json, n)) return false;
-  LittleFS.remove(PROFILE);
+  for (;;) {   // imagens primeiro: o rename do LittleFS troca o arquivo de uma vez
+    File dir = LittleFS.open("/sa/img"); if (!dir || !dir.isDirectory()) return false;
+    String names[16]; int k = 0; for (File e = dir.openNextFile(); e && k < 16; e = dir.openNextFile()) if (!e.isDirectory() && isNew(e.name())) names[k++] = String("/sa/img/") + e.name();
+    dir.close(); if (!k) break;
+    for (int i = 0; i < k; i++) if (!LittleFS.rename(names[i], names[i].substring(0, names[i].length() - 4) + ".raw")) return false;
+  }
   return LittleFS.rename("/sa/profile.new", PROFILE);
 }
+static bool any(const char *) { return true; }
 void saClear() {
   if (!g_fsOk) return;
-  for (const char *d : {"/sa/img", "/sa/icon", "/sa"}) {
-    File dir = LittleFS.open(d); if (!dir || !dir.isDirectory()) continue;
-    String names[40]; int n = 0; for (File e = dir.openNextFile(); e && n < 40; e = dir.openNextFile()) if (!e.isDirectory()) names[n++] = String(d) + "/" + e.name();
-    dir.close(); for (int i = 0; i < n; i++) LittleFS.remove(names[i]);
-  }
+  for (const char *d : {"/sa/img", "/sa/icon", "/sa"}) sweep(d, any);
   g_have = false; g_rev[0] = 0; g_doc.clear(); g_wValid = false; g_saUiVer++;
   for (int i = 0; i < 8; i++) { heap_caps_free(g_saIcon[i]); g_saIcon[i] = nullptr; }
   Serial.println("[sa] perfil apagado");
