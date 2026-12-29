@@ -50,9 +50,17 @@ const L = (pt, vars) => { let o = lang() === 'en' ? (EN[pt] ?? pt) : pt; for (co
 // ---------- log do servidor (arquivo com rotação simples) ----------
 fs.mkdirSync(D.logs, { recursive: true });
 const LOG = path.join(D.logs, 'servidor.log');
-try { if (fs.statSync(LOG).size > 2_000_000) fs.renameSync(LOG, LOG + '.1'); } catch { /* ainda não existe */ }
-const logStream = fs.createWriteStream(LOG, { flags: 'a' });
-const log = (s) => logStream.write(`[${new Date().toISOString()}] ${s}\n`);
+// Limite também com o app aberto: passou de 2 MB, vira servidor.log.1 (só uma cópia: no máximo ~4 MB no total).
+const LOG_MAX = 2_000_000;
+let logSize = 0; try { logSize = fs.statSync(LOG).size; } catch { /* ainda não existe */ }
+let logFd = fs.openSync(LOG, 'a');
+function logWrite(data) {
+  try {
+    if (logSize > LOG_MAX) { fs.closeSync(logFd); try { fs.renameSync(LOG, LOG + '.1'); } catch { /* segue no mesmo arquivo */ } logFd = fs.openSync(LOG, 'w'); logSize = 0; }
+    logSize += fs.writeSync(logFd, data);
+  } catch { /* sem log é melhor que derrubar o app */ }
+}
+const log = (s) => logWrite(`[${new Date().toISOString()}] ${s}\n`);
 
 // ---------- anúncio mDNS (a placa acha o servidor por _streamdeck._tcp) ----------
 // macOS: feito aqui pelo `dns-sd`. Windows e Linux: o servidor Node anuncia sozinho (bonjour-service), então este trecho não faz nada.
@@ -64,7 +72,7 @@ function startAdvertise() {
   const name = `Stream Deck (${os.hostname().split('.')[0]})`;
   adv = spawn('/usr/bin/dns-sd', ['-R', name, '_streamdeck._tcp', 'local', String(PORT), 'v=1'], { stdio: ['ignore', 'pipe', 'pipe'] });
   log(`[mdns] registrando "${name}" _streamdeck._tcp porta ${PORT} (dns-sd pid ${adv.pid})`);
-  adv.stdout.on('data', (d) => log('[mdns] ' + String(d).trim().split('\n').slice(-1)[0]));
+  adv.stdout.on('data', (d) => { const line = String(d).trim().split('\n').slice(-1)[0]; if (/error|fail|conflict|collision|renam/i.test(line)) log('[mdns] ' + line); });   // o aviso de "registrado" se repetia sem parar
   adv.on('error', (e) => log('[mdns] erro: ' + e));
   adv.on('exit', (code) => { adv = null; if (!quitting) { log(`[mdns] dns-sd saiu (${code}); registrando de novo em 5 s`); setTimeout(startAdvertise, 5000); } });
 }
@@ -83,7 +91,7 @@ function startServer() {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
   child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });   // ipc: aviso de dormir/acordar
   log(`servidor iniciado (pid ${child.pid})`);
-  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logStream.write(d));
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logWrite(d));
   child.on('exit', (code, sig) => {
     log(`servidor saiu (código ${code}, sinal ${sig})`); child = null;
     if (quitting) return;

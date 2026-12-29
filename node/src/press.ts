@@ -13,6 +13,6 @@ export async function press(store: Store, pid: number, slot: number, opts: { hol
   const [ok, msg] = await runAction(store, pid, slot, opts.hold); last.set(store, { i: index, ok, msg, t: Date.now() / 1000 });
   const here = store.getPage(pid);   // subpasta com "voltar automaticamente": depois de uma ação de verdade, volta à página de origem
   if (ok && here?.autoBack && here.parent !== undefined && store.getPage(here.parent) && kind !== 'page' && kind !== 'folder' && store.cfg.current === pid) store.switchTo(here.parent, false);
-  console.log(`[botao ${index}] ${ok ? 'ok' : 'ERRO'} ${!ok ? msg : ''}`);
+  if (!ok) console.log(`[botao ${index}] ERRO ${msg}`);   // toque que deu certo não vai para o log (enchia o arquivo)
   return { ok, msg, quiet: quiet && ok, toast: toastFor(store, pid, slot, ok, msg) };
 }
