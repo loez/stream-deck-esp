@@ -7,7 +7,8 @@ import { UPLOADS } from './env.ts';
 import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
 import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, DOCK_POS } from './config.ts';
 import type { Action, Background, Button, Config, Page, Store } from './config.ts';
-import { bgFiles, BG_FILE } from './background.ts';
+import { bgFiles, BG_FILE, BTN_BG } from './background.ts';
+import { PLATES } from './card.ts';
 import { TOTAL_SLOTS, controlOf, hasKnobs } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 
@@ -47,6 +48,26 @@ function cleanBg(v: any, files: Record<string, Buffer>): Background | null {
   return { file: v.file, ...(v.area === 'strip' || v.area === 'full' ? { area: v.area } : {}) };
 }
 
+/** Tira todo "Executar comando" (botão, segurar, passos de sequência, lados do knob): usado quando quem importa não confirmou. Devolve quantos saíram. */
+export function stripCommands(cfg: Config): number {
+  let n = 0;
+  const clean = (a: any): any => {
+    if (!a || typeof a !== 'object') return a;
+    if (a.type === 'command' || (a.type === 'rotate' && a.mode === 'command')) { n++; return null; }   // inclui o comando no giro de knob
+    if (a.type === 'multi' && Array.isArray(a.steps)) {
+      const steps = a.steps.map(clean).filter(Boolean), min = a.mode === 'cycle' || a.mode === 'random' ? 2 : 1;
+      return steps.length >= min ? { ...a, steps } : steps.length ? { ...a, mode: 'seq', steps } : null;
+    }
+    if (a.type === 'rotate') {
+      const o = { ...a }; for (const k of ['left', 'right', 'holdLeft', 'holdRight']) if (o[k]) o[k] = clean(o[k]);
+      return o.mode || o.left || o.right || o.holdLeft || o.holdRight ? o : null;
+    }
+    return a;
+  };
+  for (const pg of cfg.pages) for (const b of pg.buttons) { if (b.action) b.action = clean(b.action); if (b.alt) { const al = clean(b.alt); if (al) b.alt = al; else delete b.alt; } }
+  return n;
+}
+
 /** Confere o arquivo e devolve a configuração limpa + as imagens; lança Error com a razão (em português). */
 export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | null = null): { cfg: Config; files: Record<string, Buffer>; settings: Record<string, unknown>; profile: Partial<BackupProfile> } {
   const d = raw as any;
@@ -67,6 +88,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
       if (b.labelPos === 'top') o.labelPos = 'top';
       o.color = typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color : null;
       if (typeof b.image === 'string' && files[b.image]) o.image = b.image;
+      if (typeof b.bg === 'string' && BTN_BG.test(b.bg) && files[b.bg] && !hasKnobs(layout)) o.bg = b.bg;   // N4: sem fundo por botão
       if (b.span && Number.isInteger(b.span.c) && Number.isInteger(b.span.r) && b.span.c >= 1 && b.span.r >= 1 && b.span.c <= 8 && b.span.r <= 6) o.span = { c: b.span.c, r: b.span.r };
       if (b.action && typeof b.action === 'object') {
         if (b.action.type === 'plugin') o.action = b.action as Action;   // o host de plugins confere; sem o plugin instalado a ação fica inerte
@@ -91,6 +113,7 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
   if (pages.some((p) => p.id === c.home && p.parent === undefined && !p.dock)) cfg.home = c.home;
   if (c.dock && typeof c.dock === 'object' && (DOCK_POS as readonly string[]).includes(c.dock.pos) && pages.some((p) => p.id === c.dock.id && p.dock)) cfg.dock = { id: c.dock.id, pos: c.dock.pos };
   const all = cleanBg(c.bg, files); if (all?.file) cfg.bg = all;
+  if (c.plate && PLATES.includes(c.plate)) cfg.plate = c.plate;
   const pr = d.profile && typeof d.profile === 'object' ? d.profile : {};
   return { cfg, files, settings: d.settings && typeof d.settings === 'object' ? d.settings : {}, profile: { ...(typeof pr.name === 'string' && pr.name.trim() ? { name: pr.name.trim().slice(0, 40) } : {}), ...(typeof pr.board === 'string' && /^\d{3,4}x\d{3,4}$/.test(pr.board) ? { board: pr.board } : {}) } };
 }

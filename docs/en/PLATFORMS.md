@@ -21,6 +21,7 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 | Import from Ulanzi Studio | `~/Library/Application Support/Ulanzi/...` | `%APPDATA%\Ulanzi\...` | (does not exist) |
 | mDNS announcement for the board | `dns-sd` (in the app) | `bonjour-service` (JS, in the server) | `bonjour-service` (JS, in the server) |
 | Battery, brightness and screen-off **of the board** | same | same | same |
+| [Run command](COMMANDS.md) | login shell (`-lc`) | `cmd.exe` (`.ps1` through PowerShell) | login shell (`-lc`) |
 
 **"Cmd" becomes Ctrl** outside the Mac (`cmd+c` copies on all three). `option` becomes Alt.
 

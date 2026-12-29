@@ -38,7 +38,7 @@ const ANIM_MIN_DELAY = 100, ANIM_MAX_FRAMES = 64;
 const BG_MS = 83;                   // fundo animado: no máximo ~12 quadros/s
 
 type Timer = ReturnType<typeof setTimeout>;
-type KeyHeld = { pid: number; slot: number; plugin: boolean; fired: boolean; timer?: Timer };
+type KeyHeld = { pid: number; slot: number; plugin: boolean; fired: boolean; timer?: Timer; release?: () => void };
 type DialHeld = { pid: number; plugin: boolean; fired: boolean; turned: boolean; timer?: Timer };
 type Turn = { pid: number; delta: number; held: boolean };
 /** O fundo na tela agora; os quadros já codificados ficam guardados. */
@@ -119,7 +119,7 @@ export class Runtime {
 
   /** Solta o que ficou apertado SEM executar ação nenhuma. */
   private releaseAll(): void {
-    for (const k of this.keys.values()) { this.clear(k.timer); if (k.plugin) this.opts.host?.pluginKey(k.pid, k.slot, false, true); }
+    for (const k of this.keys.values()) { this.clear(k.timer); k.release?.(); if (k.plugin) this.opts.host?.pluginKey(k.pid, k.slot, false, true); }
     this.keys.clear();
     for (const i of [...this.dials.keys()]) this.dropDial(i, true);
   }
@@ -163,9 +163,10 @@ export class Runtime {
   }
 
   /** Executa a ação do botão e mostra o aviso em `on` (null = só avisa se der erro, no primeiro trecho). */
-  private press(pid: number, slot: number, hold: boolean, on: Surface | null, index?: number): void {
+  private press(pid: number, slot: number, hold: boolean, on: Surface | null, index?: number, held?: KeyHeld): void {
     this.track((async () => {
-      const r = await press(this.store, pid, slot, { hold, ...(index === undefined ? {} : { index }) });
+      const onRelease = held && index !== undefined ? (up: () => void) => { if (this.keys.get(index) === held) held.release = up; else up(); } : undefined;
+      const r = await press(this.store, pid, slot, { hold, ...(index === undefined ? {} : { index }), ...(onRelease ? { onRelease } : {}) });
       if (!r.ok && r.toast) this.toast(on ?? { kind: 'zone', i: 0 }, pid, { text: r.toast, err: true });   // sucesso não vira mensagem: a tela só avisa o que deu errado
       this.dirty = true; this.tick();
     })());
@@ -188,20 +189,20 @@ export class Runtime {
   }
 
   private keyDown(i: number): void {
-    const old = this.keys.get(i); if (old) { this.clear(old.timer); if (old.plugin) this.opts.host?.pluginKey(old.pid, old.slot, false, true); }
+    const old = this.keys.get(i); if (old) { this.clear(old.timer); old.release?.(); if (old.plugin) this.opts.host?.pluginKey(old.pid, old.slot, false, true); }
     this.keys.delete(i);
     const src = this.store.boardSource(i); if (!src) return;
     const b = this.store.getButton(src.pid, src.slot); if (!b) return;
     const k: KeyHeld = { pid: src.pid, slot: src.slot, plugin: !!this.opts.host && b.action?.type === 'plugin' && !b.alt, fired: false };
     this.keys.set(i, k);
     if (k.plugin) this.opts.host!.pluginKey(k.pid, k.slot, true);
-    else if (b.alt) k.timer = this.later(() => { k.fired = true; this.press(k.pid, k.slot, true, { kind: 'key', i }, i); }, HOLD_MS);
-    else { k.fired = true; this.press(k.pid, k.slot, false, { kind: 'key', i }, i); }   // sem ação de segurar não há o que esperar: age já no aperto
+    else if (b.alt) k.timer = this.later(() => { k.fired = true; this.press(k.pid, k.slot, true, { kind: 'key', i }, i, k); }, HOLD_MS);
+    else { k.fired = true; this.press(k.pid, k.slot, false, { kind: 'key', i }, i, k); }   // sem ação de segurar não há o que esperar: age já no aperto
   }
 
   private keyUp(i: number): void {
     const k = this.keys.get(i); if (!k) return;
-    this.keys.delete(i); this.clear(k.timer);
+    this.keys.delete(i); this.clear(k.timer); k.release?.();   // "Executar comando": o que roda ao soltar
     if (k.plugin) {
       const host = this.opts.host!;
       host.pluginKey(k.pid, k.slot, false);

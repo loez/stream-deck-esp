@@ -1,6 +1,6 @@
 // ---------- Ulanzi D200 / D200H na página de configuração ----------
 // Carregado depois do n4.js (que cuida da lista de aparelhos) e antes da partida: "embrulha" as funções da página. Fora do D200 tudo cai na função anterior.
-// Grade 5x3 de botões comuns; a janela larga é o slot 19 (colunas 3 e 4 da última linha) e o slot 20 não existe. Sem deslizante, sem juntar, sem barra fixa e sem fundo.
+// Grade 5x3 de botões comuns; a janela larga é o slot 19 (colunas 3 e 4 da última linha) e o slot 20 não existe. Sem deslizante, sem juntar, sem barra fixa e sem fundo de página (o de cada botão vale).
 const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
 {
   const prev = { t, tilesOf, fitScale, drawGrid, shiftSelect, drawTileBar, panelCtx, libFilter, drawGridBar, drawStatus, drawProfilesPane, pluginActionFits };
@@ -36,7 +36,7 @@ const isD200 = () => DEV === 'd200' && !!st && st.model === 'd200';
   drawTileBar = () => {
     if (!isD200()) return prev.drawTileBar();
     const bar = $('tilebar'), p = page(), b = sel === null ? null : p.buttons[sel];
-    if (!b || b.action || b.image || (b.label || '').trim() || b.color || !BLK || !BLK.blocks.length) { bar.innerHTML = ''; return; }
+    if (!b || b.action || b.image || (b.label || '').trim() || b.color || b.bg || !BLK || !BLK.blocks.length) { bar.innerHTML = ''; return; }
     bar.innerHTML = `<span>${t('Bloco pronto:')}</span> <select id="tb_block">${BLK.blocks.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button id="tb_ins">${t('Inserir')}</button>`;
     $('tb_ins').onclick = async () => { const at = sel, r = await api(`/api/block/${p.id}/${at}`, j('POST', { id: $('tb_block').value })); if (r.erro) return toast(r.erro); await load(); selectButton(at); toast(t('Bloco inserido.')); };
   };

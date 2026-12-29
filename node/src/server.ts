@@ -48,10 +48,12 @@ import type { PluginHost } from './plugins.ts';
 import type { AutoSwitch } from './focus.ts';
 import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAction, runCmd } from './actions.ts';
 import { stateKey, stateRefresh } from './state.ts';
-import { exportBackup, parseBackup } from './backup.ts';
+import { exportBackup, parseBackup, stripCommands } from './backup.ts';
+import { commandsAllowed, allowCommands } from './command.ts';
 import { iconIndex, iconSvg, renderIcon, HEX, ICON_ID } from './icones.ts';
 import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
-import { saveBackground, bgFiles, BG_MAX_BYTES } from './background.ts';
+import { saveBackground, bgFiles, animUnders, BG_MAX_BYTES } from './background.ts';
+import { PLATES } from './card.ts';
 import type { Background } from './config.ts';
 
 // ---------- token de pareamento placa <-> Mac ----------
@@ -135,7 +137,18 @@ const d200Event = (d: any): D200Event | null => (d?.t === 'key' && Number.isInte
 export function createServer(espStore: Store, host: PluginHost | null = null, espFocus: AutoSwitch | null = null, espProfiles: Profiles = new Profiles(espStore),
   extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
   const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
+  const sweeps = new WeakMap<http.ServerResponse, () => void>();
+  /** Fundos que um pedido deixou de citar (botão limpo, trocado, página apagada, backup importado...) e que ninguém mais usa, em nenhum perfil ou aparelho: apaga. */
+  const bgSweeper = (): (() => void) => {
+    const cited = () => new Set(workspaces.all().flatMap((w) => bgFiles(w.store.cfg))), before = cited();
+    return () => {
+      const now = cited(), gone = [...before].filter((f) => !now.has(f)); if (!gone.length) return;
+      const used = new Set(workspaces.all().flatMap((w) => [...w.profiles.ownImages()]));
+      for (const f of gone) if (!used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true });
+    };
+  };
   const send = (res: http.ServerResponse, code: number, body: unknown = '', ctype = 'application/json') => {
+    if (code === 200) sweeps.get(res)?.();
     const buf = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(trBody(body)));   // trBody: mensagens (erro, msg, why, toast) no idioma escolhido
     res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', Connection: 'close' });
     res.end(buf);
@@ -250,6 +263,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://x'), p = url.pathname, method = req.method || 'GET';
     try {
+      if (method !== 'GET') sweeps.set(res, bgSweeper());
       // Aparelho do pedido: rotas locais aceitam ?dev=n4 ou ?dev=d200 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
       const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
       if ((dev === 'n4' || dev === 'd200') && !workspaces.has(dev)) { if (!localOnly(req, res)) return; return send(res, 404, { erro: 'dispositivo indisponível' }); }
@@ -282,7 +296,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const pg = store.getPage(store.cfg.current)!;
           const g = store.geom, boardIdx = Array.from({ length: g.count }, (_, k) => k);
           if (board.caps.has('tiles')) {   // firmware que desenha botões juntados: lista de botões com retângulo, faixa e texto de cada um (só os visíveis; células cobertas não aparecem)
-            const tiles = store.boardTiles(pg.id), revs = DEFAULT_NAMES ? null : await Promise.all(tiles.map((t) => rawRev(store, t.pid, t.slot, true))), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
+            const tiles = store.boardTiles(pg.id), revs = DEFAULT_NAMES ? null : await Promise.all(tiles.map((t) => rawRev(store, t.pid, t.slot, true))), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles, await animUnders(store, tiles)) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
             for (const at of anims) { try { animBy.set(at.i, { n: tileAnim(at, lim).n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
             return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
               buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
@@ -294,7 +308,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p.startsWith('/api/anim/') && p.endsWith('.bin')) {   // placa: quadros do GIF do botão i (u16 n, u16 reservado, n x u16 atraso, n quadros RGB565)
           if (!boardOk(req, res)) return;
-          const i = intOf(p.slice(10, -4)), tiles = store.boardTiles(store.cfg.current), anims = animTiles(store, store.cfg.current, tiles), at = anims.find((x) => x.i === i);
+          const i = intOf(p.slice(10, -4)), tiles = store.boardTiles(store.cfg.current), anims = animTiles(store, store.cfg.current, tiles, await animUnders(store, tiles)), at = anims.find((x) => x.i === i);
           if (!at) return send(res, 404, { erro: 'sem animação' });
           try { return send(res, 200, encodeAnim(tileAnim(at, planLimits(anims, board.fill))), 'application/octet-stream'); } catch { return send(res, 404, { erro: 'GIF inválido' }); }
         }
@@ -383,6 +397,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const body = Buffer.from(JSON.stringify(exportBackup(store, url.searchParams.get('secrets') === '1', { name: profiles.active.name, board: boardKey(store.settings.screen) }))), stamp = new Date().toISOString().slice(0, 10);
           res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="stream-deck-esp-backup-${stamp}.json"`, 'Cache-Control': 'no-store', Connection: 'close' }); return res.end(body);
         }
+        if (p === '/api/commands') return send(res, 200, { allow: commandsAllowed() });   // permissão de "Executar comando" (só deste computador)
         if (p === '/api/icones') return send(res, 200, iconIndex());   // pacote local de ícones: índice de busca/categorias (nada vem da internet)
         if (p.startsWith('/api/icone/') && p.endsWith('.svg')) {   // /api/icone/l/house.svg?c=ffffff&w=2 (l = Lucide, s = logo de marca)
           const id = p.slice(11, -4).replace('/', ':'), c = '#' + (url.searchParams.get('c') || 'ffffff'), ic = ICON_ID.test(id) && HEX.test(c) ? iconSvg(id, c, Number(url.searchParams.get('w')) || 2) : null;
@@ -443,6 +458,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           return send(res, n ? 200 : 429, n ? { ok: true, id: n.id } : { erro: 'aviso vazio ou limite por minuto' });
         }
         if (!localOnly(req, res)) return;
+        if (p === '/api/commands') {   // liga/desliga "Executar comando". Só localhost e da nossa página (localOnly), e só JSON
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (typeof d?.allow !== 'boolean') return send(res, 400, { erro: 'pedido inválido' });
+          allowCommands(d.allow); console.log(`[comando] executar comandos: ${d.allow ? 'ligado' : 'desligado'}`);
+          return send(res, 200, { ok: true, allow: commandsAllowed() });
+        }
         if (p === '/api/n4' || p === '/api/n4/display' || p === '/api/n4/mock/event') {   // MiraBox N4: ligar/desligar, brilho/LEDs/repouso, evento no aparelho virtual
           if (!needType(req, res, /^application\/json/i)) return;
           let d: any; try { d = await readJson(req, 1000); if (d === null || typeof d !== 'object') throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
@@ -468,6 +490,14 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const ev = d200Event(d);
           if (!ev) return send(res, 400, { erro: 'evento inválido' });
           return d200?.inject(ev) ? send(res, 200, { ok: true }) : send(res, 404, { erro: 'dispositivo indisponível' });
+        }
+        if (p === '/api/background/plate') {   // placas atrás de textos e widgets sobre o fundo: 0 (transparente) a 75 %
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (!PLATES.includes(d?.value)) return send(res, 400, { erro: 'pedido inválido' });
+          if (d.value) store.cfg.plate = d.value; else delete store.cfg.plate;
+          for (const pg of store.cfg.pages) pg.buttons.forEach((b, i) => { b.imgrev++; invalidateRaw(pg.id, i); });
+          store.bumpAll(); store.save(); return send(res, 200, { ok: true });
         }
         if ((p === '/api/background' || p === '/api/background/clear') && ws.id === 'd200') return send(res, 400, { erro: 'este aparelho ainda não mostra fundo' });
         if (p === '/api/background' || p === '/api/background/clear') {   // fundo atrás dos botões: enviar (corpo = imagem, GIF ou quadros de vídeo) ou tirar; ?page=<id> (sem = todas as páginas)
@@ -529,7 +559,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
               const mine = new Set(store.rectSlots(moving.from, moving.sp.c, moving.sp.r));
               for (const s of store.rectSlots(moving.to, moving.sp.c, moving.sp.r)) {   // o retângulo de destino só pode ter botões vazios e sem outro botão juntado
                 if (mine.has(s)) continue; const bt = pg.buttons[s]!;
-                if (bt.action || bt.label || bt.image) return send(res, 400, { erro: 'o destino do botão juntado precisa estar vazio' });
+                if (bt.action || bt.label || bt.image || bt.bg) return send(res, 400, { erro: 'o destino do botão juntado precisa estar vazio' });
                 if (store.spanOf(pg.id, s).c > 1 || store.spanOf(pg.id, s).r > 1) return send(res, 400, { erro: 'o destino cruza outro botão juntado' });
               }
               [pg.buttons[a], pg.buttons[b]] = [pg.buttons[b]!, pg.buttons[a]!];
@@ -555,6 +585,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!needType(req, res, /application\/json/i)) return;
           let parsed: ReturnType<typeof parseBackup>;
           try { parsed = parseBackup(await readJson(req, 300 * 1024 * 1024), store.slots, store.layout); rebaseIds(parsed.cfg, parsed.files, store.idBase); } catch (e) { return send(res, 400, { erro: e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'arquivo de backup inválido' }); }
+          const removed = url.searchParams.get('commands') === 'keep' ? 0 : stripCommands(parsed.cfg);   // comandos só entram com a confirmação de quem importa
           const asNew = url.searchParams.get('mode') === 'new', sc = store.settings.screen, bs = parsed.settings as Record<string, unknown>;
           const okFields = parseSettings({ font: bs.font, status: bs.status, ...(bs.lang !== undefined && !store.layout ? { lang: bs.lang } : {}) }, store.settings), grid = (v: unknown, cur: number) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 12 ? (v as number) : cur);
           const base = { ...(typeof okFields === 'string' ? store.settings : okFields), cols: grid(bs.cols, store.settings.cols), rows: grid(bs.rows, store.settings.rows) };
@@ -571,7 +602,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           } else { store.replaceConfig(fitted.cfg); store.setSettings({ ...fitted.settings, screen: sc }); }
           const used = profiles.usedImages();   // imagens de TODOS os perfis (a limpeza de sobras não apaga as dos outros)
           try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }
-          return send(res, 200, { ok: true, pages: fitted.cfg.pages.length, moved: fitted.moved, grid: `${fitted.settings.cols}x${fitted.settings.rows}`, profile: profiles.active.name, mode: asNew ? 'new' : 'replace', from: parsed.profile });
+          return send(res, 200, { ok: true, pages: fitted.cfg.pages.length, moved: fitted.moved, removedCommands: removed, grid: `${fitted.settings.cols}x${fitted.settings.rows}`, profile: profiles.active.name, mode: asNew ? 'new' : 'replace', from: parsed.profile });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/favicon')) {   // ação "Abrir um site": baixa o ícone do próprio site (favicon.ts) e o usa como imagem do botão
           const k = ids(p, '/api/button/', '/favicon'); if (!k) return send(res, 404, { erro: '?' });
@@ -617,6 +648,16 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const b = store.getButton(pid, i)!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
           store.bumpSlot(pid, i);
           store.save(); if (old && old !== name) fs.rmSync(path.join(UPLOADS, old), { force: true });
+          return send(res, 200, { ok: true });
+        }
+        if (p.startsWith('/api/button/') && p.endsWith('/bg')) {   // imagem de fundo só deste botão (ESP e D200); tirar: PUT do botão com clearBg
+          const k = ids(p, '/api/button/', '/bg'); if (!k) return send(res, 404, { erro: '?' });
+          if (!needType(req, res, /^application\/octet-stream/i)) return;
+          if (store.knobs) return send(res, 400, { erro: 'no N4 o fundo fica nas configurações do aparelho' });
+          let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
+          if (isGif(body) || body.toString('latin1', 0, 4) === 'DKBG') return send(res, 400, { erro: 'o fundo do botão é uma imagem parada (JPEG ou PNG)' });
+          let file: string; try { file = await saveBackground(body); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
+          const b = store.getButton(k[0], k[1])!; b.bg = file; b.imgrev++; invalidateRaw(k[0], k[1]); store.cfg.rev++; store.bumpSlot(k[0], k[1]); store.save();
           return send(res, 200, { ok: true });
         }
         if (p === '/api/block' || p.startsWith('/api/block/')) {   // bloco pronto (botão juntado já configurado) a partir de um botão vazio
@@ -858,8 +899,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         let color = 'color' in d ? d.color : b.color; color = typeof color === 'string' && hexRgb(color) ? color : null;
         if (!isDeepStrictEqual(act, b.action) || color !== b.color || (!DEFAULT_NAMES && !lbl !== !b.label)) imgChanged = true;   // título que aparece/some muda a faixa e o tamanho do ícone
         if (pyBool(d.clearImage) && b.image) { fs.rmSync(path.join(UPLOADS, b.image), { force: true }); b.image = null; imgChanged = true; }
+        if (pyBool(d.clearBg) && b.bg) { delete b.bg; imgChanged = true; }
         if (pos !== b.labelPos) imgChanged = true;
-        if (pos && (lbl || act || b.image)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
+        if (pos && (lbl || act || b.image || b.bg)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
         b.label = lbl; b.action = act; b.color = color; if (alt) b.alt = alt; else delete b.alt;
         if (imgChanged) b.imgrev++;
         if (imgChanged) store.bumpSlot(pid, i);

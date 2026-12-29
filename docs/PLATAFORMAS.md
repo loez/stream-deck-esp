@@ -21,6 +21,7 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 | Importar do Ulanzi Studio | `~/Library/Application Support/Ulanzi/...` | `%APPDATA%\Ulanzi\...` | (não existe) |
 | Anúncio mDNS para a placa | `dns-sd` (no app) | `bonjour-service` (JS, no servidor) | `bonjour-service` (JS, no servidor) |
 | Bateria, brilho e apagar a tela **da placa** | igual | igual | igual |
+| [Executar comando](COMANDOS.md) | shell de login (`-lc`) | `cmd.exe` (`.ps1` pelo PowerShell) | shell de login (`-lc`) |
 
 **"Cmd" vira Ctrl** fora do Mac (`cmd+c` copia nos três). `option` vira Alt.
 

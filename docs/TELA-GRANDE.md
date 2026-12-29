@@ -38,5 +38,12 @@ O app só aparece quando está tocando. O campo sugere os apps com som agora.
 ## Ícone do site
 No botão **Abrir um site**, o botão **Ícone do site** baixa o ícone direto do site digitado (`apple-touch-icon`, `icon` ou `/favicon.ico`, SVG/PNG antes de ICO) e o centraliza no botão (fundo claro se o logo for escuro). Nada passa por serviço de terceiros: o único pedido vai ao próprio site. `npm run test:favicon`.
 
+## Fundo por botão
+Placas ESP e D200/D200H. No painel do botão, **Imagem de fundo…** escolhe uma imagem parada (JPEG, PNG etc., até 25 MB; GIF e vídeo não) e recorta na proporção dele (botão juntado e janela larga do D200 inclusive). Cada botão tem a sua; ela vale mais que o fundo da página. **Tirar o fundo**, a lixeira ou a tecla Delete removem (o arquivo é apagado quando nenhum botão ou perfil o usa). Entra no backup.
+
+Sobre qualquer fundo (do botão ou da página) não há cartão nem tarja: a imagem aparece inteira, e textos e desenhos ganham sombra. **Cartões e tarjas sobre o fundo** (Configurações > Aparelho e tela) devolve uma placa de 25 a 75% atrás de widgets e dos nomes. Sem fundo, nada muda.
+
+Continuam opacos: capa de álbum, fotos opacas enviadas como ícone, imagens de plugin com fundo próprio e os avisos passageiros. O preenchimento do controle deslizante na placa ESP é desenhado pelo firmware. No modo autônomo, relógio, clima e bateria são desenhados pela própria placa e não mostram o fundo.
+
 ## Testes
 `npm run test:blocks` (barra fixa, blocos, modelos, perfis, mixer, leitura do `pactl`).

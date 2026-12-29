@@ -5,14 +5,14 @@ import path from 'node:path';
 import { createCanvas, ImageData } from '@napi-rs/canvas';
 import type { Canvas, SKRSContext2D } from '@napi-rs/canvas';
 import { renderButton, decodeImageBuffer } from '../render.ts';
-import { labelFit, metrics, textWidth, titleOnTop } from '../fit.ts';
+import { labelFit, metrics, textWidth, titleOnTop, barFor } from '../fit.ts';
 import { levelOf, isAbsolute, cleanApp } from '../slider.ts';
 import { stateOf } from '../state.ts';
 import { hooks } from '../hooks.ts';
 import { tr } from '../i18n.ts';
 import { UPLOADS } from '../env.ts';
 import { CTL, controlOf } from '../layout.ts';
-import { PLATE, textShadow } from '../card.ts';
+import { PLATE, textShadow, outlined, plateColor } from '../card.ts';
 import { bgOf, bgSource, crop, n4Rect, N4_ART } from '../background.ts';
 import type { Store, Button } from '../config.ts';
 import type { Raster } from '../resample.ts';
@@ -44,19 +44,19 @@ export function toCanvas(r: Raster): Canvas {
 /** Faixa do nome (igual à que a placa ESP desenha e à prévia). `k` = escala. */
 export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: number, k = 1, over = false): void {
   const tb = store.boxOf(pid, slot), b = store.getButton(pid, slot); if (!b) return;
-  const { text, fs: px } = labelFit(b, (id) => store.getPage(id)?.name, tb); if (!text) return;
-  const { w: W, h: H, bar } = tb, y0 = titleOnTop(b, (id) => store.getPage(id)?.name) ? 0 : H - bar, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
-  o.save(); o.fillStyle = over ? PLATE : 'rgba(0,0,0,0.549)'; o.fillRect(0, y0 * k, W * k, bar * k); if (over) textShadow(o);
+  const fit = labelFit(b, (id) => store.getPage(id)?.name, tb), { text, fs: px } = fit; if (!text) return;
+  const { w: W, h: H } = tb, bar = fit.bar ?? tb.bar, y0 = titleOnTop(b, (id) => store.getPage(id)?.name) ? 0 : H - bar, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
+  o.save(); o.fillStyle = over ? plateColor(store.cfg.plate ?? 0) : 'rgba(0,0,0,0.549)'; o.fillRect(0, y0 * k, W * k, bar * k); if (over) textShadow(o);
   let y = y0 * k + Math.floor((bar * k - lh * lines.length) / 2);
   o.fillStyle = '#fff'; o.font = `${px * k}px ${FONT}`; o.textBaseline = 'alphabetic'; o.textAlign = 'left';
-  for (const ln of lines) { o.fillText(ln, (W * k - textWidth(ln, px * k)) / 2, y + asc); y += lh; }
+  for (const ln of lines) { const x = (W * k - textWidth(ln, px * k)) / 2; if (over) outlined(o, ln, x, y + asc, k); else o.fillText(ln, x, y + asc); y += lh; }
   o.restore();
 }
 
 /** Bolinha de estado (para os quadros de GIF, que não passam pelo renderButton). */
 export function drawStateDot(o: SKRSContext2D, store: Store, pid: number, slot: number, W: number, H: number, over = false): void {
   const st = stateOf(store.getButton(pid, slot)?.action); if (!st) return;
-  const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, b = store.getButton(pid, slot)!, cy = (titleOnTop(b, (id) => store.getPage(id)?.name) ? store.boxOf(pid, slot).bar : 0) + r + 3;
+  const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, b = store.getButton(pid, slot)!, cy = (titleOnTop(b, (id) => store.getPage(id)?.name) ? barFor(b, store.boxOf(pid, slot)) : 0) + r + 3;
   if (st === 'off') { o.save(); if (over) o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); o.restore(); }
   o.beginPath(); o.arc(cx, cy, r, 0, 7); o.fillStyle = st === 'on' ? '#35d07f' : st === 'alert' ? '#ff5c5c' : '#8b8d98'; o.fill();
 }
@@ -109,7 +109,7 @@ async function knobView(store: Store, pid: number, i: number, W: number, H: numb
   if (under) o.drawImage(under, 0, 0, W, H); else { o.fillStyle = BG; o.fillRect(0, 0, W, H); }
   const dial = store.getButton(pid, CTL.dial + i), press = store.getButton(pid, CTL.dialPress + i);
   if (isBlank(dial) && !press?.action && !press?.label) return cv;
-  if (under) { o.fillStyle = PLATE; o.fillRect(0, 0, W, H); textShadow(o); }   // o texto continua legível sobre qualquer fundo
+  if (under) { o.fillStyle = plateColor(store.cfg.plate ?? 0); o.fillRect(0, 0, W, H); textShadow(o); }   // sombra: o texto continua legível sobre qualquer fundo
   const a = dial?.action, st = stateOf(press?.action) ?? stateOf(a), muted = st === 'alert';
   const color = hex(muted ? ALERT : rgbOf(dial?.color) ?? ACCENT);
   o.textBaseline = 'middle'; o.textAlign = 'center';

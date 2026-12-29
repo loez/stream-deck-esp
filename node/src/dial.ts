@@ -1,6 +1,7 @@
 // Giro de um knob (MiraBox N4 Pro). O knob guarda no slot de giro (48..55) uma ação `slider` (volume, volume de app, brilho, linha do tempo), `rotate` (uma ação por sentido, ou um modo
 // pronto: trocar de página / brilho do aparelho) ou `plugin`. Apertar o knob é um botão comum (slot 56..63), tratado como tecla.
 import { execStep } from './actions.ts';
+import { runKnobCommand } from './command.ts';
 import type { Action, Store } from './config.ts';
 import { controlOf, hasKnobs } from './layout.ts';
 import { nudge, isAbsolute } from './slider.ts';
@@ -10,7 +11,7 @@ import { tr } from './i18n.ts';
 import type { DisplayPrefs } from './n4/prefs.ts';
 
 export const DIAL_TYPES = ['slider', 'rotate', 'plugin'] as const;   // tipos de ação aceitos num knob (slot 48..55)
-export const ROTATE_MODES = ['pages', 'deckBrightness'] as const;
+export const ROTATE_MODES = ['pages', 'deckBrightness', 'command'] as const;
 export const DECK_STEP = 5;   // % de brilho do aparelho por passo
 export type TurnResult = { text?: string; level?: number; err: string };   // level: 0..1000 (como levelOf do slider); err '' = deu certo
 
@@ -58,6 +59,11 @@ export async function turn(store: Store, pid: number, slot: number, delta: numbe
       return { text: tr('Brilho {n}%', { n: got }), level: got * 10, err: got === want ? '' : 'o brilho não mudou' };
     }
     const step = own ?? (act[side] as Action | null);
+    // comando no giro: roda uma vez por rajada, com os passos em %d (não um processo por passo)
+    const script: string | ((steps: number) => string) | null = !own && act.mode === 'command' ? String(act.command ?? '')
+      : step?.type !== 'command' ? null
+      : (steps: number) => { const s = ((held ? act[steps > 0 ? 'holdRight' : 'holdLeft'] : null) ?? act[steps > 0 ? 'right' : 'left']) as Action | null; return s?.type === 'command' ? String(s.down ?? '') : ''; };
+    if (script !== null) { const [ok, msg] = await runKnobCommand(store.getButton(pid, slot)!, script, Math.trunc(delta)); return { err: ok ? '' : msg }; }   // sem o corte de ±20: os passos acumulados vão todos em %d
     if (!step) return { err: 'nada configurado para este sentido' };
     return await inOrder(k, async () => {
       for (let i = 0; i < Math.abs(n); i++) { const [ok, msg] = await execStep(step, { store, btn: [pid, slot] }); if (!ok) return { err: msg }; }

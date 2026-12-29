@@ -24,7 +24,7 @@ export const LABEL_MAX = 30, MAX_PAGES = 20, PAGE_NAME_MAX = 20;
 export type Action = { type: string; [k: string]: any };
 export type Button = { label: string; action: Action | null; alt?: Action | null;   // alt: ação ao SEGURAR o botão na placa
    color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number };
-   labelPos?: 'top' };   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1. labelPos: título em cima (ausente = embaixo, o padrão)
+   labelPos?: 'top'; bg?: string };   // bg: imagem de fundo própria do botão (arquivo em uploads/; background.ts)   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1. labelPos: título em cima (ausente = embaixo, o padrão)
 /** Um botão como a placa o desenha: retângulo em pixels e índice da placa (linha*colunas + coluna) do canto superior esquerdo. */
 export type Tile = { pid: number; slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };   // pid: a página dona do botão (a atual, ou a barra fixa)
 /** Fundo atrás dos botões (background.ts). file '' = esta página não usa fundo, mesmo havendo um para todas. area só vale no N4. */
@@ -36,7 +36,7 @@ export const DOCK_POS = ['bottom', 'top', 'left', 'right'] as const;
 export type DockPos = typeof DOCK_POS[number];
 /** Barra fixa: uma linha (embaixo/em cima) ou coluna (esquerda/direita) da grade que mostra sempre os botões da página `id`, em qualquer página. */
 export type Dock = { id: number; pos: DockPos };
-export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock; home?: number; bg?: Background };   // home: página principal escolhida (ausente = a primeira)   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
+export type Config = { rev: number; next_id: number; current: number; pages: Page[]; autoswitch?: boolean; stride?: number; dock?: Dock; home?: number; bg?: Background; plate?: number };   // plate: opacidade (%) das placas sobre o fundo (ausente = 0, transparente)   // home: página principal escolhida (ausente = a primeira)   // stride: colunas da grade virtual (ausente = 4, formato antigo)   // autoswitch: false desliga a troca automática
 
 export const emptyButton = (): Button => ({ label: '', action: null, color: null, image: null, imgrev: 1 });
 export const newPage = (id: number, name: string, slots: number): Page => ({ id, name, buttons: Array.from({ length: slots }, emptyButton) });
@@ -80,7 +80,7 @@ export function rebaseIds(cfg: Config, files: Record<string, Buffer>, idBase: nu
       if (b.image && old[b.image]) { const n = `p${pg.id}_b${slot}_${Date.now()}${seq++}${path.extname(b.image)}`; files[n] = old[b.image]!; b.image = n; }
     });
   }
-  for (const f of [cfg.bg?.file, ...cfg.pages.map((p) => p.bg?.file)]) if (f && old[f]) files[f] = old[f]!;   // os fundos guardam o nome
+  for (const f of [cfg.bg?.file, ...cfg.pages.flatMap((p) => [p.bg?.file, ...p.buttons.map((b) => b.bg)])]) if (f && old[f]) files[f] = old[f]!;   // os fundos guardam o nome
   cfg.current = to(cfg.current); if (cfg.home !== undefined) cfg.home = to(cfg.home); if (cfg.dock) cfg.dock = { ...cfg.dock, id: to(cfg.dock.id) };
   cfg.next_id = idBase + 1 + cfg.pages.length;
   return true;
@@ -234,7 +234,7 @@ export class Store {
     const horiz = d.pos === 'bottom' || d.pos === 'top';
     for (let j = 0; j < cells.length; j++) {
       const cell = cells[j]!, sp = useSpans ? this.spanOf(pg.id, cell.slot) : { c: 1, r: 1 }, along = horiz ? sp.c : sp.r, n = Math.min(Math.max(1, along), cells.length - j);   // não passa do fim da barra
-      let free = true; for (let q = 1; q < n; q++) { const b = pg.buttons[cells[j + q]!.slot]; if (b && (b.action || b.image || b.label || b.color)) free = false; }   // células cobertas por um botão juntado são ignoradas; se alguma tiver conteúdo (grade mudou), mostra 1x1
+      let free = true; for (let q = 1; q < n; q++) { const b = pg.buttons[cells[j + q]!.slot]; if (b && (b.action || b.image || b.label || b.color || b.bg)) free = false; }   // células cobertas por um botão juntado são ignoradas; se alguma tiver conteúdo (grade mudou), mostra 1x1
       const len = free ? n : 1, c = horiz ? len : 1, r = horiz ? 1 : len, col = cell.k % g.cols, row = Math.floor(cell.k / g.cols), tb = tileBox(g, c, r);
       out.push({ pid: pg.id, slot: cell.slot, i: cell.k, c, r, x: MARGIN_X + col * (g.w + GAP), y: g.top + row * (g.h + GAP), w: tb.w, h: tb.h });
       j += len - 1;
@@ -293,7 +293,7 @@ export class Store {
       if (i === slot) continue; const sp = this.spanOf(pid, i); if (sp.c === 1 && sp.r === 1) continue;
       if (this.rectSlots(i, sp.c, sp.r).some((x) => mine.has(x))) return 'cruza outro botão juntado: separe-o primeiro';
     }
-    const busy = this.rectSlots(slot, c, r).filter((x) => { const b = pg.buttons[x]!; return !!(b.action || b.image || (b.label && b.label.trim()) || b.color); });
+    const busy = this.rectSlots(slot, c, r).filter((x) => { const b = pg.buttons[x]!; return !!(b.action || b.image || (b.label && b.label.trim()) || b.color || b.bg); });
     if (busy.length) return busy.length === 1 ? 'só dá para juntar botões vazios: um dos botões tem conteúdo (limpe-o primeiro)' : `só dá para juntar botões vazios: ${busy.length} dos botões têm conteúdo (limpe-os primeiro)`;
     pg.buttons[slot]!.span = { c, r }; return null;
   }

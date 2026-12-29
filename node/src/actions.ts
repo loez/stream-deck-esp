@@ -14,9 +14,10 @@ import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts
 import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
 import { notifPress, openHistory } from './notify.ts';
 import { pyBool, pyInt, pyStr, slice, sleep, strip } from './util.ts';
+import { runCommandAction, commandsAllowed, DISABLED, COMMAND_MAX, FILE_MAX } from './command.ts';
 
 export type Result = [boolean, string];
-export type Ctx = { store: Store; btn?: [number, number] };
+export type Ctx = { store: Store; btn?: [number, number]; onRelease?: (up: () => void) => void; wait?: boolean };   // onRelease: a tecla tem soltar de verdade; wait: passo de sequência
 type ActionFn = (a: Action, ctx: Ctx) => Promise<Result>;
 
 /** Erro de validação com mensagem para o usuário (ValueError do Python). */
@@ -69,6 +70,8 @@ export const ACTIONS: Record<string, ActionFn> = {
     if (t === null || !ctx.store.getPage(t)) return [false, 'a pasta não existe mais'];
     ctx.store.switchTo(t); return [true, 'ok'];
   },
+  /** Comando do usuário no interpretador do sistema (command.ts). Só roda com a permissão ligada nas configurações. */
+  async command(a, ctx) { return runCommandAction(a, ctx); },
   async url(a) {
     let u = strip(String(a.url ?? ''));
     if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) { if (u.includes('.') && !u.includes(' ')) u = 'https://' + u; else return [false, 'endereço inválido']; }
@@ -96,6 +99,7 @@ export const ACTIONS: Record<string, ActionFn> = {
   async multi(a, ctx) {
     const steps: Action[] = a.steps || [], mode = a.mode ?? 'seq', n = steps.length;
     if (!n) return [false, 'sequência vazia'];
+    if (!commandsAllowed() && steps.some((s) => s.type === 'command')) return [false, DISABLED];   // nada da sequência roda pela metade
     if (mode === 'par') {
       const results: (Result | null)[] = Array(n).fill(null);
       const all = Promise.all(steps.map(async (s, k) => { results[k] = await execStep(s, ctx); }));
@@ -115,7 +119,7 @@ export const ACTIONS: Record<string, ActionFn> = {
     void (async () => {   // em sequência: segundo plano; para no primeiro erro (a menos que "continuar")
       for (const st of steps) {
         if (st.type === 'delay') { await sleep(Math.max(0, Math.min(10_000, pyInt(st.ms ?? 0) ?? 0))); continue; }
-        const [ok, msg] = await execStep(st, ctx);
+        const [ok, msg] = await execStep(st, { ...ctx, wait: true });
         if (!ok) { console.log(`[multi] passo ${st.type} falhou: ${msg}`); if (!keep) return; }
       }
     })();
@@ -204,6 +208,17 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (!PAGE_OPS.includes(A.op) && A.op !== 'up') throw new ValueError('operação de página inválida');   // 'up' fica fora de PAGE_OPS (lista enviada à página, igual à do servidor Python)
     out.op = A.op;
     if (out.op === 'goto') { const p = pyInt(A.page); if (p === null) throw new ValueError('escolha a página de destino'); out.page = p; }
+  } else if (t === 'command') {
+    const text = (v: unknown, max: number): string => {
+      const s = strip(pyStr(v ?? ''));
+      if (s.length > max) throw new ValueError('comando longo demais');
+      if (/[\x00\r\n]/.test(s)) throw new ValueError('o comando precisa estar numa linha só');
+      return s;
+    };
+    out.down = text(A.down, COMMAND_MAX);
+    if (!out.down) throw new ValueError('digite o comando');
+    const file = text(A.file, FILE_MAX); if (file) out.file = file;
+    if (!nested) { const up = text(A.up, COMMAND_MAX); if (up) out.up = up; if (pyBool(A.show)) out.show = true; }   // passo de sequência: sem "soltar" nem texto na tecla
   } else if (t === 'url') {
     out.url = slice(strip(pyStr('url' in A ? A.url : '')), 0, 500);
     if (!out.url) throw new ValueError('digite o endereço do site');
@@ -241,6 +256,12 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
       const c = v === null ? null : cleanAction(v, true);
       if (c !== null || side === 'left' || side === 'right') out[side] = c;
     }
+    if (out.mode === 'command') {
+      out.command = strip(pyStr(A.command ?? ''));
+      if (!out.command) throw new ValueError('digite o comando');
+      if ((out.command as string).length > COMMAND_MAX) throw new ValueError('comando longo demais');
+      if (/[\x00\r\n]/.test(out.command as string)) throw new ValueError('o comando precisa estar numa linha só');
+    }
     if (!out.mode && !out.left && !out.right && !out.holdLeft && !out.holdRight) throw new ValueError('escolha o que o knob faz ao girar');
   } else if (t === 'resources') {
     if (nested) throw new ValueError('o monitor de recursos não pode ser um passo de sequência');
@@ -262,12 +283,12 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
 /** Ações que não fazem sentido ao segurar o botão (precisam do toque ou do arrasto normal, ou cuidam do próprio botão). */
 export const NO_HOLD = ['slider', 'folder', 'widget', 'resources', 'rotate'];
 /** hold = o botão foi SEGURADO na placa: executa a ação alternativa, se o botão tiver uma; senão, a normal (segurar nunca fica pior que tocar). */
-export async function runAction(store: Store, pid: number, i: number, hold = false): Promise<Result> {
+export async function runAction(store: Store, pid: number, i: number, hold = false, onRelease?: Ctx['onRelease']): Promise<Result> {
   const b = store.getButton(pid, i);
   if (!b) return [false, 'botão inexistente'];
   const act = hold && b.alt ? b.alt : b.action;
   if (!act) return [false, 'botão sem ação'];
-  const r = await execStep(act, { store, btn: [pid, i] }); hooks.stateKick?.(); return r;
+  const r = await execStep(act, { store, btn: [pid, i], ...(onRelease ? { onRelease } : {}) }); hooks.stateKick?.(); return r;
 }
 
 const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
@@ -276,6 +297,7 @@ export function toastFor(store: Store, pid: number, i: number, ok: boolean, msg:
   const b = store.getButton(pid, i), name = slice(effectiveLabel(b!, (id) => store.getPage(id)?.name).split(/\s+/).filter(Boolean).join(' '), 0, 22), t = b?.action?.type ?? '';
   msg = tr(msg);
   if (t === 'slider') return ok ? `${name}: ${msg}` : slice(`${name}: ${msg}`, 0, 70);
+  if (t === 'command' && ok) return slice(`${name}: ${msg}`, 0, 70);   // "ok" ou "executando…"
   if (t === 'resources') return ok ? slice(msg, 0, 90) : slice(`${name}: ${msg}`, 0, 70);   // os números lidos valem por si
   if (t === 'plugin') return ok ? (msg && msg !== 'ok' ? slice(sanitizeGlyphs(msg), 0, 90) : `${name}: ok`) : slice(`${name}: ${msg}`, 0, 70);   // o toast do plugin vale por si (sem o nome na frente)
   if (ok && t === 'multi') return slice(`${name}: ${msg}`, 0, 70);   // o modo informa o que aconteceu ("passo 2/3", "4 ações ao mesmo tempo"...)

@@ -195,7 +195,7 @@
     <div class="modal-head"><span data-i18n>Configurações</span><button class="iconbtn" id="set_close" title="Fechar"><span id="set_closeic"></span></button></div>
     <div class="tabs2"><button class="tab2 on" data-tab="board" data-i18n>Placa e tela</button><button class="tab2" data-tab="auto" data-i18n>Modo autônomo</button><button class="tab2" data-tab="plugins" data-i18n>Plugins de Terceiros</button><button class="tab2" data-tab="notif" data-i18n>Notificações</button><button class="tab2" data-tab="profiles" data-i18n>Perfis</button><button class="tab2" data-tab="backup" data-i18n>Backup</button></div>
     <div class="modal-body">
-      <div id="set_board"><div class="gridbar" id="gridbar"></div></div>
+      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div></div>
       <div id="set_auto" hidden></div>
       <div id="set_plugins" hidden></div>
       <div id="set_notif" hidden></div>
@@ -231,7 +231,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>
 const typeKey = (a) => !a ? 'none' : (a.type === 'page' && a.op === 'goto') ? 'goto' : a.type;   // "ir para uma página" tem opção própria (é page + op goto)
 const OPNAME = { up: 'Voltar à página de origem da pasta', next: 'Próxima página', prev: 'Página anterior', home: 'Início (página principal)', back: 'Voltar (página anterior visitada)', goto: 'Ir para uma página (pasta)…' };
 const MEDIA = { playpause: 'Play / Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
-const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas' };
+const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas', command: 'Executar comando' };
 const SL_MODES = { volume: 'Volume do sistema', appvolume: 'Volume de um app (Spotify, Discord…)', brightness: 'Brilho da tela', scrub: 'Linha do tempo (passos de tecla)' };
 let audioAppsList = [], audioAppsAsked = false;   // apps com som agora (GET /api/audio-apps): sugestões do campo "Aplicativo" do volume por app
 const slApps = () => {
@@ -245,7 +245,7 @@ const RES_LAYOUT = { auto: 'Automática (pelo formato do botão)', line: 'Em lin
 const TYPES = Object.assign({ none: 'Nada' }, STEP_TYPES, { folder: 'Subpasta', multi: 'Várias ações em sequência', resources: 'Monitor de Recursos', slider: 'Controle deslizante', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT', widget: 'Relógio / Clima', plugin: 'Plugins de Terceiros' });
 const TYPES_HOLD = Object.assign({ none: 'Nada (segurar = tocar)' }, STEP_TYPES, { multi: 'Várias ações em sequência', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT' });
 let pluginsInfo = { enabled: false, plugins: [] }, lastRev = null, frontNow = null, autoInfo = { enabled: true, on: false };
-const DEFAULTS = { none: () => null, goto: () => ({ type: 'page', op: 'goto', page: '' }), app: () => ({ type: 'app', app: '', path: '' }), quitapp: () => ({ type: 'quitapp', app: '', path: '' }), folder: () => ({ type: 'folder' }), url: () => ({ type: 'url', url: '' }), hotkey: () => ({ type: 'hotkey', keys: '' }), text: () => ({ type: 'text', text: '', enter: false }),
+const DEFAULTS = { command: () => ({ type: 'command', down: '' }), none: () => null, goto: () => ({ type: 'page', op: 'goto', page: '' }), app: () => ({ type: 'app', app: '', path: '' }), quitapp: () => ({ type: 'quitapp', app: '', path: '' }), folder: () => ({ type: 'folder' }), url: () => ({ type: 'url', url: '' }), hotkey: () => ({ type: 'hotkey', keys: '' }), text: () => ({ type: 'text', text: '', enter: false }),
   plugin: () => ({ type: 'plugin' }), resources: () => ({ type: 'resources', res: 'all' }), slider: () => ({ type: 'slider', mode: 'volume' }), webhook: () => ({ type: 'webhook', url: '', method: 'GET' }), homeassistant: () => ({ type: 'homeassistant', url: '', token: '', domain: 'light', service: 'toggle', entity: '' }), mqtt: () => ({ type: 'mqtt', host: '', port: 1883, topic: '', payload: '' }), widget: () => ({ type: 'widget', kind: 'clock' }), media: () => ({ type: 'media', key: 'playpause' }), page: () => ({ type: 'page', op: 'next' }), delay: () => ({ type: 'delay', ms: 500 }), multi: () => ({ type: 'multi', mode: 'seq', keep: false, steps: [{ type: 'app', app: '', path: '' }] }) };
 const MODES = { seq: 'Em sequência (uma após a outra)', par: 'Todas ao mesmo tempo', cycle: 'Alternar (cada toque executa o próximo passo)', random: 'Sorteio (um passo aleatório por toque)' };
 const MODE_LABEL = { seq: 'Passos (executam em ordem)', par: 'Ações (executam todas juntas)', cycle: 'Passos (um por toque, em rodízio)', random: 'Passos (um sorteado a cada toque)' };
@@ -260,6 +260,7 @@ function derive(a) {   // nome padrão (igual ao do servidor, só para o rótulo
     case 'url': try { return new URL(/^[a-z][a-z0-9+.-]*:/i.test(a.url) ? a.url : 'https://' + a.url).hostname.replace(/^www\./, '') || t('Site'); } catch (e) { return t('Site'); }
     case 'hotkey': return (a.keys || '').split('+').filter(Boolean).map(p => HK[p] || (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join(' ') || t('Atalho');
     case 'text': return t('Texto');
+    case 'command': return t('Comando');
     case 'plugin': return t('Plugin');
     case 'webhook': return 'Webhook';
     case 'homeassistant': return 'Home Assistant';
@@ -449,7 +450,7 @@ function dockTilesOf() {   // os botões da barra fixa (juntados só ao longo de
   const dp = dockPage(), cells = dockCells(), out = []; if (!dp) return out;
   for (let j = 0; j < cells.length; j++) {
     const cell = cells[j], sp = spanOf(dp.buttons[cell.slot]), n = Math.min(Math.max(1, dockHoriz() ? sp.c : sp.r), cells.length - j);
-    let free = true; for (let q = 1; q < n; q++) { const b = dp.buttons[cells[j + q].slot]; if (b && (b.action || b.image || b.label || b.color)) free = false; }
+    let free = true; for (let q = 1; q < n; q++) { const b = dp.buttons[cells[j + q].slot]; if (b && (b.action || b.image || b.label || b.color || b.bg)) free = false; }
     const len = free ? n : 1;
     out.push({ slot: cell.slot, col: cell.col, row: cell.row, c: dockHoriz() ? len : 1, r: dockHoriz() ? 1 : len, dock: true });
     j += len - 1;
@@ -512,7 +513,7 @@ function drawTileBar() {
   const bar = $('tilebar'), p = page();
   if (rectSel) {
     const cells = []; for (let rr = 0; rr < rectSel.r; rr++) for (let cc = 0; cc < rectSel.c; cc++) cells.push(rectSel.anchor + rr * st.stride + cc);
-    const busy = cells.filter((x) => { const bb = p.buttons[x]; return bb && (bb.action || bb.image || (bb.label && bb.label.trim()) || bb.color); }).length, ok = !busy;
+    const busy = cells.filter((x) => { const bb = p.buttons[x]; return bb && (bb.action || bb.image || (bb.label && bb.label.trim()) || bb.color || bb.bg); }).length, ok = !busy;
     bar.innerHTML = t('Juntar <b>{c}x{r}</b> células vizinhas num só botão', { c: rectSel.c, r: rectSel.r }) + ' ' + (ok ? t('(todas estão vazias)') : `<span style="color:#ff8a8a">— ${plural(busy, 'só dá para juntar botões vazios: 1 tem conteúdo (limpe-o antes)', 'só dá para juntar botões vazios: {n} têm conteúdo (limpe-os antes)')}</span>`) + ` <button class="primary" id="tb_merge"${ok ? '' : ' disabled'}>${t('Juntar')}</button><button id="tb_cancel">${t('Cancelar')}</button>`;
     $('tb_merge').onclick = async () => { const r = await api('/api/merge/' + p.id, j('POST', { slot: rectSel.anchor, c: rectSel.c, r: rectSel.r })); if (r.erro) return toast(r.erro); const a = rectSel.anchor; rectSel = null; await load(); selectButton(a); toast(t('Botões juntados.')); };
     $('tb_cancel').onclick = () => { rectSel = null; drawGrid(); };
@@ -520,7 +521,7 @@ function drawTileBar() {
     const sp = spanOf(p.buttons[sel]);
     bar.innerHTML = `${t('Botão')} <b>${sp.c}x${sp.r}</b> <button id="tb_split">${t('Separar')}</button>`;
     $('tb_split').onclick = async () => { const r = await api(`/api/unmerge/${p.id}/${sel}`, j('POST')); if (r.erro) return toast(r.erro); await load(); selectButton(sel); toast(t('Botão separado.')); };
-  } else if (sel !== null && !p.dock && BLK && BLK.blocks.length && p.buttons[sel] && !(p.buttons[sel].action || p.buttons[sel].image || (p.buttons[sel].label || '').trim() || p.buttons[sel].color)) {   // botão vazio: blocos prontos (botões juntados já configurados)
+  } else if (sel !== null && !p.dock && BLK && BLK.blocks.length && p.buttons[sel] && !(p.buttons[sel].action || p.buttons[sel].image || (p.buttons[sel].label || '').trim() || p.buttons[sel].color || p.buttons[sel].bg)) {   // botão vazio: blocos prontos (botões juntados já configurados)
     bar.innerHTML = `<span>${t('Dica: Shift+clique em outra célula para juntar botões.')}</span> · ${t('Bloco pronto:')} <select id="tb_block">${BLK.blocks.map(b => `<option value="${b.id}">${esc(b.name)} (${b.c}x${b.r})</option>`).join('')}</select><button id="tb_ins">${t('Inserir')}</button>`;
     const sh = () => { const b = BLK.blocks.find(x => x.id === $('tb_block').value); $('tb_block').title = b ? b.desc : ''; }; $('tb_block').onchange = sh; sh();
     $('tb_ins').onclick = async () => { const at = sel, r = await api(`/api/block/${p.id}/${at}`, j('POST', { id: $('tb_block').value })); if (r.erro) return toast(r.erro); await load(); selectButton(at); toast(t('Bloco inserido.')); };
@@ -602,6 +603,7 @@ const svg = (d, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" 
 const IC = {
   app: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
   url: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>'),
+  command: svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 9l3 3-3 3M13 15h4"/>'),
   hotkey: svg('<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'),
   text: svg('<path d="M5 6h14M12 6v12M9 18h6"/>'),
   media: svg('<path d="M8 5l11 7-11 7z"/>'),
@@ -621,7 +623,7 @@ const IC = {
 const LIB = [
   { name: 'Aplicativos e web', ic: IC.app, items: [
     { name: 'Abrir um aplicativo', ic: IC.app, act: () => DEFAULTS.app() }, { name: 'Fechar um aplicativo', ic: IC.quitapp, act: () => DEFAULTS.quitapp() }, { name: 'Abrir um site', ic: IC.url, act: () => DEFAULTS.url() },
-    { name: 'Atalho de teclado', ic: IC.hotkey, act: () => DEFAULTS.hotkey() }, { name: 'Digitar texto', ic: IC.text, act: () => DEFAULTS.text() } ] },
+    { name: 'Atalho de teclado', ic: IC.hotkey, act: () => DEFAULTS.hotkey() }, { name: 'Digitar texto', ic: IC.text, act: () => DEFAULTS.text() }, { name: 'Executar comando', ic: IC.command, act: () => DEFAULTS.command() } ] },
   { name: 'Mídia e volume', ic: IC.media, items: Object.entries(MEDIA).map(([k, v]) => ({ name: v, ic: k.startsWith('vol') || k === 'mute' ? IC.vol : k.startsWith('bright') ? IC.sun : IC.media, act: () => ({ type: 'media', key: k }), ready: true })) },
   { name: 'Monitor de Recursos', ic: IC.res, items: Object.entries(RES).map(([k, v]) => ({ name: v, ic: IC.res, act: () => ({ type: 'resources', res: k }), ready: true })).concat([{ name: 'Resumo em linha (botão largo)', ic: IC.res, act: () => ({ type: 'resources', res: 'all', layout: 'line' }), ready: true }]) },
   { name: 'Casa inteligente', ic: IC.home, items: [
@@ -711,10 +713,18 @@ function fields(a, path) {
     case 'url': return `<label>${t('Endereço do site')}</label><input type="text" ${f('url')} value="${esc(a.url || '')}" placeholder="github.com/anthropics">`;
     case 'hotkey': return `<label>${t('Atalho')}</label><input type="text" class="hk" readonly ${f('keys')} value="${esc(a.keys || '')}" placeholder="${t('Clique aqui e aperte o atalho (ex.: Cmd+Shift+4)')}"><div class="note">${t('Precisa da permissão de Acessibilidade para o app que roda o servidor.')}</div>`;
     case 'text': return `<label>${t('Texto a digitar')}</label><input type="text" ${f('text')} value="${esc(a.text || '')}" maxlength="500" placeholder="${t('Digitado no app que estiver na frente')}"><label class="chk"><input type="checkbox" ${f('enter')} ${a.enter ? 'checked' : ''}> ${t('apertar Enter no final')}</label><div class="note">${t('Cola o texto (⌘V) e restaura a área de transferência em seguida. Precisa da permissão de Acessibilidade.')}</div>`;
+    case 'command': {   // só no botão (e no "ao segurar") há "ao soltar" e texto na tecla; passo de sequência e lado do knob: só o comando e o arquivo
+      const top = path === 'action' || path === 'alt', inp = (k, label, ph) => `<label>${label}</label><input type="text" ${f(k)} value="${esc(a[k] || '')}" maxlength="${k === 'file' ? 400 : 2000}" placeholder="${ph}" autocomplete="off" autocapitalize="off" spellcheck="false">`;
+      return inp('down', top ? t('Comando ao apertar') : t('Comando'), t('Ex.: echo ola')) + (top ? inp('up', t('Comando ao soltar (opcional)'), '') : '')
+        + inp('file', t('Gravar a saída num arquivo (opcional)'), t('Caminho completo ou começando por ~/'))
+        + (top ? `<label class="chk"><input type="checkbox" ${f('show')} ${a.show ? 'checked' : ''}> ${t('mostrar a saída na tecla')}</label>` : '')
+        + `<div class="note">${t('Roda com as suas permissões, sem janela: no Mac e no Linux no seu shell de login; no Windows no cmd.exe (.bat pode ser chamado pelo nome; .ps1, pelo caminho). Só funciona com "permitir executar comandos" ligado em Configurações.')}</div>`
+        + (top ? `<div class="note">${t('"Ao soltar" roda quando a tecla é solta no N4 e no D200; na placa ESP, logo depois do comando ao apertar.')}</div>` : '');
+    }
     case 'folder': {
       const fp = a.page ? cfg.pages.find(x => x.id === a.page) : null;
       if (!fp) return `<div class="note">${t('A pasta é criada ao salvar. Ela já vem com um botão "Voltar".')}</div>`;
-      const n = fp.buttons.filter((b, i) => i > 0 && (b.action || b.label || b.image)).length;
+      const n = fp.buttons.filter((b, i) => i > 0 && (b.action || b.label || b.image || b.bg)).length;
       return `<label>${t('Conteúdo')}</label><div class="row"><button id="f_open">${t('Abrir o conteúdo da pasta')} · ${plural(n, '1 botão', '{n} botões')} →</button></div>
         <label class="chk"><input type="checkbox" id="f_autoback" ${fp.autoBack ? 'checked' : ''}> ${t('voltar automaticamente à página anterior depois de concluir uma função desta pasta')}</label>
         <div class="note">${t('A pasta já tem um botão "Voltar" e não aparece nas abas: só se chega nela por este botão.')}</div>`;
@@ -798,20 +808,24 @@ function panelCtx() {
     where: `${t('linha')} ${r}, ${t('coluna')} ${c}${spanOf(b).c > 1 || spanOf(b).r > 1 ? `, ${t('juntado')} ${spanOf(b).c}x${spanOf(b).r}` : ''}`,
     types: TYPES, hold: true, holdNote: t('Segurar o botão por cerca de meio segundo na placa executa esta ação no lugar da normal. Na placa, deslizar o dedo para o lado troca de página.'), w: st.geom.w, h: st.geom.h };
 }
+/** Tamanho em pixels da tela do botão (juntado: as células mais os vãos de 6 px). */
+const boxSize = (b, cx) => { const s = st.model ? { c: 1, r: 1 } : spanOf(b); return [cx.w * s.c + 6 * (s.c - 1), cx.h * s.r + 6 * (s.r - 1)]; };
 function drawPanel() {
   if (sel === null || !draft) return emptyPanel();
   const p = page(), a = draft.action, b = p.buttons[sel], cx = panelCtx();
-  if (!a && !pending && !b.image && !(draft.label || '').trim()) {   // botão vazio: nada para configurar (arraste uma ação para ele)
+  if (!a && !pending && !b.image && !b.bg && !(draft.label || '').trim()) {   // botão vazio: nada para configurar (arraste uma ação para ele)
     $('panel').innerHTML = `<div class="empty">${esc(cx.empty)}
-      <div class="row" style="justify-content:center;margin-top:14px"><button id="e_up">${t('Enviar imagem ou GIF…')}</button><button id="e_ic">${t('Escolher um ícone…')}</button><input type="file" id="e_file" accept="image/*" hidden></div><div class="note">${t('Também dá para arrastar um arquivo de imagem/GIF do Finder direto para o botão.')}</div></div>`;
-    $('e_up').onclick = () => $('e_file').click(); $('e_ic').onclick = () => openIconPicker(sel, async () => { await load(); selectButton(sel); toast(t('Ícone aplicado.')); }); $('e_file').onchange = (e) => uploadImage(sel, e.target.files[0]); return;
+      <div class="row" style="justify-content:center;margin-top:14px"><button id="e_up">${t('Enviar imagem ou GIF…')}</button><button id="e_ic">${t('Escolher um ícone…')}</button><input type="file" id="e_file" accept="image/*" hidden></div>${btnBgHtml(b, true)}<div class="note">${t('Também dá para arrastar um arquivo de imagem/GIF do Finder direto para o botão.')}</div></div>`;
+    $('e_up').onclick = () => $('e_file').click(); $('e_ic').onclick = () => openIconPicker(sel, async () => { await load(); selectButton(sel); toast(t('Ícone aplicado.')); }); $('e_file').onchange = (e) => uploadImage(sel, e.target.files[0]);
+    btnBgBind(sel, ...boxSize(b, cx), (text) => { selectButton(sel); toast(text); }); return;
   }
   $('panel').innerHTML = `
     <div class="cfg-head"><span>${esc(actionTitle(a))} <small>· ${esc(p.name)}, ${esc(cx.where)}</small></span><button class="icon" id="b_clear" title="${t('Limpar botão')} (Delete)">${IC.trash}</button></div>
     <div class="cfg-body">
       <div class="cfg-left">
-        <div class="tile" style="width:calc(${cx.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${cx.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && /\.gif$/i.test(b.image) ? devUrl('/api/upload/' + encodeURIComponent(b.image)) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
+        <div class="tile" style="width:calc(${cx.w} * min(var(--k, 0.95), 1) * 1px);height:calc(${cx.h} * min(var(--k, 0.95), 1) * 1px)"><img src="${b.image && !b.bg && /\.gif$/i.test(b.image) ? devUrl('/api/upload/' + encodeURIComponent(b.image)) : imgUrl(p, sel, b)}" alt="">${pending ? `<div class="ghost">${IC[a && a.type] || IC.plug}<small>${t('não salvo')}</small></div>` : ''}</div>
         <div class="row" style="margin-top:10px"><button id="b_up">${t('Enviar imagem ou GIF…')}</button><button id="b_ic">${t('Escolher um ícone…')}</button>${a && a.type === 'url' ? `<button id="b_fav" title="${t('Baixa o ícone direto do site informado (nenhum serviço de terceiros)')}">${t('Ícone do site')}</button>` : ''}${b.image ? `<button id="b_rmimg">${t('Voltar ao ícone')}</button>` : ''}<input type="file" id="f_file" accept="image/*" hidden></div>
+        ${btnBgHtml(b)}
         <small>${b.image ? (/\.gif$/i.test(b.image) ? t('Usando um GIF animado (a placa mostra a animação; a prévia da grade mostra o 1º quadro).') : t('Usando imagem enviada (ocupa o botão todo).')) : t('Ícone sugerido pela ação (do app, da página ou do plugin).')}</small>
         <label>${t('Cor do fundo')}</label>
         <div class="row"><input type="color" id="f_color" value="${draft.color || '#3a3f55'}"><label class="chk" style="margin:0"><input type="checkbox" id="f_auto" ${draft.color ? '' : 'checked'}> ${t('automática')}</label></div>
@@ -829,6 +843,7 @@ function drawPanel() {
       </div>
     </div>`;
   bindFields(); bindStruct(); bindPlugin(); bindFolder(); bindHome();
+  btnBgBind(sel, ...boxSize(b, cx), (text) => { drawPanel(); msg(text, 'ok'); });
   $('f_label').oninput = () => { draft.label = $('f_label').value; fitCheck(); }; fitCheck();
   $('f_pos').onchange = () => { draft.labelPos = $('f_pos').value === 'top' ? 'top' : undefined; };
   $('f_color').oninput = () => { $('f_auto').checked = false; draft.color = $('f_color').value; };
@@ -851,9 +866,9 @@ function drawPanel() {
   };
   $('b_clear').onclick = async () => {
     const sv = page().buttons[sel]?.action;   // o que está SALVO: o rascunho pode já ter outro tipo
-    const fp = sv && sv.type === 'folder' && sv.page ? cfg.pages.find(x => x.id === sv.page) : null, n = fp ? fp.buttons.filter((x, i) => i > 0 && (x.action || x.label || x.image)).length : 0;
+    const fp = sv && sv.type === 'folder' && sv.page ? cfg.pages.find(x => x.id === sv.page) : null, n = fp ? fp.buttons.filter((x, i) => i > 0 && (x.action || x.label || x.image || x.bg)).length : 0;
     if (n && !confirm(t('Apagar a subpasta e os {n} botões dela? Isso não pode ser desfeito.', { n }))) return;
-    draft = { label: '', color: null, action: null }; const r = await save({ clearImage: true }); drawPanel(); if (r.erro) toast(r.erro); else toast(t('Botão limpo.')); };
+    draft = { label: '', color: null, action: null }; const r = await save({ clearImage: true, clearBg: true }); drawPanel(); if (r.erro) toast(r.erro); else toast(t('Botão limpo.')); };
 }
 // Campos (dentro de #fields): atualizam o rascunho sem redesenhar (não perde o foco); selects marcados com data-rr redesenham os campos.
 function bindFields() {
@@ -1000,11 +1015,18 @@ function closeSettings() { $('settings').hidden = true; }
 function setTab(t) {
   document.querySelectorAll('.tab2[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif'; $('set_profiles').hidden = t !== 'profiles';
+  if (t === 'board') drawCommandBox();
   if (t === 'notif') drawNotifPane();
   if (t === 'plugins') drawPluginsPane();
   if (t === 'backup') drawBackupPane();
   if (t === 'profiles') drawProfilesPane();
   if (t === 'auto') drawAutoPane();
+}
+// ---------- "Executar comando": permissão deste computador (desligada por padrão; fora dos perfis e do backup)
+async function drawCommandBox() {
+  const r = await api('/api/commands').catch(() => null); if (!r) return;
+  $('set_cmd').innerHTML = `<label class="chk"><input type="checkbox" id="cmd_allow" ${r.allow ? 'checked' : ''}> ${t('permitir executar comandos')}</label><div class="note">${t('Ligado, os botões com "Executar comando" rodam programas neste computador com as suas permissões. Ligue só se você conhece os comandos de todos os seus botões. Vale para todos os aparelhos.')}</div>`;
+  $('cmd_allow').onchange = async () => { const x = await api('/api/commands', j('POST', { allow: $('cmd_allow').checked })); if (x.erro) toast(x.erro); drawCommandBox(); };
 }
 // ---------- Notificações do navegador: token da extensão do Chrome e lista dos avisos recebidos
 async function drawNotifPane() {
@@ -1036,6 +1058,8 @@ async function drawProfilesPane() {
   box.querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => { if (!confirm(t('Apagar este perfil e as páginas dele?'))) return; const x = await api('/api/profiles/' + encodeURIComponent(b.dataset.pd), { method: 'DELETE' }); if (x.erro) return msg(esc(x.erro), true); drawProfilesPane(); });
   $('pf_new').onclick = async () => { const x = await api('/api/profiles/create', j('POST', { name: $('pf_name').value, copyFrom: $('pf_from').value || undefined })); if (x.erro) return msg(esc(x.erro) + (x.nofit ? ': ' + noFitText(x.nofit) : ''), true); done(); };
 }
+/** Todo "Executar comando" que existir em qualquer lugar do arquivo (botão, segurar, passos, knob): é o que a pessoa confirma antes de importar. */
+function backupCommands(v, out = []) { if (v && typeof v === 'object') { if (v.type === 'command') out.push(v); if (v.type === 'rotate' && v.mode === 'command') out.push({ down: v.command }); Object.values(v).forEach((x) => backupCommands(x, out)); } return out; }
 // ---------- Backup: exporta/importa botões, páginas, imagens e a grade num único arquivo
 async function drawBackupPane() {
   const box = $('set_backup'), pr = await api('/api/profiles'), cur = pr.profiles.find(p => p.id === pr.active);
@@ -1048,15 +1072,16 @@ async function drawBackupPane() {
   $('bk_pick').onclick = () => $('bk_file').click();
   $('bk_file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    let from = ''; try { const bk = JSON.parse(await f.text()); if (bk.profile) from = ' ' + t('(perfil «{p}», placa {b})', { p: esc(bk.profile.name || '?'), b: esc(bk.profile.board || '?') }); } catch { /* o servidor avisa se não for um backup */ }
-    $('bk_ask').innerHTML = `<div style="margin-top:12px;font-size:13px">${t('Importar "{n}"?', { n: esc(f.name) })}${from}</div><div class="row" style="margin-top:8px;align-items:center"><button class="danger" id="bk_yes">${t('Substituir o perfil em uso')}</button><button id="bk_new">${t('Importar como perfil novo')}</button><button id="bk_no">${t('Cancelar')}</button></div>`;
+    let from = '', cmds = []; try { const bk = JSON.parse(await f.text()); cmds = backupCommands(bk); if (bk.profile) from = ' ' + t('(perfil «{p}», placa {b})', { p: esc(bk.profile.name || '?'), b: esc(bk.profile.board || '?') }); } catch { /* o servidor avisa se não for um backup */ }
+    $('bk_ask').innerHTML = `<div style="margin-top:12px;font-size:13px">${t('Importar "{n}"?', { n: esc(f.name) })}${from}</div>${cmds.length ? `<div class="note" style="margin-top:10px">${t('Este backup tem {n} "Executar comando". Confira cada um: eles rodam programas neste computador.', { n: cmds.length })}</div><pre id="bk_cmds" style="max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#0004;border-radius:6px;padding:8px;font-size:12px">${esc(cmds.map((c) => [c.down, c.up && t('ao soltar:') + ' ' + c.up, c.file && t('grava em:') + ' ' + c.file].filter(Boolean).join('\n    ')).join('\n'))}</pre><label class="chk"><input type="checkbox" id="bk_keep"> ${t('importar também os comandos (sem marcar, eles são removidos)')}</label>` : ''}<div class="row" style="margin-top:8px;align-items:center"><button class="danger" id="bk_yes">${t('Substituir o perfil em uso')}</button><button id="bk_new">${t('Importar como perfil novo')}</button><button id="bk_no">${t('Cancelar')}</button></div>`;
     $('bk_no').onclick = () => { $('bk_ask').innerHTML = ''; $('bk_file').value = ''; };
     const go = (mode) => async () => {
+      const q = [mode === 'new' && 'mode=new', $('bk_keep')?.checked && 'commands=keep'].filter(Boolean).join('&');
       $('bk_ask').innerHTML = ''; const m = $('bk_msg'); m.className = 'msg'; m.textContent = t('Importando...');
-      const r = await api('/api/backup' + (mode === 'new' ? '?mode=new' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
+      const r = await api('/api/backup' + (q ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
       $('bk_file').value = ''; if (r.erro) { m.className = 'msg bad'; m.innerHTML = esc(r.erro) + (r.nofit ? ': ' + noFitText(r.nofit) : ''); return; }
-      await load(); m.className = 'msg ok'; m.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '');
-      drawBackupPane();
+      await load(); await drawBackupPane();   // recria o painel: a mensagem vem depois
+      const done = $('bk_msg'); done.className = 'msg ok'; done.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '') + (r.removedCommands ? ' ' + t('Comandos removidos: {n}.', { n: r.removedCommands }) : '');
     };
     $('bk_yes').onclick = go('replace'); $('bk_new').onclick = go('new');
   };

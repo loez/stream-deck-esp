@@ -12,7 +12,7 @@ import { DEFAULT_SETTINGS, DEFAULT_SCREEN, modelSettings, limitsFor, loadSetting
 import type { Settings, Screen } from './settings.ts';
 import { bgFiles } from './background.ts';
 
-const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color);
+const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color || b.bg);
 export type NoFit = { page: string; need: number; have: number };
 export type Adapted = { cfg: Config; moved: number } | { nofit: NoFit[] };
 

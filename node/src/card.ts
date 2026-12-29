@@ -1,13 +1,29 @@
-// Cartão de um botão sobre o fundo do N4: placa translúcida (o fundo aparece) e sombra, para o texto continuar legível. Sem fundo, o cartão opaco de sempre.
+// Botão sobre um fundo (da página ou do próprio botão): por padrão nada de cartão nem tarja, a imagem aparece inteira e o conteúdo ganha um halo escuro para continuar legível.
+// cfg.plate (25/50/75 %) devolve uma placa neutra atrás dos textos e widgets. Sem fundo, o cartão opaco de sempre.
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas, SKRSContext2D } from '@napi-rs/canvas';
 
-/** A única placa de leitura sobre o fundo (faixa do nome, widgets, knobs, avisos): mesma cor neutra e opacidade em tudo. Fora dela, o fundo aparece puro. */
-export const PLATE = 'rgba(22,22,26,0.5)';
-export const textShadow = (o: SKRSContext2D): void => { o.shadowColor = 'rgba(0,0,0,0.85)'; o.shadowBlur = 3; o.shadowOffsetY = 1; };
+export const PLATES = [0, 25, 50, 75];
+export const plateColor = (pct: number): string => `rgba(22,22,26,${pct / 100})`;
+/** Placa dos avisos passageiros (sempre visível: é um alerta). */
+export const PLATE = plateColor(50);
+export const textShadow = (o: SKRSContext2D): void => { o.shadowColor = 'rgba(0,0,0,0.9)'; o.shadowBlur = 4; o.shadowOffsetY = 1; };
+/** Texto com contorno escuro (títulos sobre o fundo). */
+export function outlined(o: SKRSContext2D, text: string, x: number, y: number, k = 1): void {
+  o.save(); o.lineJoin = 'round'; o.lineWidth = 3 * k; o.strokeStyle = 'rgba(0,0,0,0.75)'; o.strokeText(text, x, y); o.restore(); o.fillText(text, x, y);
+}
+/** `under` presente = o desenho é só a camada de cima (transparente); overBg faz a composição. */
 export function fillCard(o: SKRSContext2D, W: number, H: number, under: Canvas | null): void {
   if (!under) { o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); return; }
-  o.drawImage(under, 0, 0, W, H); o.fillStyle = PLATE; o.fillRect(0, 0, W, H); textShadow(o);
+  o.drawImage(under, 0, 0, W, H);
+}
+/** A camada do botão sobre o fundo `under` (vazio no N4: o aparelho é quem tem o fundo), com a placa opcional e o halo. Serve para qualquer ação. */
+export function overBg(layer: Canvas, under: Canvas, pct: number): Canvas {
+  const W = layer.width, H = layer.height, out = createCanvas(W, H), o = out.getContext('2d');
+  o.drawImage(under, 0, 0, W, H);
+  if (pct) { o.fillStyle = plateColor(pct); o.fillRect(0, 0, W, H); }
+  textShadow(o); o.drawImage(layer, 0, 0); o.drawImage(layer, 0, 0);
+  return out;
 }
 
 // cartões que o próprio app põe atrás de um logo baixado (favicon.ts): escuro e claro

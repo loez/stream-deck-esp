@@ -294,7 +294,7 @@ export class PluginHost {
     for (const { store, pid, slot } of used) {
       const b = store.getPage(pid)!.buttons[slot]!;
       if (b.image) fs.rmSync(path.join(UPLOADS, b.image), { force: true });
-      const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; b.imgrev++; if (span) b.span = span;
+      const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.bg; b.imgrev++; if (span) b.span = span;
       invalidateRaw(pid, slot); store.bumpSlot(pid, slot);
     }
     for (const [aid, a] of [...this.want.entries()]) if (a.plugin === uuid) { this.want.delete(aid); this.icons.delete(a.actionid); }

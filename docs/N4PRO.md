@@ -31,6 +31,8 @@ As telas só mostram mensagem quando uma ação dá errado. Girar um knob de vol
 
 Quando o computador vai dormir ou a tela é bloqueada, o app apaga o N4; ao acordar e desbloquear, reconecta (acordar ainda bloqueado mantém apagado). (Vale para o app de desktop; rodando o servidor direto, não. O bloqueio de tela só é detectado no macOS e no Windows.)
 
+Os knobs também podem [executar um comando](COMANDOS.md) ao girar (`%d` = passos girados).
+
 ## Página de configuração
 Escolha **N4 Pro** no alto (o seletor aparece quando o N4 já foi visto). Arraste uma ação para uma tecla, um trecho, um knob ou uma seta de deslizar; a lista mostra só o que o controle selecionado aceita ("Ver todas" desfaz o filtro). Solta no knob, a ação que gira vai para o giro e as outras para o aperto. Dá para arrastar uma imagem para uma tecla, um trecho ou um knob.
 
@@ -43,7 +45,7 @@ Em **Configurações > Aparelho e tela > Fundo**: escolha **Esta página** ou **
 - Usa a camada de fundo do próprio N4: uma imagem só (800×480) atrás das teclas e da faixa, só na memória dele (some ao fechar o app). Os ícones vão com transparência por cima.
 - GIF e vídeo animam o fundo inteiro (até ~12 quadros/s); só o fundo é reenviado, os ícones ficam.
 - O vídeo é convertido em quadros pela própria página, sem som, até 20 s (não precisa de ffmpeg). Antes de aplicar, a janela **Recortar para caber** deixa arrastar e ampliar a moldura na proporção da tela (800×480, ou 800×134 só na faixa) e, no vídeo, escolher o trecho (até 20 s). Cancelar não aplica nada. Use MP4 (H.264) ou WebM; ProRes e AVI não são aceitos. WebP animado e APNG são convertidos quando o navegador consegue; HEIC precisa virar JPEG ou PNG (o Safari converte sozinho).
-- Uma página pode ter o fundo dela, usar o de todas ou ficar sem fundo. Com um fundo (imagem, GIF ou vídeo), nenhuma tecla é tingida: o fundo aparece puro, e só a faixa do nome, os widgets, os knobs e os avisos ganham uma placa neutra, igual em todos. Numa imagem enviada vale a transparência do arquivo, e o cartão liso dos ícones baixados some; sem fundo, o visual é o de sempre. Fotos opacas e ícones de plugin com fundo próprio continuam opacos.
+- Uma página pode ter o fundo dela, usar o de todas ou ficar sem fundo. Com um fundo (imagem, GIF ou vídeo), nenhuma tecla é tingida: o fundo aparece puro; nomes, widgets e knobs ficam sem placa, legíveis pelo contorno e pela sombra. Em **Cartões e tarjas sobre o fundo** dá para voltar uma placa neutra (25, 50 ou 75%). Os avisos passageiros mantêm a placa. No N4 não há fundo por botão (nas placas ESP e no D200 há: [fundo por botão](TELA-GRANDE.md#fundo-por-botão)). Numa imagem enviada vale a transparência do arquivo, e o cartão liso dos ícones baixados some; sem fundo, o visual é o de sempre. Fotos opacas e ícones de plugin com fundo próprio continuam opacos.
 - A moldura do aparelho esconde o que fica entre as teclas.
 
 Nas placas ESP o mesmo bloco aceita imagem, que aparece dentro dos botões (um GIF mostra o primeiro quadro). Não exige gravar firmware; os vãos e a barra de status continuam escuros.

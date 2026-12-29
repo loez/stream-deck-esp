@@ -76,7 +76,7 @@ function slotFor(el, info) {
 pluginActionFits = (x) => !isN4() || sel === null || accepts({ type: 'plugin', controllers: x.controllers }, roleOf(sel));
 
 // ----- nomes e rótulos
-derive = (a) => (a && a.type === 'rotate') ? t(a.mode === 'pages' ? 'Páginas' : a.mode === 'deckBrightness' ? 'Brilho do N4' : 'Girar') : base.derive(a);
+derive = (a) => (a && a.type === 'rotate') ? t(a.mode === 'pages' ? 'Páginas' : a.mode === 'deckBrightness' ? 'Brilho do N4' : a.mode === 'command' ? 'Comando' : 'Girar') : base.derive(a);
 const nameOf = (b) => (b && (b.label || (b.action && (b.action.type === 'plugin' ? actionTitle(b.action).split(': ').pop() : derive(b.action))))) || '';
 
 // ----- desenho do aparelho: 10 teclas, faixa com 4 trechos, 4 knobs
@@ -191,6 +191,7 @@ const KNOB_GROUP = { name: 'Girar os knobs', ic: IC.slider, items: [
   { name: 'Girar: uma ação para cada lado', ic: IC.slider, act: () => ({ type: 'rotate', left: null, right: null }) },
   { name: 'Girar: trocar de página', ic: IC.page, act: () => ({ type: 'rotate', left: null, right: null, mode: 'pages' }), ready: true },
   { name: 'Girar: brilho do N4', ic: IC.sun, act: () => ({ type: 'rotate', left: null, right: null, mode: 'deckBrightness' }), ready: true },
+  { name: 'Girar: executar comando', ic: IC.command, act: () => ({ type: 'rotate', left: null, right: null, mode: 'command', command: '' }) },
 ] };
 libFilter = (it) => {
   if (!isN4()) return base.libFilter(it);
@@ -221,7 +222,8 @@ const SIDES = [['left', 'Girar à esquerda'], ['right', 'Girar à direita'], ['h
 let holdOpen = false;
 function rotateFields(a, path) {
   const mode = a.mode || 'sides';
-  const head = `<label>${t('Ao girar')}</label><select data-f="${path}.mode" data-rr>${opts({ sides: 'Uma ação para cada lado', pages: 'Trocar de página', deckBrightness: 'Brilho do N4' }, mode)}</select>`;
+  const head = `<label>${t('Ao girar')}</label><select data-f="${path}.mode" data-rr>${opts({ sides: 'Uma ação para cada lado', pages: 'Trocar de página', deckBrightness: 'Brilho do N4', command: 'Executar comando' }, mode)}</select>`;
+  if (mode === 'command') return head + `<label>${t('Comando ao girar')}</label><input type="text" data-f="${path}.command" value="${esc(a.command || '')}" maxlength="2000" placeholder="${t('Ex.: ajustar %d')}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="note">${t('%d vira o número de passos com sinal (negativo = anti-horário). Girando rápido, os passos se somam e vão no próximo comando. Precisa de "permitir executar comandos".')}</div>`;
   if (mode === 'pages') return head + `<div class="note">${t('Para a direita vai à próxima página; para a esquerda, à anterior.')}</div>`;
   if (mode === 'deckBrightness') return head + `<div class="note">${t('Muda o brilho das telas do N4.')}</div>`;
   const side = ([key, name]) => `<div class="step"><label>${t(name)}</label><select data-type="${path}.${key}">${opts(SIDE_TYPES(), typeKey(a[key]))}</select>${fields(a[key], path + '.' + key)}</div>`;

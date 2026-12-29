@@ -76,10 +76,10 @@ export function pilFit(src: Raster, w: number, h: number, filter: Filter, alpha 
 }
 
 /** Imagem inteira dentro de w x h, sem recortar: mantém a proporção, centraliza e completa com o fundo escuro do botão (GIFs enviados). */
-export function fitInside(src: Raster, w: number, h: number): Raster {
+export function fitInside(src: Raster, w: number, h: number, base?: Uint8ClampedArray): Raster {   // base: pixels RGBA w x h no lugar do fundo escuro
   const k = Math.min(w / src.w, h / src.h), nw = Math.max(1, Math.round(src.w * k)), nh = Math.max(1, Math.round(src.h * k));
   const sc = pilResize(src, nw, nh, 'bicubic', true), out = new Uint8ClampedArray(w * h * 4), x0 = Math.trunc((w - nw) / 2), y0 = Math.trunc((h - nh) / 2);
-  for (let q = 0; q < out.length; q += 4) { out[q] = 22; out[q + 1] = 22; out[q + 2] = 26; out[q + 3] = 255; }
+  if (base) out.set(base); else for (let q = 0; q < out.length; q += 4) { out[q] = 22; out[q + 1] = 22; out[q + 2] = 26; out[q + 3] = 255; }
   for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
     const a = (y * nw + x) * 4, o = ((y0 + y) * w + x0 + x) * 4, al = sc.data[a + 3]! / 255;
     for (let c = 0; c < 3; c++) out[o + c] = Math.round(sc.data[a + c]! * al + out[o + c]! * (1 - al));

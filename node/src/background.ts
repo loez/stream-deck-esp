@@ -8,13 +8,11 @@ import type { Canvas, Image } from '@napi-rs/canvas';
 import { UPLOADS } from './env.ts';
 import { Worker } from 'node:worker_threads';
 import { isGif } from './anim.ts';
-import type { Background, BgArea, Store } from './config.ts';
+import type { Background, BgArea, Store, Tile } from './config.ts';
 
 export const BG_FILE = /^bg_\d+_\d+\.(jpg|gif|bgv)$/;
 export const BG_MAX_BYTES = 25_000_000;
 const VIDEO_MAX_FRAMES = 300, MAX_SIDE = 1280;
-/** Opacidade do cartão do botão sobre o fundo (o ícone e o nome ficam opacos). */
-export const CARD_ALPHA = 0.4;
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Size = { w: number; h: number };
 
@@ -115,6 +113,33 @@ export async function espUnder(store: Store, pid: number, slot: number, useSpan 
   return { key: `${b.file}@${rect.x},${rect.y},${art.w}x${art.h}`, canvas: async () => { const src = await bgSource(b.file); return src ? crop(await src.frame(0), art, rect) : null; } };
 }
 
+/** Fundo próprio de um botão (button.bg; placas ESP e D200; no N4 vale o fundo das configurações): imagem parada (.jpg) que vale mais que o fundo da página.
+ *  Os arquivos nunca são reescritos, então cópias de botão/perfil dividem o mesmo. */
+export const BTN_BG = /^bg_\d+_\d+\.jpg$/;
+const stills = new Map<string, Image>();
+/** O fundo do botão recortado para preencher w x h; null = não tem (ou o arquivo sumiu). */
+export async function buttonBg(file: string | undefined, w: number, h: number): Promise<Canvas | null> {
+  if (!file || !BTN_BG.test(file)) return null;
+  let img = stills.get(file);
+  if (!img) {
+    try { img = await loadImage(fs.readFileSync(path.join(UPLOADS, file))); } catch (e) { console.error('[fundo]', file, e instanceof Error ? e.message : e); return null; }
+    stills.set(file, img); while (stills.size > 64) stills.delete(stills.keys().next().value!);   // cabe uma página inteira
+  }
+  return crop(img, { w, h }, { x: 0, y: 0, w, h });
+}
+/** Há algum fundo atrás deste botão? (N4: o da página é a camada do aparelho, tratado lá.) */
+export const hasBg = (store: Store, pid: number, slot: number): boolean => !!store.getButton(pid, slot)?.bg || (!store.layout && !!bgOf(store, pid));
+/** Placa ESP: o que vai atrás dos quadros de cada botão animado (índice do botão na placa -> pixels). */
+export async function animUnders(store: Store, tiles: Tile[]): Promise<Map<number, { sig: string; data: Uint8ClampedArray }>> {
+  const out = new Map<number, { sig: string; data: Uint8ClampedArray }>();
+  for (const t of tiles) {
+    const b = store.getButton(t.pid, t.slot); if (!b || !(/\.gif$/i.test(b.image ?? '') || b.action?.type === 'plugin')) continue;
+    const page = b.bg ? null : await espUnder(store, t.pid, t.slot), cv = b.bg ? await buttonBg(b.bg, t.w, t.h) : await page?.canvas();
+    if (cv) out.set(t.i, { sig: b.bg ?? page!.key, data: cv.getContext('2d').getImageData(0, 0, t.w, t.h).data });
+  }
+  return out;
+}
+
 /** Confere o envio e grava em uploads/: GIF e vídeo como vieram, imagem reduzida para JPEG. Devolve o nome do arquivo. */
 export async function saveBackground(data: Buffer): Promise<string> {
   let out = data, ext = 'jpg', gif: BgSource | null = null;
@@ -134,5 +159,6 @@ export async function saveBackground(data: Buffer): Promise<string> {
   return name;
 }
 
-/** Arquivos de fundo citados por uma configuração. */
-export const bgFiles = (cfg: { bg?: Background; pages: { bg?: Background }[] }): string[] => [cfg.bg, ...cfg.pages.map((p) => p.bg)].map((b) => b?.file ?? '').filter((f) => BG_FILE.test(f));
+/** Arquivos de fundo citados por uma configuração (das páginas e dos botões). */
+export const bgFiles = (cfg: { bg?: Background; pages: { bg?: Background; buttons: { bg?: string }[] }[] }): string[] =>
+  [cfg.bg?.file, ...cfg.pages.flatMap((p) => [p.bg?.file, ...p.buttons.map((b) => b.bg)])].filter((f): f is string => !!f && BG_FILE.test(f));

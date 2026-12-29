@@ -14,8 +14,9 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **Perfis por placa:** cada tamanho de tela usa o seu perfil (páginas e grade). Ao trocar de placa, o servidor monta uma cópia com os botões reposicionados; se não couberem, avisa ([detalhes](docs/PERFIS.md)). A importação de backup segue a mesma regra.
 - **Páginas e pastas**, com botões próxima/anterior/início/voltar/ir para; a página pode trocar **sozinha conforme o app em foco**.
 - **Ações:** abrir/fechar app, abrir URL, atalho de teclado, digitar texto, teclas de mídia e volume, sequências de ações (em ordem, todas juntas, alternar, sorteio), webhook, Home Assistant, MQTT.
+- **Executar comando** (desligado por padrão, macOS/Windows/Linux): veja [docs/COMANDOS.md](docs/COMANDOS.md).
 - **Na placa:** segurar um botão executa uma ação alternativa; deslizar o dedo troca de página; controles deslizantes (volume).
-- **Fundo atrás dos botões:** uma imagem por página ou para todas, dentro dos botões; no MiraBox N4 Pro, imagem, GIF ou vídeo como uma imagem só atrás das teclas e da faixa.
+- **Fundo atrás dos botões:** uma imagem por página ou para todas, dentro dos botões; no MiraBox N4 Pro, imagem, GIF ou vídeo como uma imagem só atrás das teclas e da faixa. Nas placas ESP e no D200, cada botão também pode ter a própria imagem.
 - **Widgets:** relógio, clima, tocando agora (capa, título, artista), monitor de recursos (CPU/GPU/RAM). Botões mostram estado (luz ligada/desligada, mudo).
 - **Biblioteca de ícones offline:** ~2.100 ícones de interface (Lucide) e ~3.500 logos de marcas (Simple Icons) embutidos, com busca e filtros — nada é buscado na internet.
 - **Modo autônomo:** com o computador desligado, a placa vira relógio/clima de mesa e ainda executa botões de webhook / Home Assistant / MQTT sozinha.
@@ -76,7 +77,7 @@ O CI (GitHub Actions) roda os testes do servidor em macOS/Windows/Linux, um test
 Detalhes e um roteiro de teste manual para o Windows: [docs/PLATAFORMAS.md](docs/PLATAFORMAS.md).
 
 ## Documentação
-[Instalar](docs/INSTALAR.md) · [Plataformas](docs/PLATAFORMAS.md) · [Notificações do navegador](docs/NOTIFICACOES.md) · [Modo autônomo](docs/MODO-AUTONOMO.md) · [Perfis por placa](docs/PERFIS.md) · [Protocolo USB](docs/PROTOCOLO-USB.md) · [Controles deslizantes](docs/CONTROLES-DESLIZANTES.md) · [Tela grande](docs/TELA-GRANDE.md) · [Criar plugin](docs/CRIAR-PLUGIN.md) · [Protocolo de plugins](docs/PROTOCOLO-PLUGIN.md) · [Traduções](docs/TRADUCAO.md) · [Gravar o firmware](docs/FIRMWARE.md) · [Adaptar a outra placa](docs/ADAPTAR-PLACA.md) · [Notas de hardware](docs/hardware/)
+[Instalar](docs/INSTALAR.md) · [Plataformas](docs/PLATAFORMAS.md) · [Notificações do navegador](docs/NOTIFICACOES.md) · [Modo autônomo](docs/MODO-AUTONOMO.md) · [Perfis por placa](docs/PERFIS.md) · [Protocolo USB](docs/PROTOCOLO-USB.md) · [Controles deslizantes](docs/CONTROLES-DESLIZANTES.md) · [Tela grande](docs/TELA-GRANDE.md) · [Executar comando](docs/COMANDOS.md) · [Criar plugin](docs/CRIAR-PLUGIN.md) · [Protocolo de plugins](docs/PROTOCOLO-PLUGIN.md) · [Traduções](docs/TRADUCAO.md) · [Gravar o firmware](docs/FIRMWARE.md) · [Adaptar a outra placa](docs/ADAPTAR-PLACA.md) · [Notas de hardware](docs/hardware/)
 
 ## Segurança
 O servidor escuta em todas as interfaces para a placa alcançá-lo, mas a página de configuração aceita **só localhost**; a placa se autentica com um token obtido numa janela de pareamento de 90 s. Não exponha a porta 8765 fora da sua rede local. **Plugins executam código com as permissões do seu usuário**: instale só os de confiança. O modo autônomo guarda segredos de webhook/Home Assistant/MQTT em claro na flash da placa; nunca publique um dump da flash. Veja [SECURITY.md](SECURITY.md).

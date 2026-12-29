@@ -14,7 +14,7 @@ let checks = 0; const fails: string[] = [];
 const check = (ok: boolean, what: string, detail = '') => { checks++; if (ok) console.log(`  ✓ ${what}`); else { fails.push(what + ' ' + detail); console.log(`  ✗ ${what} ${detail}`); } };
 const section = (t: string) => console.log(`\n== ${t}`);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const until = async (fn: () => Promise<boolean> | boolean, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(100); } return false; };
+const until = async (fn: () => Promise<boolean> | boolean, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { /* arquivo sendo recopiado */ } await sleep(100); } return false; };
 
 /** .zip mínimo (método "stored") com os arquivos dados (caminho -> conteúdo). */
 function makeZip(files: Record<string, string>): Buffer {

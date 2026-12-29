@@ -80,7 +80,7 @@ const bgQuery = () => (bgScope === 'page' ? `&page=${page().id}` : '');
 const bgTarget = () => (isN4() ? (bgArea === 'strip' ? [800, 134] : [800, 480]) : [st.screen.w, st.screen.h]);
 
 /** Janela de recorte: moldura na proporção da tela (arrastar e ampliar) e, no vídeo, o trecho. Devolve null se cancelar. */
-function bgCropper(media, sw, sh, w, h, duration) {
+function bgCropper(media, sw, sh, w, h, duration, hint) {
   return new Promise((done) => {
     const k = Math.min(640 / sw, 360 / sh), ratio = w / h, base = Math.min(sw, sh * ratio);
     let zoom = 1, cx = sw / 2, cy = sh / 2, start = 0, end = Math.min(duration || 0, BG_SECONDS);
@@ -89,7 +89,7 @@ function bgCropper(media, sw, sh, w, h, duration) {
     const range = (id, min, max, step, value) => `<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}" style="flex:1">`;
     const row = (label, inner) => `<label style="display:flex;gap:8px;align-items:center">${label} ${inner}</label>`;
     veil.innerHTML = `<div style="background:#1c1c22;color:#eee;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;max-width:680px;max-height:95vh;overflow:auto">
-      <b>${t('Recortar para caber')}</b><small>${t('Arraste a moldura para escolher o que aparece. Proporção da tela: {w}×{h}.', { w, h })}</small>
+      <b>${t('Recortar para caber')}</b><small>${hint || t('Arraste a moldura para escolher o que aparece. Proporção da tela: {w}×{h}.', { w, h })}</small>
       <div id="bg_stage" style="position:relative;width:${Math.round(sw * k)}px;height:${Math.round(sh * k)}px;overflow:hidden;align-self:center;touch-action:none;background:#000">
         <div id="bg_frame" style="position:absolute;border:2px solid #19d9c8;box-shadow:0 0 0 2000px rgba(0,0,0,.6);cursor:move"></div></div>
       ${row(t('Ampliar'), range('bg_zoom', 1, 4, 0.01, 1))}
@@ -182,24 +182,63 @@ function bgStatus() {
   return bgScope === 'page' && !own ? t('Usando o fundo de todas as páginas ({kind}).', { kind }) : t('Fundo atual: {kind}.', { kind });
 }
 function bgBlock() {
-  const bar = $('gridbar'); if (!bar || !st || !cfg || DEV === 'd200') return;   // D200: ainda sem fundo
+  const bar = $('gridbar'); if (!bar || !st || !cfg) return;
   let box = $('bg_box');
   if (!box) { box = document.createElement('div'); box.id = 'bg_box'; box.style.cssText = 'width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid rgba(127,127,127,.3);padding-top:8px'; bar.appendChild(box); }
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
+  const plate = `<label>${t('Cartões e tarjas sobre o fundo')} <select id="bg_plate">${[0, 25, 50, 75].map((v) => opt(v, cfg.plate || 0, v ? `${v}%` : t('transparentes'))).join('')}</select></label>`;
+  const bindPlate = () => { $('bg_plate').onchange = async () => { const r = await api('/api/background/plate', j('POST', { value: Number($('bg_plate').value) })); if (r.erro) return toast(r.erro); await load(); bgBlock(); }; };
+  if (DEV === 'd200') {   // no D200 não há fundo de página: a imagem é escolhida em cada botão
+    box.innerHTML = `<b style="width:100%">${t('Fundo')}</b>${plate}<small style="width:100%">${t('A imagem de fundo é escolhida em cada botão, no painel dele.')}</small>`;
+    return bindPlate();
+  }
   box.innerHTML = `<b style="width:100%">${t('Fundo')}</b>
     <label>${t('Aplicar em')} <select id="bg_scope">${opt('page', bgScope, t('Esta página'))}${opt('all', bgScope, t('Todas as páginas'))}</select></label>
     ${isN4() ? `<label>${t('Área')} <select id="bg_area">${opt('full', bgArea, t('Teclas e faixa'))}${opt('strip', bgArea, t('Só a faixa'))}</select></label>` : ''}
     <label>${t('Imagem, GIF ou vídeo')} <input type="file" id="bg_file" accept="image/*,video/mp4,video/webm,video/quicktime"></label>
-    <button id="bg_rm">${t('Remover')}</button>
+    <button id="bg_rm">${t('Remover')}</button>${plate}
     ${bgScope === 'page' && cfg.bg ? `<button id="bg_none">${t('Sem fundo nesta página')}</button>` : ''}
     <small style="width:100%">${esc(bgStatus())} ${isN4() ? t('Na tela do N4 o fundo é uma imagem só, atrás das teclas e da faixa.') : t('Aparece dentro dos botões. GIF mostra o primeiro quadro.')}</small>
     <small style="width:100%">${t('Aceita JPEG, PNG, GIF, MP4 (H.264) e WebM. Animação e vídeo: até {n} s, sem som. Você recorta antes de aplicar (tela {w}×{h}).', { n: BG_SECONDS, w: bgTarget()[0], h: bgTarget()[1] })}</small>
     <small id="bg_msg" style="width:100%"></small>`;
+  bindPlate();
   $('bg_scope').onchange = () => { bgScope = $('bg_scope').value; bgBlock(); };
   if ($('bg_area')) $('bg_area').onchange = () => { bgArea = $('bg_area').value; bgBlock(); };
   $('bg_file').onchange = async () => { const f = $('bg_file').files[0]; if (f) { await bgSend(f); bgBlock(); } };
   $('bg_rm').onclick = async () => { await bgClear(false); bgBlock(); };
   if ($('bg_none')) $('bg_none').onclick = async () => { await bgClear(true); bgBlock(); };
+}
+// ----- fundo próprio de um botão (placas ESP e D200; vale mais que o da página; imagem parada). No N4 o fundo é o das configurações.
+const btnBgHtml = (b, center) => (isN4() ? '' : `<div class="row" style="margin-top:10px${center ? ';justify-content:center' : ''}"><button id="bb_up">${t('Imagem de fundo…')}</button>${b.bg ? `<button id="bb_rm">${t('Tirar o fundo')}</button>` : ''}<input type="file" id="bb_file" accept="image/*" hidden></div>`);
+/** Abre a imagem, recorta na proporção do botão (w×h) e devolve o JPEG; null = cancelado. */
+async function btnBgPrepare(file, w, h) {
+  if (file.size > 25_000_000) throw bgFail(t('arquivo de fundo grande demais (máximo 25 MB)'));
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(bgFail(t('Este arquivo não é uma imagem que abra aqui. Use JPEG ou PNG.'))); img.src = url; });
+    const pick = await bgCropper(img, img.naturalWidth, img.naturalHeight, w, h, 0, t('Arraste a moldura para escolher o que aparece no botão ({w}×{h}).', { w, h }));
+    if (!pick) return null;
+    const k = Math.min(2, 1280 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    bgDraw(cv.getContext('2d'), img, pick.rect, cv.width, cv.height);
+    return await bgBlob(cv, 0.92);
+  } finally { URL.revokeObjectURL(url); }
+}
+/** Liga os botões do btnBgHtml ao botão `slot`. `done(mensagem)` redesenha o painel. */
+function btnBgBind(slot, w, h, done) {
+  const input = $('bb_file'); if (!input) return;
+  $('bb_up').onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0]; input.value = ''; if (!file) return;
+    const dev = DEV, pid = page().id;
+    try {
+      const body = await btnBgPrepare(file, w, h); if (!body || DEV !== dev) return;
+      const r = await api(`/api/button/${pid}/${slot}/bg`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body });
+      if (r.erro) return toast(r.erro);
+      await load(); done(t('Fundo aplicado.'));
+    } catch (e) { toast(e && e.shown ? e.message : t('Não foi possível usar este arquivo como fundo.')); }
+  };
+  if ($('bb_rm')) $('bb_rm').onclick = async () => { const r = await save({ clearBg: true }); if (r.erro) return toast(r.erro); done(t('Fundo removido.')); };
 }
 {
   const before = drawGridBar;

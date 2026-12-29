@@ -45,7 +45,7 @@ export const blockById = (id: unknown, layout: DeviceLayout | null = null): Bloc
 // ---------- ocupação da grade ----------
 /** Células da grade visível que a barra fixa toma (na página da própria barra: só as células dela). */
 const dockCells = (store: Store): Set<number> => new Set(store.dockCells().map((c) => c.k));
-const isEmpty = (b: Button | undefined): boolean => !!b && !b.action && !b.image && !(b.label && b.label.trim()) && !b.color;
+const isEmpty = (b: Button | undefined): boolean => !!b && !b.action && !b.image && !(b.label && b.label.trim()) && !b.color && !b.bg;
 
 const spanIn = (b: Button | undefined): { c: number; r: number } => { const s = b?.span; return s && Number.isInteger(s.c) && Number.isInteger(s.r) && s.c >= 1 && s.r >= 1 ? { c: s.c, r: s.r } : { c: 1, r: 1 }; };
 /** Grade de ocupação (índice da placa -> ocupado?) da página: botões com conteúdo, células cobertas por botões juntados e as células da barra fixa (ela fica por cima da página). */

@@ -38,5 +38,12 @@ An app only shows up while it is playing. The field suggests the apps making sou
 ## Site icon
 On an **Open a website** button, **Site icon** downloads the icon straight from the site you typed (`apple-touch-icon`, `icon` or `/favicon.ico`, SVG/PNG before ICO) and centers it on the button (light background if the logo is dark). Nothing goes through a third-party service: the only request goes to the site itself. `npm run test:favicon`.
 
+## Button background
+ESP boards and D200/D200H. In the button panel, **Background image…** picks a still image (JPEG, PNG etc., up to 25 MB; no GIF or video) and crops it to the button's shape (merged buttons and the D200 wide window included). Each button has its own; it wins over the page background. **Remove background**, the trash can or the Delete key remove it (the file is deleted once no button or profile uses it). It is part of the backup.
+
+Over any background (button or page) there is no card or bar: the whole picture shows, and text and drawings get a shadow. **Cards and bars over the background** (Settings > Device and screen) brings back a 25 to 75% plate behind widgets and names. Without a background nothing changes.
+
+Still opaque: album art, opaque photos uploaded as icons, plugin images with their own background and short notices. The slider fill on ESP boards is drawn by the firmware. In standalone mode, clock, weather and battery are drawn by the board itself and do not show the background.
+
 ## Tests
 `npm run test:blocks` (fixed bar, blocks, templates, profiles, mixer, `pactl` parsing).

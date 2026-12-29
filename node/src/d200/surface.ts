@@ -1,5 +1,5 @@
 // Imagem de uma tecla do Ulanzi D200/D200H (196x196; janela larga 458x196). Como no N4, o aparelho não desenha nada sozinho: a faixa do nome, o ponto de estado
-// e o aviso curto são compostos aqui, sobre o desenho comum dos botões (render.ts). Sem fundo nesta versão; GIF = imagem parada (1º quadro).
+// e o aviso curto são compostos aqui, sobre o desenho comum dos botões (render.ts). Sem fundo de página nesta versão (o de cada botão vale); GIF = imagem parada (1º quadro).
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import { renderButton } from '../render.ts';
@@ -18,7 +18,7 @@ export async function renderSurface(store: Store, pid: number, slot: number, toa
     const p = img.getContext('2d').getImageData(0, 0, 1, 1).data; o.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; o.fillRect(0, 0, W, H);
   }
   o.drawImage(img, (W - img.width) / 2, (H - img.height) / 2);
-  drawLabel(o, store, pid, slot);
+  drawLabel(o, store, pid, slot, 1, !!store.getButton(pid, slot)?.bg);
   if (toast) {
     const top = createCanvas(Math.round(W / TOAST_SCALE), Math.round(H / TOAST_SCALE));
     drawToast(top, toast); o.drawImage(top, 0, 0, W, H);

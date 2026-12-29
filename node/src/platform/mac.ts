@@ -6,6 +6,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { ASSETS } from '../env.ts';
 import { unzipTo } from './unzip.ts';
 import { axError, runCmd } from '../exec.ts';
+import { killGroup, runShellProcess } from './shell.ts';
 import { slice, sleep, strip } from '../util.ts';
 import type { AppInfo, Front, Key, NowPlaying, Platform, Result } from './types.ts';
 
@@ -25,8 +26,12 @@ const MAC_MUSIC: Record<string, string> = { spotify: 'Spotify', music: 'Music' }
 let lastAsn = '', lastFront: Front | null = null;
 const bundleCache = new Map<string, string>();
 
+/** Shell de LOGIN do usuário (-l): o app aberto pelo Finder tem um PATH mínimo. */
+export const macShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/zsh', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
+
 const mac: Platform = {
   id: 'darwin', osName: 'macOS',
+  runShell(command, o) { return runShellProcess(macShell(), ['-lc', command], o, killGroup); },
   async openApp(name, p) {
     const cmd = p && isDir(p) ? ['open', '--', p] : name ? ['open', '-a', name] : null;
     if (!cmd) return [false, 'sem aplicativo'];

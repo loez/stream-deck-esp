@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { unzipTo } from './unzip.ts';
 import { runCmd } from '../exec.ts';
+import { killGroup, runShellProcess } from './shell.ts';
 import { strip } from '../util.ts';
 import { keyName } from './types.ts';
 import type { AppInfo, Key, NowPlaying, Platform, Result } from './types.ts';
@@ -94,8 +95,12 @@ const iconSearch = (name: string): string | null => {
   return null;
 };
 
+/** Shell de LOGIN do usuário (-l): aberto pelo menu do sistema, o app tem um PATH mais curto que o do terminal. */
+export const linuxShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/bash', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
+
 const linux: Platform = {
   id: 'linux', osName: 'Linux',
+  runShell(command, o) { return runShellProcess(linuxShell(), ['-lc', command], o, killGroup); },
   async openApp(name, p) {
     if (p && /\.desktop$/.test(p)) {   // gio launch (glib) ou gtk-launch; a saída vai para /dev/null para o comando não ficar preso ao app aberto
       const [rc, , err] = await runCmd(['sh', '-c', 'gio launch "$0" >/dev/null 2>&1 || gtk-launch "$1" >/dev/null 2>&1', p, path.basename(p)]);

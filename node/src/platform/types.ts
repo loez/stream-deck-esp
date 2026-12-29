@@ -8,7 +8,12 @@ export type AppInfo = { name: string; path: string };     // path = .app (Mac), 
 /** O que o player de música está tocando (botão "Tocando agora"). art = URL (http/https/file) da capa, quando o player informa. */
 export type NowPlaying = { app: string; state: 'playing' | 'paused'; title: string; artist: string; art?: string };
 
+export type ShellOpts = { timeout: number; maxBytes: number };
+export type ShellResult = { code: number; out: string; err: string; timedOut: boolean };
+
 export interface Platform {
+  /** "Executar comando": roda o texto do usuário no interpretador do sistema (mac/linux: shell de login; Windows: cmd.exe). */
+  runShell(command: string, o: ShellOpts): Promise<ShellResult>;
   id: 'darwin' | 'win32' | 'linux';
   /** Nome para mensagens ao usuário. */
   osName: string;

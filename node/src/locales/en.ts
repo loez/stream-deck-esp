@@ -4,9 +4,10 @@ import { N4_CORE } from './n4-core.ts';
 import { N4_UI } from './n4-ui.ts';
 import { N4_PLUGINS } from './n4-plugins.ts';
 import { D200_EN } from './d200.ts';
+import { COMMAND_EN } from './command.ts';
 
 export const EN: Record<string, string> = {
-  ...N4_CORE, ...N4_UI, ...N4_PLUGINS, ...D200_EN,
+  ...N4_CORE, ...N4_UI, ...N4_PLUGINS, ...D200_EN, ...COMMAND_EN,
   "Página {n}": "Page {n}",
   "{k} de {n} falharam: {m}": "{k} of {n} failed: {m}",
   "{n} ações ao mesmo tempo": "{n} actions at once",
@@ -159,6 +160,15 @@ export const EN: Record<string, string> = {
   "Trecho: {a} a {b} s (até {n} s).": "Clip: {a} to {b} s (up to {n} s).",
   "Este arquivo não é uma imagem que abra aqui. Use JPEG, PNG, GIF, MP4 ou WebM.": "This file is not an image that can be opened here. Use JPEG, PNG, GIF, MP4 or WebM.",
   "Aceita JPEG, PNG, GIF, MP4 (H.264) e WebM. Animação e vídeo: até {n} s, sem som. Você recorta antes de aplicar (tela {w}×{h}).": "Accepts JPEG, PNG, GIF, MP4 (H.264) and WebM. Animation and video: up to {n} s, no sound. You crop before applying (screen {w}×{h}).",
+  'Imagem de fundo…': 'Background image…',
+  'Tirar o fundo': 'Remove background',
+  'Este arquivo não é uma imagem que abra aqui. Use JPEG ou PNG.': 'This file is not an image that opens here. Use JPEG or PNG.',
+  'Arraste a moldura para escolher o que aparece no botão ({w}×{h}).': 'Drag the frame to choose what shows on the button ({w}×{h}).',
+  'o fundo do botão é uma imagem parada (JPEG ou PNG)': 'the button background is a still image (JPEG or PNG)',
+  'no N4 o fundo fica nas configurações do aparelho': 'on the N4 the background is set in the device settings',
+  'Cartões e tarjas sobre o fundo': 'Cards and bars over the background',
+  'transparentes': 'transparent',
+  'A imagem de fundo é escolhida em cada botão, no painel dele.': 'The background image is chosen on each button, in its panel.',
   "Fundo aplicado.": "Background applied.",
   "Fundo removido.": "Background removed.",
   "Não foi possível usar este arquivo como fundo.": "Could not use this file as a background.",

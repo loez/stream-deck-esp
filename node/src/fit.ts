@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import opentype from 'opentype.js';
+import { commandText } from './command-output.ts';
 import { ASSETS } from './env.ts';
 import { tr } from './i18n.ts';
 import { cps, slice, strip } from './util.ts';
@@ -14,7 +15,7 @@ import { hooks } from './hooks.ts';
 import { DEFAULT_NAMES } from './env.ts';
 
 /** Espaço do texto: largura útil (px) na faixa do nome, máximo de linhas e tamanhos tentados (do maior para o menor). Depende da grade e da fonte escolhidas (settings.ts). */
-export type FitBox = { textW: number; maxLines: number; sizes: number[] };
+export type FitBox = { textW: number; maxLines: number; sizes: number[]; h?: number };   // h = altura do botão (saída de comando pode passar da faixa normal)
 export const DEFAULT_BOX: FitBox = { textW: 66, maxLines: 2, sizes: [12, 11, 10] };   // grade 4x2, fonte 12
 export const FONT_PATH = path.join(ASSETS, 'montserrat.ttf');
 
@@ -71,7 +72,7 @@ function wrapWords(text: string, px: number, TEXT_W: number): [string[], boolean
   return [lines, broke];
 }
 
-export type Fit = { text: string; fs: number; truncated: boolean };
+export type Fit = { text: string; fs: number; truncated: boolean; bar?: number };   // bar: altura da faixa quando é diferente da padrão
 
 // Texto vindo de plugin: a fonte do firmware (Montserrat) não tem setas, ✓ etc. Troca por equivalentes ASCII ou remove, para não aparecer um quadradinho.
 const GLYPH_MAP: Record<string, string> = { '↻': '~', '⟳': '~', '→': '>', '←': '<', '↑': '^', '↓': 'v', '•': '*', '…': '...', '✓': 'ok', '✔': 'ok', '✗': 'x', '✘': 'x', '×': 'x' };
@@ -90,6 +91,25 @@ function fitBreaks(text0: string, box: FitBox): Fit {
   const px = FONT_SIZES[FONT_SIZES.length - 1]!;
   const out = lines.map((l) => { let x = l; if (textWidth(x, px) <= TEXT_W) return x; while (x && textWidth(x + '...', px) > TEXT_W) x = strip(slice(x, 0, cps(x).length - 1)); return x + '...'; });
   return { text: out.join('\n'), fs: px, truncated: true };
+}
+
+/** Saída de comando com várias linhas: uma linha da saída por linha da tecla (o que não couber é cortado), na maior fonte em que tudo cabe. A faixa cresce junto. */
+function fitLines(text0: string, box: FitBox): Fit {
+  const { textW, sizes } = box;
+  const all = sanitizeGlyphs(text0).split('\n').map((l) => words(l).join(' ')).filter(Boolean);
+  const height = (px: number) => { const [a, d] = metrics(px); return a + d; };
+  const room = (px: number) => Math.max(1, box.h ? Math.floor((box.h - 8) / height(px)) : box.maxLines);
+  const readable = sizes.filter((s) => s >= sizes[0]! * 0.6);   // linha comprida é cortada; não encolhe a saída inteira até ficar ilegível
+  const px = readable.find((s) => all.length <= room(s) && all.every((l) => textWidth(l, s) <= textW)) ?? readable.find((s) => all.length <= room(s)) ?? readable[readable.length - 1]!;
+  let truncated = all.length > room(px);
+  const lines = all.slice(0, room(px)).map((l) => { if (textWidth(l, px) <= textW) return l; truncated = true; let x = l; while (x && textWidth(x + '...', px) > textW) x = strip(slice(x, 0, cps(x).length - 1)); return x + '...'; });
+  const lastLine = lines[lines.length - 1];
+  if (all.length > lines.length && lastLine !== undefined && !lastLine.endsWith('...')) { let x = lastLine; while (x && textWidth(x + '...', px) > textW) x = strip(slice(x, 0, cps(x).length - 1)); lines[lines.length - 1] = x + '...'; }
+  return { text: lines.join('\n'), fs: px, truncated, bar: lines.length * height(px) };
+}
+/** Altura da faixa do título deste botão (a padrão da grade, ou a das linhas da saída de um comando). */
+export function barFor(b: Button, box: FitBox & { bar: number }): number {
+  const out = commandText(b); return out.includes('\n') ? fitLines(out, box).bar! : box.bar;
 }
 
 export function fitLabel(text0: string, keepBreaks = false, box: FitBox = DEFAULT_BOX): Fit {
@@ -134,6 +154,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
     return (host || u).replace(/^www\./, '');
   }
   if (t === 'text') return tr('Texto');
+  if (t === 'command') return tr('Comando');
   if (t === 'folder') return tr('Pasta');
   if (t === 'quitapp') return tr('Fechar {app}', { app: (a.app as string) || 'app' });
   if (t === 'hotkey') return String(a.keys).split('+').map((p) => HOTKEY_NAMES[p] || (cps(p).length === 1 ? p.toUpperCase() : title(p))).join(' ');
@@ -152,6 +173,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
 /** Texto que a placa mostra no botão: só o título preenchido pelo usuário (ou o texto que um plugin manda, se o usuário marcou "mostrar texto"). Senão: nada (e sem faixa preta). */
 export function displayLabel(b: Button, pageName: (id: number) => string | undefined): string {
   if (DEFAULT_NAMES) return effectiveLabel(b, pageName);
+  const out = commandText(b); if (out) return out;   // "Executar comando" com "mostrar na tecla": a saída vale mais que o título
   if (b.label) return b.label;
   return b.action?.type === 'plugin' && b.action.showText === true ? hooks.pluginText?.(b) ?? '' : '';   // texto de plugin: só se o usuário marcou "mostrar texto" na configuração do botão
 }
@@ -161,5 +183,6 @@ export const titleOnTop = (b: Button, pageName: (id: number) => string | undefin
 
 /** Texto do botão já ajustado ao espaço da placa (plugins: preserva as quebras de linha que o plugin pediu, salvo se o usuário digitou um nome). */
 export function labelFit(b: Button, pageName: (id: number) => string | undefined, box: FitBox = DEFAULT_BOX): Fit {
+  const out = commandText(b); if (out.includes('\n')) return fitLines(out, box);
   return fitLabel(displayLabel(b, pageName), b.action?.type === 'plugin' && !b.label, box);
 }

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { unzipTo } from './unzip.ts';
 import { runCmd } from '../exec.ts';
+import { runShellProcess } from './shell.ts';
 import { strip } from '../util.ts';
 import { keyName } from './types.ts';
 import type { AppInfo, Front, Key, NowPlaying, Platform, Result } from './types.ts';
@@ -148,8 +149,18 @@ function lnkTargets(): Promise<Map<string, string>> {
 }
 const exeOf = async (p: string): Promise<string> => /\.lnk$/i.test(p) ? (await lnkTargets()).get(p) ?? '' : p;
 
+/** Argumentos do cmd.exe para o texto do usuário. `/s /c "…"` entrega o texto como foi digitado (aspas, &&, |, %VAR%); um .ps1 no começo vira chamada ao PowerShell
+ *  (no cmd ele só abriria no editor). .bat e .cmd o cmd já executa. O chcp deixa a saída em UTF-8. Precisa de windowsVerbatimArguments. */
+export function winShellArgs(command: string): string[] {
+  const m = /^\s*(?:&\s*)?(?:"([^"]+\.ps1)"|([^\s"&|<>^]+\.ps1))(?=$|[\s&|<>])([\s\S]*)$/i.exec(command);
+  const text = m ? `powershell -NoProfile -ExecutionPolicy Bypass -File "${m[1] ?? m[2]}"${m[3]}` : command;
+  return ['/d', '/s', '/c', `"chcp 65001>nul & ${text}"`];
+}
+const killTree = (pid: number): void => { spawn('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true }).on('error', () => {}); };
+
 const win: Platform = {
   id: 'win32', osName: 'Windows',
+  runShell(command, o) { return runShellProcess(process.env.ComSpec || 'cmd.exe', winShellArgs(command), o, killTree, true); },
   async openApp(name, p) {
     const target = p && fs.existsSync(p) ? p : name;
     if (!target) return [false, 'sem aplicativo'];

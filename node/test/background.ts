@@ -112,7 +112,7 @@ ok(dev.background === null && alpha('key4') === 255 && alpha('zone1') === 255, '
 store.cfg.bg = { file: clip }; store.bumpAll(); await sleep(150);
 await rt.stop(); const stopped = dev.backgrounds; await sleep(250); ok(dev.backgrounds === stopped, 'parado (ou dormindo) não envia mais quadros');
 
-// ---------- itens que eram opacos: N4 deixa o fundo aparecer; ESP não muda ----------
+// ---------- itens que eram opacos: sobre o fundo, nada de cartão ----------
 {
   const { renderSurface } = await import('../src/n4/surface.ts'), { renderButton } = await import('../src/render.ts');
   const { imageOverBg } = await import('../src/card.ts');
@@ -129,7 +129,7 @@ await rt.stop(); const stopped = dev.backgrounds; await sleep(250); ok(dev.backg
   const photo = createCanvas(40, 40), ph = photo.getContext('2d'); ph.fillStyle = '#c81e1e'; ph.fillRect(0, 0, 40, 40);
   ok(at(imageOverBg(photo, createCanvas(40, 40)), 1, 1) === 255, 'foto opaca continua opaca');
   esp.getPage(main)!.buttons[0] = { ...esp.getPage(main)!.buttons[0]!, action: { type: 'widget', kind: 'clock' } as any };
-  ok(at(await renderButton(esp, main, 0, true, false, createCanvas(esp.tileBox(1, 1).w, esp.tileBox(1, 1).h)), 1, 1) === 255, 'ESP: widget continua opaco');
+  ok(at(await renderButton(esp, main, 0, true, false, createCanvas(esp.tileBox(1, 1).w, esp.tileBox(1, 1).h)), 1, 1) === 0, 'ESP: sobre o fundo o widget também fica transparente');
 }
 
 // ---------- rotas ----------
