@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { dbusMonitorArgs, createLockParser, watchLinuxLock } = require('../../app/linux-lock.cjs');
+const { autostartFile, desktopEntry, targetExec, isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('../../app/linux-autostart.cjs');
 const { default: win, sendKeysString, psCmd, psStr } = await import('../src/platform/win.ts');
 const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript } = await import('../src/platform/mac.ts');
@@ -175,6 +176,29 @@ const stopLogs: string[] = [];
 const stopWatch2 = watchLinuxLock(() => {}, (m: string) => stopLogs.push(m), () => fakeProc2, 'linux');
 stopWatch2();
 check(fakeProc2.killed === 'SIGTERM' && stopLogs.length === 0, 'stop() encerra com SIGTERM sem registrar falha');
+
+console.log('\n== Linux: início automático via XDG Autostart (app/linux-autostart.cjs)');
+const autoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-autostart-'));
+const autoEnv = { XDG_CONFIG_HOME: path.join(autoHome, 'cfg') };
+check(isLinuxAutostartEnabled(autoEnv, autoHome) === false, 'desativado quando o .desktop não existe');
+eq(autostartFile({ XDG_CONFIG_HOME: 'relativo/cfg' }, autoHome), path.join(autoHome, '.config', 'autostart', 'stream-deck-esp.desktop'), 'XDG_CONFIG_HOME relativo é ignorado');
+setLinuxAutostart(true, { execPath: '/opt/Stream Deck ESP/Stream Deck ESP', iconPath: '/opt/Stream Deck ESP/icon.png', env: autoEnv, home: autoHome });
+check(isLinuxAutostartEnabled(autoEnv, autoHome) === true, 'ativar cria o .desktop e reporta ligado');
+const autoTxt = fs.readFileSync(autostartFile(autoEnv, autoHome), 'utf8');
+check(autoTxt.includes('Exec="/opt/Stream Deck ESP/Stream Deck ESP" --hidden') && autoTxt.includes('X-KDE-autostart-after=panel'), '.desktop cita caminhos com espaço e passa --hidden', autoTxt);
+check(syncLinuxAutostart({ execPath: '/opt/Stream Deck ESP/Stream Deck ESP', env: autoEnv, home: autoHome }) === false, 'sync não regrava quando Exec= já bate');
+check(syncLinuxAutostart({ execPath: '/opt/novo/Stream Deck ESP', iconPath: '/opt/novo/icon.png', env: autoEnv, home: autoHome }) === true
+  && fs.readFileSync(autostartFile(autoEnv, autoHome), 'utf8').includes('Exec="/opt/novo/Stream Deck ESP" --hidden'), 'sync atualiza Exec= quando o app muda de pasta');
+eq(targetExec('/tmp/.mount_abc/app', { APPDIR: '/tmp/.mount_abc', APPIMAGE: '/home/u/App.AppImage' }), '/home/u/App.AppImage', 'AppImage usa o caminho real quando execPath está dentro de APPDIR');
+eq(targetExec('/opt/app/bin', { APPDIR: '/tmp/.mount_other', APPIMAGE: '/home/u/Outro.AppImage' }), '/opt/app/bin', 'APPIMAGE herdada de outro processo é ignorada');
+eq(targetExec('/tmp/.mount_abc2/app', { APPDIR: '/tmp/.mount_abc', APPIMAGE: '/home/u/Outro.AppImage' }), '/tmp/.mount_abc2/app', 'prefixo parecido com APPDIR não engana targetExec');
+check(desktopEntry('/a/b "c"$d\\e%f').includes('Exec="/a/b \\\\"c\\\\"\\\\$d\\\\\\\\e%%f" --hidden'), 'quoteExecArg escapa %, aspas, $ e barra invertida conforme Desktop Entry Spec', desktopEntry('/a/b "c"$d\\e%f'));
+fs.writeFileSync(autostartFile(autoEnv, autoHome), autoTxt + 'Hidden=true\n');
+check(isLinuxAutostartEnabled(autoEnv, autoHome) === false, 'Hidden=true conta como desativado');
+check(syncLinuxAutostart({ execPath: '/opt/outro/app', env: autoEnv, home: autoHome }) === false, 'sync não reativa quando Hidden=true');
+setLinuxAutostart(false, { env: autoEnv, home: autoHome });
+check(!fs.existsSync(autostartFile(autoEnv, autoHome)), 'desativar remove o .desktop');
+fs.rmSync(autoHome, { recursive: true, force: true });
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);

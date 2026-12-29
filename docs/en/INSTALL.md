@@ -26,6 +26,7 @@ The firewall asks once about private networks: allow it (the board needs it).
 
 ## Linux
 `tar xzf Stream-Deck-ESP-*-linux-*.tar.gz` and run `Stream Deck ESP`. Dependencies: see [PLATFORMS.md](PLATFORMS.md).
+To start automatically at login (hidden in the tray via `--hidden`), enable **Open at system startup** in the tray menu — this writes `~/.config/autostart/stream-deck-esp.desktop` and updates the path automatically if you move the app folder.
 
 ## MiraBox N4 Pro
 Support ships in the Releases packages from v1.4.0 on: install as above, **quit the official software (Stream Dock)** and plug the N4 in; it shows up on the configuration page by itself. No firmware flashing or pairing is needed. Details: [N4PRO.md](N4PRO.md).
