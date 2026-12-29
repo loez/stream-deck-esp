@@ -25,7 +25,8 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
   let enabled = true;
   try { enabled = (JSON.parse(fs.readFileSync(prefFile, 'utf8')) as { enabled?: unknown }).enabled !== false; } catch { /* padrão: ligado */ }
   let device: DeckDevice | null = null, runtime: Runtime | null = null, serial: string | undefined;
-  let suspended = false;   // o computador vai dormir: aparelho apagado e solto até acordar
+  let suspended = false;   // dormindo ou com a tela bloqueada: aparelho apagado e solto
+  const off = { sleep: false, lock: false };   // cada motivo liga e desliga o seu: acordar ainda bloqueado continua apagado
   let state: N4State = 'off', error: string | null = null, stopped = false;
   let timer: NodeJS.Timeout | undefined, scanning: Promise<void> | null = null, lastScan = 0, misses = 0;
   const set = (s: N4State, e: string | null = null) => {
@@ -104,7 +105,9 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
       if (on && o.mock && !device) turnOn();
     },
     stop: async () => { stopped = true; await turnOff(); await closing; },
-    setSuspended: (on) => {
+    setSuspended: (why, value) => {
+      off[why] = value;
+      const on = off.sleep || off.lock;
       if (on === suspended) return;
       suspended = on; lastScan = 0;
       if (on) closing = Promise.resolve(scanning).then(detach).then(() => { if (state === 'connected') set('searching'); });   // fechar apaga LEDs e telas

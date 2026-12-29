@@ -38,6 +38,7 @@ export interface Platform {
   volumeStep?(delta: number): Promise<{ before: number; want: number; after: number } | null>;   // passo de volume numa chamada só (mac)
   volumeGet(): Promise<number | null>;
   volumeSet(pct: number): Promise<boolean>;
+  appVolumeStep?(app: string, delta: number): Promise<{ before: number; want: number; after: number } | null>;   // idem, volume de um app aberto (mac); null = fechado ou sem controle
   appVolumeGet(app: string): Promise<number | null>;
   appVolumeSet(app: string, pct: number): Promise<Result>;
   /** Apps com som agora (nomes em minúsculas): sugestões para o mixer de áudio. */
