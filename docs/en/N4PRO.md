@@ -52,6 +52,7 @@ With the official app closed:
 If the screen freezes, unplug and replug the cable. Do not update the firmware because of this.
 
 ## Background (image, GIF or video)
+From v1.5.0 on.
 In **Settings > Device and screen > Background**: pick **This page** or **All pages**, the area (**Keys and strip** or **Strip only**) and the file.
 
 - Uses the N4's own background layer: a single 800×480 picture behind keys and strip, kept only in its RAM (gone when the app closes). Icons are sent with transparency on top.

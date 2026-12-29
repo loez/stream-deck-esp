@@ -37,6 +37,7 @@ Escolha **N4 Pro** no alto (o seletor aparece quando o N4 já foi visto). Arrast
 Páginas, subpastas, barra fixa (a linha de baixo, 5 teclas), perfis, backup e vínculo de apps funcionam como na placa, separados dos dela. Não há juntar botões, modo autônomo nem pareamento. Em **Configurações > Aparelho e tela** ficam: ligar ou desligar o uso do N4, brilho das telas (padrão 80%) e dos LEDs (60%), apagar a tela após um tempo sem uso (10 minutos; pode ser "nunca"), fonte do título e barra fixa.
 
 ## Fundo (imagem, GIF ou vídeo)
+A partir da v1.5.0.
 Em **Configurações > Aparelho e tela > Fundo**: escolha **Esta página** ou **Todas as páginas**, a área (**Teclas e faixa** ou **Só a faixa**) e o arquivo.
 
 - Usa a camada de fundo do próprio N4: uma imagem só (800×480) atrás das teclas e da faixa, só na memória dele (some ao fechar o app). Os ícones vão com transparência por cima.
