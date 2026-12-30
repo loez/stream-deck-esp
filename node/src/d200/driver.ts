@@ -216,6 +216,8 @@ class D200Driver implements D200Device {
       this.info.firmware = firmware; this.info.hardware = hardware;
       return;
     }
+    // No D200, apertar a janela larga faz o firmware alternar o modo interno dela (mostrando o relógio nativo por cima até o próximo keepalive): devolve o modo 2 na hora.
+    if (e.i === D200_WIDE && !this.asleep) void this.enqueue(() => this.send(P.smallWindow()), 'keepalive');
     for (const f of this.events) { try { f(e); } catch (err) { console.error('[d200] erro ao tratar evento:', err); } }
   }
 

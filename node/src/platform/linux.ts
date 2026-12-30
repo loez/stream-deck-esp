@@ -139,6 +139,30 @@ const MEDIA: Record<string, { cmds: string[][]; xf86: string }> = {
   brightup: { cmds: [['brightnessctl', 'set', '+10%']], xf86: 'XF86MonBrightnessUp' },
   brightdown: { cmds: [['brightnessctl', 'set', '10%-']], xf86: 'XF86MonBrightnessDown' },
 };
+let lastMprisPlayer = '';
+/** Escolhe qual instância MPRIS controlar no `playerctl`: o primeiro tocando; senão o último que estava tocando (se ainda pausado); senão o primeiro pausado. */
+export function pickMprisPlayer(output: string, last = ''): string {
+  let firstPaused = '', lastPaused = '';
+  for (const line of output.split(/\r?\n/)) {
+    const [st, inst] = line.split('\x1f'); if (!inst) continue;
+    if (st === 'Playing') return inst;
+    if (st === 'Paused') { firstPaused ||= inst; if (last && inst === last) lastPaused = inst; }
+  }
+  return lastPaused || firstPaused;
+}
+/** Lê a saída de `playerctl -a metadata` escolhendo o player tocando; senão o último tocando (se ainda pausado); senão o primeiro pausado. */
+export function parseMprisNowPlaying(output: string, last = ''): { now: NowPlaying | null; instance: string } {
+  let firstPaused: { now: NowPlaying; instance: string } | null = null, lastPaused: { now: NowPlaying; instance: string } | null = null;
+  for (const line of output.split(/\r?\n/)) {
+    const [st, title, artist, art, app, inst] = line.split('\x1f'); if (st !== 'Playing' && st !== 'Paused') continue;
+    const instance = inst || app || '';
+    const now: NowPlaying = { app: app ?? '', state: st === 'Playing' ? 'playing' : 'paused', title: title ?? '', artist: artist ?? '', ...(art && /^(https?|file):/.test(art) ? { art } : {}) };
+    if (now.state === 'playing') return { now, instance };
+    firstPaused ??= { now, instance };
+    if (last && instance === last) lastPaused = { now, instance };
+  }
+  return lastPaused ?? firstPaused ?? { now: null, instance: '' };
+}
 
 // ---------- apps: arquivos .desktop ----------
 const appDirs = () => ['/usr/share/applications', '/usr/local/share/applications', path.join(os.homedir(), '.local', 'share', 'applications'), '/var/lib/flatpak/exports/share/applications',
@@ -491,7 +515,18 @@ const linux: Platform = {
   async media(k) {
     const m = MEDIA[k]; if (!m) return [false, 'tecla de mídia inválida'];
     let last = '';
-    for (const c of m.cmds) { const [rc, , err] = await runCmd(c); if (rc === 0) return [true, 'ok']; last = rc === 127 ? '' : err; }
+    const cmds = [...m.cmds];
+    // playerctl sem -p manda sempre para o 1º player da lista (ex.: aba pausada do navegador), mesmo com outro tocando: escolhe o ativo primeiro
+    if (cmds[0]?.[0] === 'playerctl') {
+      const [rc, o] = await runCmd(['playerctl', '-a', 'metadata', '--format', '{{status}}\x1f{{playerInstance}}'], undefined, 2000);
+      const target = rc === 0 ? pickMprisPlayer(o, lastMprisPlayer) : '';
+      if (target) {
+        const [rc2, , err2] = await runCmd(['playerctl', '-p', target, ...cmds[0].slice(1)]);
+        if (rc2 === 0) { lastMprisPlayer = target; return [true, 'ok']; }
+        last = rc2 === 127 ? '' : err2;
+      }
+    }
+    for (const c of cmds) { const [rc, , err] = await runCmd(c); if (rc === 0) return [true, 'ok']; last = rc === 127 ? '' : err; }
     const [rc, , err] = await runCmd(['xdotool', 'key', m.xf86]);   // reserva: a tecla de mídia virtual (o ambiente gráfico trata)
     if (rc === 0) return [true, 'ok'];
     return rc === 127 ? missing(`${m.cmds[0]![0]} (ou xdotool)`, '') : fail(last || err);
@@ -549,16 +584,12 @@ const linux: Platform = {
     [rc, o] = await runCmd(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'], undefined, 3000);
     return rc === 0 ? /MUTED/.test(o) : null;
   },
-  async nowPlaying() {   // MPRIS via playerctl: primeiro player que está tocando; senão o primeiro pausado
-    const [rc, o] = await runCmd(['playerctl', '-a', 'metadata', '--format', '{{status}}\x1f{{title}}\x1f{{artist}}\x1f{{mpris:artUrl}}\x1f{{playerName}}'], undefined, 3000);
+  async nowPlaying() {   // MPRIS via playerctl: primeiro player que está tocando; senão o último tocando (se ainda pausado); senão o primeiro pausado
+    const [rc, o] = await runCmd(['playerctl', '-a', 'metadata', '--format', '{{status}}\x1f{{title}}\x1f{{artist}}\x1f{{mpris:artUrl}}\x1f{{playerName}}\x1f{{playerInstance}}'], undefined, 3000);
     if (rc !== 0) return null;
-    let paused: NowPlaying | null = null;
-    for (const line of o.split('\n')) {
-      const [st, title, artist, art, app] = line.split('\x1f'); if (st !== 'Playing' && st !== 'Paused') continue;
-      const np: NowPlaying = { app: app ?? '', state: st === 'Playing' ? 'playing' : 'paused', title: title ?? '', artist: artist ?? '', ...(art && /^(https?|file):/.test(art) ? { art } : {}) };
-      if (np.state === 'playing') return np; paused ??= np;
-    }
-    return paused;
+    const { now, instance } = parseMprisNowPlaying(o, lastMprisPlayer);
+    if (now?.state === 'playing' && instance) lastMprisPlayer = instance;
+    return now;
   },
   async volumeGet() {   // PulseAudio/PipeWire (pactl); senão ALSA (amixer)
     let [rc, o] = await runCmd(['pactl', 'get-sink-volume', '@DEFAULT_SINK@'], undefined, 3000);
