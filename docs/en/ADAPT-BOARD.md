@@ -5,6 +5,8 @@
 This guide is for people who have **another board** (or want to use another screen) and want to run Stream Deck ESP on it. You can follow it yourself or hand it to an AI assistant together with your board's data.
 For the test battery to run on a new board, also see [NEW-BOARD-TESTS.md](NEW-BOARD-TESTS.md).
 
+> Sizes and pitfalls of the supported devices: [DEVICES.md](DEVICES.md). When you port a board, add yours there.
+
 ## 1. Will your board work?
 
 The firmware (`src/main.cpp`) is the same for every board. What changes from one board to another is **one file**: `src/board_<name>.cpp` (pins, screen, touch, backlight). The server, the app, the plugins and the button configuration **do not change**: the board reports its screen size and the server computes the grid by itself.

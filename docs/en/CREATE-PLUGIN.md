@@ -11,6 +11,8 @@ this guide covers **everything a plugin can use and how to install, distribute, 
 
 ---
 
+> Before drawing anything, see [the devices: sizes, what fits and pitfalls](DEVICES.md).
+
 ## 1. Plugin or native feature?
 Before creating a plugin, check whether the app already does it. **Native features** (buttons that need no plugin):
 

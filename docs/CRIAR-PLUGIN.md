@@ -11,6 +11,8 @@ este guia cobre **tudo o que um plugin pode usar e como instalar, distribuir, de
 
 ---
 
+> Antes de desenhar, veja [os aparelhos: medidas, o que cabe e armadilhas](APARELHOS.md).
+
 ## 1. Plugin ou função nativa?
 Antes de criar um plugin, veja se o app já faz. **Funções nativas** (botões que não precisam de plugin):
 

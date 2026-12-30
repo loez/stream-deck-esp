@@ -5,6 +5,8 @@
 Este guia é para quem tem **outra placa** (ou quer usar outra tela) e quer rodar o nosso Stream Deck nela. Serve para fazer sozinho ou para entregar a um assistente de IA (como o Claude) junto com os dados da placa.
 Para a bateria de testes de uma placa nova, veja também `NOVA-PLACA.md`.
 
+> Medidas e armadilhas dos aparelhos já suportados: [APARELHOS.md](APARELHOS.md). Ao portar uma placa, acrescente a sua lá.
+
 ## 1. Sua placa serve?
 
 O firmware (`src/main.cpp`) é o mesmo para todas as placas. O que muda de uma para outra é **um arquivo**: `src/board_<nome>.cpp` (pinos, tela, toque, luz de fundo). O servidor, o app, os plugins e a configuração dos botões **não mudam**: a placa informa o tamanho da tela e o servidor calcula a grade sozinho.
