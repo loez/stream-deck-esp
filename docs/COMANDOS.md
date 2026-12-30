@@ -45,9 +45,24 @@ No grupo "Mídia e volume". Um toque silencia, outro reativa; vale em tecla, "ao
 
 O que cada sistema realmente silencia:
 
-- **macOS:** o sistema não tem um mudo de entrada próprio. O app usa o **mudo do aparelho**, quando ele tem um. Senão, **zera o volume de entrada** e restaura o anterior ao reativar (guardado na pasta de dados; se não houver, usa 75% e avisa), mas só em microfones em que o zero é silêncio (volume mínimo de -60 dB ou menos). Em vários headsets USB o zero **ainda capta** (ex.: -33,5 dB): neles o toque avisa que não dá para silenciar e a tecla não fica vermelha; use o mudo do próprio headset ou do programa de chamada. Não afeta um app que esteja usando outro microfone. Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo: a bolinha volta a ficar verde quando isso acontece.
+- **macOS:** depende do microfone; veja [Por que alguns microfones não silenciam no Mac](#por-que-alguns-microfones-não-silenciam-no-mac). Não afeta um app que esteja usando outro microfone.
 - **Linux:** mudo de verdade na fonte padrão do PulseAudio/PipeWire. Um app que escolheu outro microfone não é afetado.
 - **Windows:** mudo do dispositivo de captura padrão ("console" e "comunicação"). Ainda **não foi validado numa máquina real**.
+
+### Por que alguns microfones não silenciam no Mac
+O macOS não tem um "mudo" próprio para a entrada de áudio: um programa só consegue usar o que o aparelho oferece. O app tenta, nesta ordem:
+
+1. **Mudo do próprio microfone**, quando o aparelho tem esse controle.
+2. **Volume de entrada em zero**, só se o zero for silêncio (volume mínimo de -60 dB ou menos). Ao reativar, volta o volume anterior (guardado na pasta de dados; se não houver, usa 75% e avisa).
+3. **Nenhum dos dois:** a tecla responde "este microfone não pode ser silenciado pelo macOS" e **não fica vermelha**.
+
+O terceiro caso aparece em headsets USB em que o "zero" é apenas o volume mais baixo. Exemplo medido: num Logitech G435 o volume de entrada vai de 0 dB a -33,5 dB, sem comando de mudo, então no zero a voz continua sendo captada, só que mais baixa.
+
+**O que fazer nesse caso:** use o mudo físico do headset, se houver; o mudo do programa de chamada (Discord, Teams, Meet), por atalho ou plugin; ou outro microfone como entrada padrão.
+
+- Microfones de volume só por canal (vários headsets USB) são ajustados direto pelo Core Audio.
+- Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo (caso 2): a bolinha volta a ficar verde quando isso acontece.
+- Os casos 1 e 2 passam nos testes automáticos, mas **não foram conferidos em um aparelho** desse tipo; o caso 3 foi conferido no G435.
 
 ## Cronômetro e contagem regressiva
 No grupo "Casa inteligente" (ou "Relógio / Clima" > Mostrar). Funcionam em tecla, botão juntado, carrossel, barra fixa, trecho da faixa e knob do N4 e janela larga do D200.

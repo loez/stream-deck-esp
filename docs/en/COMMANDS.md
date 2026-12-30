@@ -45,9 +45,24 @@ In the "Media and volume" group. One tap mutes, the next unmutes; it works on ke
 
 What each system actually mutes:
 
-- **macOS:** the system has no input mute of its own. The app uses the **device mute** when there is one. Otherwise it **sets the input volume to zero** and restores the previous volume when unmuting (stored in the data folder; if unknown, it uses 75% and says so), but only on microphones where zero is silence (minimum volume of -60 dB or lower). On several USB headsets zero **still picks up sound** (e.g. -33.5 dB): there the press says the microphone cannot be muted and the key does not turn red; use the headset's own mute or the call app's. An app using a different microphone is not affected. Apps with "automatically adjust microphone volume" may raise the volume again: the dot turns green when that happens.
+- **macOS:** it depends on the microphone; see [Why some microphones cannot be muted on the Mac](#why-some-microphones-cannot-be-muted-on-the-mac). An app using a different microphone is not affected.
 - **Linux:** a real mute on the PulseAudio/PipeWire default source. An app that picked another microphone is not affected.
 - **Windows:** mutes the default capture device ("console" and "communications" roles). **Not validated on a real machine** yet.
+
+### Why some microphones cannot be muted on the Mac
+macOS has no input mute of its own: a program can only use what the device offers. The app tries, in this order:
+
+1. **The microphone's own mute**, when the device has that control.
+2. **Input volume at zero**, only if zero is silence (minimum volume of -60 dB or lower). Unmuting restores the previous volume (stored in the data folder; if unknown, it uses 75% and says so).
+3. **Neither:** the key answers "macOS cannot mute this microphone" and **does not turn red**.
+
+The third case shows up on USB headsets where "zero" is just the lowest volume. Measured example: on a Logitech G435 the input volume goes from 0 dB to -33.5 dB, with no mute control, so at zero the voice is still picked up, only quieter.
+
+**What to do then:** use the headset's physical mute, if it has one; the call app's mute (Discord, Teams, Meet) through a shortcut or plugin; or another microphone as the default input.
+
+- Microphones with per-channel volume only (several USB headsets) are adjusted directly through Core Audio.
+- Apps with "automatically adjust microphone volume" may raise the volume again (case 2): the dot turns green when that happens.
+- Cases 1 and 2 pass the automated tests but **were not checked on such a device**; case 3 was checked on the G435.
 
 ## Stopwatch and countdown
 In the "Smart home" group (or "Clock / Weather" > Show). They work on keys, merged buttons, carousels, the fixed bar, N4 strip zones and knobs, and the D200 wide window.
