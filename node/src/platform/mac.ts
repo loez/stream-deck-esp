@@ -61,6 +61,13 @@ export function parsePmsetBatt(text: string): BatteryInfo | null {
   return null;
 }
 
+/** O arquivo tem um "Abrir com" próprio (ex.: Abrir com o Terminal)? Então não dá para saber que ele só será mostrado. Fora do macOS não existe. */
+export function hasOpenWith(p: string): boolean {
+  if (process.platform !== 'darwin') return false;
+  try { return execFileSync('/usr/bin/xattr', [p], { encoding: 'utf8', timeout: 3000 }).split('\n').includes('com.apple.LaunchServices.OpenWith'); }
+  catch { return true; }   // não deu para conferir: não dá para afirmar que é só um documento
+}
+
 const mic = macMic((c) => runCmd(c, undefined, 5000), path.join(DATA, 'mic-volume.json'), path.join(ASSETS, 'mic.js'));
 
 const mac: Platform = {

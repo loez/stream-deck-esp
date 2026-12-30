@@ -1,6 +1,6 @@
 // "Abrir arquivo ou pasta": o que pede a permissão de "Executar comando", validação do caminho, HTTP (só localhost), placa ESP, sequência e importação de backup.
 // O servidor roda em DECK_DRYRUN: nada é aberto de verdade. Porta 8864.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -43,6 +43,28 @@ try {
   fs.symlinkSync(path.join(TMP, 'a.sh'), path.join(TMP, 'link.pdf'));
   check(res(path.join(TMP, 'link.pdf')).runs === true && res(path.join(TMP, 'link.pdf')).real === path.join(TMP, 'a.sh'), 'link simbólico: vale o alvo de verdade');
 } catch { console.log('  (sem permissão para criar link simbólico neste sistema)'); }
+
+console.log('— macOS: bit de execução e "Abrir com" próprio');
+if (process.platform !== 'win32') {
+  const x = make('exec.txt'); fs.chmodSync(x, 0o755); const pdf = make('exec.pdf'); fs.chmodSync(pdf, 0o755);
+  check(runsCode(x, false, 'darwin') && !runsCode(x, false, 'win32'), 'texto com bit de execução pede permissão no macOS');
+  check(!runsCode(pdf, false, 'darwin'), 'PDF com o bit (disco FAT/rede) abre');
+}
+if (process.platform === 'darwin') {
+  const w = make('com.txt'); check(!runsCode(w, false, 'darwin'), 'sem atributo abre');
+  execFileSync('/usr/bin/xattr', ['-w', 'com.apple.LaunchServices.OpenWith', 'Terminal', w]);
+  check(runsCode(w, false, 'darwin'), '"Abrir com" próprio pede permissão');
+}
+
+console.log('— Windows: caminho de rede não é consultado sem permissão');
+const real = fs.realpathSync, touched: string[] = [];
+(fs as any).realpathSync = (p: string) => { touched.push(p); return real(p); };
+try {
+  const refused = (p: string) => (resolveTarget(p, 'win32') as any).erro?.includes('desligado');
+  check(refused('//servidor/share/a.pdf') && !touched.length, 'direto: recusado antes de qualquer consulta', touched);
+  let linked = false; try { fs.symlinkSync('//servidor/share', path.join(TMP, 'rede')); linked = true; } catch { console.log('  (sem permissão para criar link simbólico neste sistema)'); }
+  if (linked && process.platform !== 'win32') check(refused(path.join(TMP, 'rede', 'a.pdf')) && !touched.length, 'por um link no meio do caminho: idem', touched);
+} finally { (fs as any).realpathSync = real; }
 
 console.log('— validação ao salvar');
 const bad = (a: any, nested = false) => { try { cleanAction(a, nested); return false; } catch { return true; } };

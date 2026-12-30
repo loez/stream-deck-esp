@@ -60,6 +60,7 @@ eq(await capture(() => linux.openPath('/tmp/a b.pdf')), ["[dryrun] ['xdg-open', 
 w = await capture(() => mac.openPath('/tmp/a.pdf')); check(w.length === 1 && w[0]!.startsWith("[dryrun] ['open', '--', '/tmp/a.pdf']"), 'macOS: open -- caminho', w.join());
 const hostile = "C:\\x\\a'; calc; [1].pdf", ops = openPathScript(hostile);
 check(!ops.includes('calc') && ops.includes(psStr(hostile)) && ops.includes('UseShellExecute'), 'Windows: caminho por base64, sem interpolar', ops);
+check(ops.includes("[IO.Directory]::Exists($i.FileName)) { $i.FileName = $i.FileName.TrimEnd('\\') + '\\' }") && ops.includes('elseif (-not [IO.File]::Exists($i.FileName)) { throw') && ops.indexOf('TrimEnd') < ops.indexOf('Process]::Start'), 'Windows: pasta vai com barra no fim (não executa a "pasta.bat" vizinha)', ops);
 
 console.log('\n== Linux: atalhos (xdotool, wtype e ydotool)');
 eq(xdotoolKey(...(hk('cmd+c').slice(0, 2) as [string[], any])), 'ctrl+c', 'cmd+c -> ctrl+c');

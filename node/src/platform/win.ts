@@ -174,7 +174,7 @@ function lnkTargets(): Promise<Map<string, string>> {
 const exeOf = async (p: string): Promise<string> => /\.lnk$/i.test(p) ? (await lnkTargets()).get(p) ?? '' : p;
 
 /** "Duplo clique" num arquivo ou pasta (ShellExecute). O Start-Process trataria [ ] como curinga; o caminho entra por base64. A pasta do item é a pasta de trabalho. */
-export const openPathScript = (p: string): string => `$i = New-Object System.Diagnostics.ProcessStartInfo; $i.FileName = ${psStr(p)}; $i.UseShellExecute = $true; $d = [IO.Path]::GetDirectoryName($i.FileName); if ($d) { $i.WorkingDirectory = $d }; [void][System.Diagnostics.Process]::Start($i)`;
+export const openPathScript = (p: string): string => `$i = New-Object System.Diagnostics.ProcessStartInfo; $i.FileName = ${psStr(p)}; $i.UseShellExecute = $true; if ([IO.Directory]::Exists($i.FileName)) { $i.FileName = $i.FileName.TrimEnd('\\') + '\\' } elseif (-not [IO.File]::Exists($i.FileName)) { throw 'o arquivo ou a pasta não existe' }; $d = [IO.Path]::GetDirectoryName($i.FileName); if ($d) { $i.WorkingDirectory = $d }; [void][System.Diagnostics.Process]::Start($i)`;
 
 /** Argumentos do cmd.exe para o texto do usuário. `/s /c "…"` entrega o texto como foi digitado (aspas, &&, |, %VAR%); um .ps1 no começo vira chamada ao PowerShell
  *  (no cmd ele só abriria no editor). .bat e .cmd o cmd já executa. O chcp deixa a saída em UTF-8. Precisa de windowsVerbatimArguments. */
