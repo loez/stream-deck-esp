@@ -12,6 +12,8 @@ Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar 
 |---|---|---|---|---|
 | [Bateria da Placa](PLUGIN-BATERIA.md) | Bateria da placa ESP, brilho, apagar a tela e desligar | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/bateria-esp.deckplugin` | ES3C28P e JC1060P470C (7"), macOS. Na de 7", o nível da bateria ainda não aparece | Não |
 | [Tocador Remoto](../plugins-proprios/tocador-remoto.deckplugin/README.md) | Controla o player e mostra o que está tocando, para Spotify (não é produto da Spotify) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/tocador-remoto.deckplugin` | Só testes automatizados no macOS com um servidor falso; ainda não testado com conta real nem em aparelho | Sim: Spotify Premium e um Client ID seu |
+| [Casa Inteligente (Tuya)](PLUGIN-CASA-INTELIGENTE.md) | Ar-condicionado, tomadas e TV por IR do Smart Life / Tuya Smart (não oficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/casa-inteligente-tuya.deckplugin` | Só testes automáticos com servidor falso; sem aparelhos reais | Sim: projeto próprio na Tuya Cloud |
+| [Projetor JMGO (Android TV)](PLUGIN-PROJETOR-JMGO.md) | Liga/desliga, volume e mudo pela rede local (não oficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/projetor-jmgo.deckplugin` | Só testes automáticos com aparelho falso; sem projetor real | Não (pareamento pelo código na tela) |
 
 ## Da comunidade
 

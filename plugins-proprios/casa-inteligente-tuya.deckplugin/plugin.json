@@ -1,0 +1,291 @@
+{
+  "id": "com.smartlife.ulanzistudio.accontrol",
+  "name": "Casa Inteligente (Tuya)",
+  "version": "2.0.0",
+  "author": "Luiz Mello",
+  "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.power",
+      "name": "Ar: liga/desliga",
+      "tooltip": "Liga ou desliga o ar-condicionado",
+      "icon": "resources/power.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/power.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.tempup",
+      "name": "Ar: temperatura +1",
+      "tooltip": "Aumenta 1 °C",
+      "icon": "resources/tempup.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/tempup.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.tempdown",
+      "name": "Ar: temperatura -1",
+      "tooltip": "Diminui 1 °C",
+      "icon": "resources/tempdown.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/tempdown.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.tempdial",
+      "name": "Ar: knob de temperatura",
+      "tooltip": "Girar muda a temperatura; apertar liga/desliga",
+      "icon": "resources/tempdial.svg",
+      "controllers": [
+        "Encoder",
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/tempdial.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.preset",
+      "name": "Ar: preset",
+      "tooltip": "Liga com temperatura, modo, vento e oscilação escolhidos",
+      "icon": "resources/preset.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/preset.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.currenttemp",
+      "name": "Ar: temperatura atual",
+      "tooltip": "Mostra a temperatura ajustada; tocar relê",
+      "icon": "resources/currenttemp.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/currenttemp.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.mode",
+      "name": "Ar: modo",
+      "tooltip": "Alterna frio, quente, vento, seco e auto",
+      "icon": "resources/mode.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/mode.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.fanspeed",
+      "name": "Ar: velocidade do vento",
+      "tooltip": "Alterna a velocidade; no knob, gire",
+      "icon": "resources/fanspeed.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/fanspeed.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.swing",
+      "name": "Ar: oscilação",
+      "tooltip": "Liga/desliga a oscilação (não existe em controle IR)",
+      "icon": "resources/swing.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/swing.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.plugpower",
+      "name": "Tomada: liga/desliga",
+      "tooltip": "Liga/desliga e mostra o consumo, se a tomada informar",
+      "icon": "resources/plugpower.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/plugpower.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.plugtimer",
+      "name": "Tomada: timer",
+      "tooltip": "Liga e agenda o desligamento; de novo cancela",
+      "icon": "resources/plugtimer.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/plugtimer.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.irpower",
+      "name": "TV (IR): liga/desliga",
+      "tooltip": "Envia a tecla Power pelo controle IR",
+      "icon": "resources/irpower.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/irpower.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.irvolume",
+      "name": "TV (IR): volume",
+      "tooltip": "Girar muda o volume; apertar é Mudo",
+      "icon": "resources/irvolume.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/irvolume.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.irchannel",
+      "name": "TV (IR): canal",
+      "tooltip": "Girar troca de canal; apertar vai ao favorito",
+      "icon": "resources/irchannel.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/irchannel.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.smartlife.ulanzistudio.accontrol.irkey",
+      "name": "TV (IR): tecla do controle",
+      "tooltip": "Qualquer tecla do controle IR",
+      "icon": "resources/irkey.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/irkey.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Ar: liga/desliga": "AC: on/off",
+      "Liga ou desliga o ar-condicionado": "Turns the air conditioner on or off",
+      "Ar: temperatura +1": "AC: temperature +1",
+      "Aumenta 1 °C": "Raises 1 °C",
+      "Ar: temperatura -1": "AC: temperature -1",
+      "Diminui 1 °C": "Lowers 1 °C",
+      "Ar: knob de temperatura": "AC: temperature knob",
+      "Girar muda a temperatura; apertar liga/desliga": "Turn to change the temperature; press for on/off",
+      "Ar: preset": "AC: preset",
+      "Liga com temperatura, modo, vento e oscilação escolhidos": "Turns on with the chosen temperature, mode, fan and swing",
+      "Ar: temperatura atual": "AC: current setting",
+      "Mostra a temperatura ajustada; tocar relê": "Shows the set temperature; tap to refresh",
+      "Ar: modo": "AC: mode",
+      "Alterna frio, quente, vento, seco e auto": "Cycles cool, heat, fan, dry and auto",
+      "Ar: velocidade do vento": "AC: fan speed",
+      "Alterna a velocidade; no knob, gire": "Cycles the speed; turn on a knob",
+      "Ar: oscilação": "AC: swing",
+      "Liga/desliga a oscilação (não existe em controle IR)": "Swing on/off (not available over IR)",
+      "Tomada: liga/desliga": "Plug: on/off",
+      "Liga/desliga e mostra o consumo, se a tomada informar": "On/off, showing power draw if the plug reports it",
+      "Tomada: timer": "Plug: timer",
+      "Liga e agenda o desligamento; de novo cancela": "Turns on and schedules off; press again to cancel",
+      "TV (IR): liga/desliga": "TV (IR): power",
+      "Envia a tecla Power pelo controle IR": "Sends Power through the IR remote",
+      "TV (IR): volume": "TV (IR): volume",
+      "Girar muda o volume; apertar é Mudo": "Turn for volume; press for mute",
+      "TV (IR): canal": "TV (IR): channel",
+      "Girar troca de canal; apertar vai ao favorito": "Turn to change channel; press for the favourite",
+      "TV (IR): tecla do controle": "TV (IR): remote key",
+      "Qualquer tecla do controle IR": "Any key of the IR remote",
+      "Casa Inteligente (Tuya)": "Smart Home (Tuya)",
+      "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.": "Air conditioner, plugs and infrared TV for Tuya / Smart Life devices, through your own Tuya Cloud account. Unofficial project."
+    }
+  }
+}

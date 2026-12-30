@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tuya</title>
+<style>
+  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
+  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
+  input, select { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
+  button { margin-top: 8px; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
+  button.link { background: none; color: #93c5fd; padding: 0; text-decoration: underline; }
+  h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; color: #9ca3af; border-bottom: 1px solid #2e2f37; padding-bottom: 3px; }
+  small { display: block; color: #8b8f98; margin-top: 3px; }
+  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #1e293b; }
+  .msg.error { background: #451a1a; color: #fca5a5; } .msg.ok { background: #143522; color: #86efac; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<section id="account">
+  <h2 data-pt="Sua conta Tuya Cloud" data-en="Your Tuya Cloud account"></h2>
+  <div id="connected" hidden><span data-pt="Configurada" data-en="Configured"></span> <span id="hint"></span> · <button type="button" class="link" id="change" data-pt="trocar chaves" data-en="change keys"></button></div>
+  <form id="credentials">
+    <label for="endpoint" data-pt="Data center do projeto" data-en="Project data center"></label>
+    <select id="endpoint">
+      <option value="https://openapi.tuyaus.com" data-pt="América (Oeste)" data-en="Western America"></option>
+      <option value="https://openapi-ueaz.tuyaus.com" data-pt="América (Leste)" data-en="Eastern America"></option>
+      <option value="https://openapi.tuyaeu.com" data-pt="Europa Central" data-en="Central Europe"></option>
+      <option value="https://openapi-weaz.tuyaeu.com" data-pt="Europa Ocidental" data-en="Western Europe"></option>
+      <option value="https://openapi.tuyain.com" data-pt="Índia" data-en="India"></option>
+      <option value="https://openapi-sg.iotbing.com" data-pt="Singapura" data-en="Singapore"></option>
+      <option value="https://openapi.tuyacn.com" data-pt="China" data-en="China"></option>
+    </select>
+    <label for="clientId">Access ID / Client ID</label>
+    <input id="clientId" autocomplete="off" spellcheck="false">
+    <label for="clientSecret">Access Secret / Client Secret</label>
+    <input id="clientSecret" type="password" autocomplete="off">
+    <button data-pt="Salvar e buscar aparelhos" data-en="Save and list devices"></button>
+    <small data-pt="As chaves ficam só neste computador e não entram no backup. Como obtê-las: README do plugin." data-en="Keys stay on this computer only and are not part of backups. How to get them: the plugin README."></small>
+  </form>
+  <div id="status" class="msg" hidden></div>
+</section>
+
+<form id="button">
+  <h2 data-pt="Este botão" data-en="This button"></h2>
+  <label for="deviceId" data-pt="Aparelho" data-en="Device"></label>
+  <select id="deviceId" name="deviceId"></select>
+  <button type="button" class="link" id="reload" data-pt="atualizar lista" data-en="reload list"></button>
+  <label for="manualId" data-pt="ou o ID do aparelho (digitar)" data-en="or type the device ID"></label>
+  <input id="manualId" autocomplete="off" spellcheck="false">
+  <label for="deviceName" data-pt="Nome no botão" data-en="Name on the button"></label>
+  <input id="deviceName" name="deviceName">
+
+  <div data-for="power tempdial">
+    <label for="powerDisplay" data-pt="Luzes do aparelho ao ligar" data-en="Unit display when turning on"></label>
+    <select id="powerDisplay" name="powerDisplay">
+      <option value="keep" data-pt="Não mexer" data-en="Leave as is"></option>
+      <option value="off" data-pt="Apagar" data-en="Turn off"></option>
+      <option value="on" data-pt="Acender" data-en="Turn on"></option>
+    </select>
+  </div>
+  <div data-for="preset">
+    <label for="targetTemp" data-pt="Temperatura (°C)" data-en="Temperature (°C)"></label>
+    <input id="targetTemp" name="targetTemp" type="number" min="16" max="32" placeholder="22">
+    <label for="targetMode" data-pt="Modo" data-en="Mode"></label>
+    <select id="targetMode" name="targetMode">
+      <option value="" data-pt="Manter" data-en="Keep"></option><option value="cold" data-pt="Frio" data-en="Cool"></option><option value="hot" data-pt="Quente" data-en="Heat"></option>
+      <option value="wind" data-pt="Ventilação" data-en="Fan only"></option><option value="wet" data-pt="Desumidificar" data-en="Dry"></option><option value="auto" data-pt="Automático" data-en="Auto"></option>
+    </select>
+    <label for="targetFanSpeed" data-pt="Vento" data-en="Fan speed"></label>
+    <select id="targetFanSpeed" name="targetFanSpeed">
+      <option value="" data-pt="Manter" data-en="Keep"></option><option value="auto" data-pt="Automático" data-en="Auto"></option><option value="low" data-pt="Baixo" data-en="Low"></option>
+      <option value="middle" data-pt="Médio" data-en="Medium"></option><option value="high" data-pt="Alto" data-en="High"></option>
+    </select>
+    <label for="targetSwing" data-pt="Oscilação" data-en="Swing"></label>
+    <select id="targetSwing" name="targetSwing"><option value="" data-pt="Manter" data-en="Keep"></option><option value="on" data-pt="Ligar" data-en="On"></option><option value="off" data-pt="Desligar" data-en="Off"></option></select>
+    <label for="targetDisplay" data-pt="Luzes do aparelho" data-en="Unit display"></label>
+    <select id="targetDisplay" name="targetDisplay"><option value="" data-pt="Manter" data-en="Keep"></option><option value="on" data-pt="Acender" data-en="Turn on"></option><option value="off" data-pt="Apagar" data-en="Turn off"></option></select>
+  </div>
+  <div data-for="plugtimer">
+    <label for="plugTimerMinutes" data-pt="Desligar depois de (minutos)" data-en="Turn off after (minutes)"></label>
+    <input id="plugTimerMinutes" name="plugTimerMinutes" type="number" min="1" max="1440" placeholder="30">
+  </div>
+  <div data-for="irkey">
+    <label for="irKey" data-pt="Tecla do controle" data-en="Remote key"></label>
+    <select id="irKey" name="irKey">
+      <option value="" data-pt="Escolha" data-en="Choose"></option>
+      <option value="switch">Power</option><option value="volume:1">Volume +</option><option value="volume:-1">Volume -</option>
+      <option value="channel:1" data-pt="Canal +" data-en="Channel +"></option><option value="channel:-1" data-pt="Canal -" data-en="Channel -"></option>
+      <option value="number" data-pt="Ir para um canal" data-en="Go to a channel"></option>
+      <option value="direction:up" data-pt="Cima" data-en="Up"></option><option value="direction:down" data-pt="Baixo" data-en="Down"></option>
+      <option value="direction:left" data-pt="Esquerda" data-en="Left"></option><option value="direction:right" data-pt="Direita" data-en="Right"></option>
+      <optgroup id="extraKeys" data-pt-label="Teclas deste controle" data-en-label="Keys of this remote"></optgroup>
+    </select>
+  </div>
+  <div data-for="irchannel irkey">
+    <label for="irChannelNumber" data-pt="Canal (número)" data-en="Channel number"></label>
+    <input id="irChannelNumber" name="irChannelNumber" type="number" min="1" max="999">
+  </div>
+  <div data-for="irpower irvolume irchannel irkey"><small data-pt="Infravermelho não informa o estado da TV." data-en="Infrared does not report the TV state."></small></div>
+
+  <h2 data-pt="Leitura em segundo plano (todos os botões)" data-en="Background refresh (all buttons)"></h2>
+  <select id="refresh">
+    <option value="0" data-pt="Desligada" data-en="Off"></option><option value="60" data-pt="1 minuto" data-en="1 minute"></option><option value="300" data-pt="5 minutos" data-en="5 minutes"></option>
+    <option value="600" data-pt="10 minutos (padrão)" data-en="10 minutes (default)"></option><option value="1800" data-pt="30 minutos" data-en="30 minutes"></option><option value="3600" data-pt="1 hora" data-en="1 hour"></option>
+  </select>
+  <small id="quota"></small>
+</form>
+
+<script src="/deck-ui.js"></script>
+<script>
+  const ui = new DeckUI();
+  const EN = String(ui.language).startsWith('en');
+  const T = (pt, en) => (EN ? en : pt);
+  const $ = (id) => document.getElementById(id);
+  const action = String(ui.action || '').split('.').pop();
+  const CATEGORIES = { plugpower: ['cz', 'pc', 'kg', 'tdq'], plugtimer: ['cz', 'pc', 'kg', 'tdq'], irpower: ['infrared_tv', 'infrared_stb'], irvolume: ['infrared_tv', 'infrared_stb'], irchannel: ['infrared_tv', 'infrared_stb'], irkey: ['infrared_tv', 'infrared_stb'] }[action] || ['kt', 'infrared_ac'];
+  let settings = {}, devices = [], defaultDevice = '', configured = false, askedFunctions = '', options = [];
+
+  document.documentElement.lang = EN ? 'en' : 'pt-BR';
+  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
+  for (const el of document.querySelectorAll('[data-pt-label]')) el.label = el.getAttribute(EN ? 'data-en-label' : 'data-pt-label');
+  for (const el of document.querySelectorAll('[data-for]')) el.hidden = !el.getAttribute('data-for').split(' ').includes(action);
+
+  const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };   // nomes vêm da nuvem: só textContent
+  function renderDevices() {
+    const chosen = settings.deviceId || defaultDevice, select = $('deviceId');
+    const list = devices.filter((d) => CATEGORIES.includes(d.category));
+    select.replaceChildren(option('', T('Escolha o aparelho', 'Choose a device')), ...list.map((d) => option(d.id, (d.name || T('sem nome', 'unnamed')) + (d.online ? '' : ' (offline)'))));
+    if (chosen && !list.some((d) => d.id === chosen)) select.append(option(chosen, settings.deviceName || T('aparelho salvo', 'saved device')));
+    select.value = chosen || '';
+    askFunctions();
+  }
+  function renderKeys() {
+    $('extraKeys').replaceChildren(...options.map((k) => option('option:' + k, k)));
+    $('irKey').value = settings.irKey || '';
+  }
+  function askFunctions() {
+    const id = settings.deviceId;
+    if (action !== 'irkey' || !id || id === askedFunctions) return;
+    askedFunctions = id;
+    ui.send({ type: 'functions', deviceId: id });
+  }
+  function fill() {
+    for (const el of $('button').elements) if (el.name && el.name !== 'deviceId' && el.name !== 'irKey') el.value = settings[el.name] ?? (el.name === 'powerDisplay' ? 'keep' : '');
+    renderDevices();
+    renderKeys();
+  }
+  function save(changes) {
+    const next = { ...settings, ...changes };
+    for (const k of Object.keys(next)) if (next[k] === '' || next[k] === null) delete next[k];
+    settings = next;
+    ui.save(settings);
+  }
+  function status(text, kind) { const s = $('status'); s.hidden = !text; s.textContent = text || ''; s.className = 'msg ' + (kind || ''); }
+  function quota() {
+    const every = Number($('refresh').value);
+    $('quota').textContent = every ? T(`Cerca de ${Math.round(2592000 / every)} chamadas por mês para cada aparelho visível; o plano de avaliação da Tuya tem cota mensal.`, `About ${Math.round(2592000 / every)} calls per month per visible device; Tuya's trial plan has a monthly quota.`) : '';
+  }
+
+  ui.onSettings((s) => { settings = { ...s }; fill(); });
+  ui.onMessage((m) => {
+    if (m.type === 'functions' && m.deviceId === settings.deviceId) { options = m.options || []; renderKeys(); return; }
+    if (m.type !== 'info') return;
+    configured = m.configured; devices = m.devices || []; defaultDevice = action.startsWith('plug') || action.startsWith('ir') ? '' : m.defaultDeviceId;
+    $('connected').hidden = !configured; $('credentials').hidden = configured;
+    $('hint').textContent = m.clientIdHint || '';
+    $('endpoint').value = m.endpoint;
+    $('refresh').value = String(m.refreshSeconds); quota();
+    status(m.error || m.ok, m.error ? 'error' : 'ok');
+    renderDevices();
+  });
+  $('change').onclick = () => { $('credentials').hidden = !$('credentials').hidden; };
+  $('credentials').onsubmit = (e) => {
+    e.preventDefault();
+    status(T('Consultando a Tuya...', 'Asking Tuya...'));
+    ui.send({ type: 'credentials', endpoint: $('endpoint').value, clientId: $('clientId').value, clientSecret: $('clientSecret').value });
+    $('clientSecret').value = '';
+  };
+  $('reload').onclick = () => { status(T('Consultando a Tuya...', 'Asking Tuya...')); ui.send({ type: 'devices' }); };
+  $('button').onsubmit = (e) => e.preventDefault();
+  $('button').addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.id === 'refresh') { quota(); return ui.send({ type: 'refreshInterval', value: el.value }); }
+    if (el.id === 'deviceId' || el.id === 'manualId') {
+      const id = el.value.trim(), d = devices.find((x) => x.id === id);
+      if (!id) return;
+      save({ deviceId: id, deviceName: d ? d.name : settings.deviceName });
+      return fill();
+    }
+    if (el.name) save({ [el.name]: el.value });
+  });
+  ui.ready.then(() => ui.send({ type: 'hello' }));
+</script>
+</body>
+</html>
