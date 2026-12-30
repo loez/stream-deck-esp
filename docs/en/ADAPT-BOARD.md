@@ -144,7 +144,7 @@ Flash (see "Flashing safely") and open the serial monitor (`pio device monitor`,
 | Odd colors only in text | Byte swap | Remove/add `lv_draw_sw_rgb565_swap` |
 | Reboots in a loop | PSRAM `memory_type` | Step 3 |
 
-The firmware's serial console accepts a `P` command that captures the screen so you can check it without a photo (see [NEW-BOARD-TESTS.md](NEW-BOARD-TESTS.md)).
+The firmware's serial console accepts a `P` command (followed by Enter) that captures the screen so you can check it without a photo (see [NEW-BOARD-TESTS.md](NEW-BOARD-TESTS.md)).
 
 ### Step 7 — Touch
 1. Read the controller raw and print x,y while touching the **four corners and the center**.
@@ -153,7 +153,7 @@ The firmware's serial console accepts a `P` command that captures the screen so 
 4. If the board has a touch **interrupt pin**, it is optional: polling is enough.
 
 ### Step 8 — Wi-Fi, pairing and server
-Nothing changes: with the board on the same network as the computer, it finds the app (mDNS). Pair in the configuration page ("Parear placa"). For new Wi-Fi, the board opens its own portal (or send `W` over serial). The server shows "Board screen: WxH, ppi" and computes the grid limits.
+Nothing changes: with the board on the same network as the computer, it finds the app (mDNS). Pair in the configuration page ("Parear placa"). For new Wi-Fi, the board opens its own portal (or send `W` and Enter over serial). The server shows "Board screen: WxH, ppi" and computes the grid limits.
 
 ### Step 9 — Memory
 The bottleneck is **internal RAM** (Wi-Fi/TLS uses a lot). Care points:

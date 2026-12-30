@@ -30,8 +30,10 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 - **Linux:** `xdotool` (X11/XWayland), `playerctl` and `pactl` (media/volume; `wpctl` works on PipeWire), `brightnessctl` (brightness), `zenity` or `kdialog` (folder picker), `xdg-utils`, `dbus-monitor` (`dbus`, to turn off N4/D200 on screen lock).
   On **Wayland**: for shortcuts and typing text, use `wtype` (Sway, Hyprland and wlroots compositors) or `ydotool` with `ydotoold` running (works everywhere, including **KDE Plasma** and **GNOME**, which do not implement `wtype`'s virtual-keyboard protocol). For automatic page switching by focused app, use `kdotool` (KDE Plasma), `hyprctl` (Hyprland) or `swaymsg` (Sway). **GNOME on Wayland has no** automatic switching by focused app (none of these tools works there). When neither `wtype` nor `ydotool` is installed, it falls back to `xdotool` (XWayland windows only).
   **Experimental, not yet confirmed on a real computer.** On KDE/GNOME, text with accents or emoji is pasted with Ctrl+V: install `wl-clipboard` (it does not work in terminals, which paste with Ctrl+Shift+V; non-text clipboard content is lost). `ydotool` assumes a US keyboard: on ABNT2 and other layouts punctuation (and letters, on layouts such as AZERTY) may come out wrong.
+  On Linux, "close app" for a shortcut that runs through an interpreter (Python, Java...) ends only that program's process; when the process cannot be identified (e.g. `sh -c`, `snap run`), the action refuses and says so.
   The tray icon needs an AppIndicator extension on GNOME. Avahi (`avahi-daemon`) helps mDNS but is not required.
 - **macOS:** Accessibility permission (shortcuts, typing, media) and Local Network, as before.
+- **macOS and Windows, typing text:** the clipboard is used to type and then restored **only when it held text**: a copied image or file is lost.
 
 When a tool is missing, the button shows a message like `install xdotool ...` instead of failing silently.
 

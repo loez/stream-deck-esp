@@ -16,7 +16,7 @@ Não há imagem, ícone ou cor próprios num carrossel (cada item desenha a sua 
 | Ao segurar | executa a ação do item visível | próximo item |
 | Só sozinho | executa a ação do item visível | executa a ação do item visível |
 
-"Trocar sozinho a cada X segundos" (mínimo 5) pode ser ligado junto, e é obrigatório em "Só sozinho". Só conta na página que o aparelho está mostrando e nunca com a tecla apertada. Item de plugin desinstalado ou com falha é pulado e continua guardado.
+"Trocar sozinho a cada X segundos" (mínimo 5) pode ser ligado junto, e é obrigatório em "Só sozinho". Só conta na página que o aparelho está mostrando e nunca com a tecla apertada. Item de plugin desinstalado ou com falha é pulado e continua guardado. Nas placas ESP, que consultam o computador de tempos em tempos, um toque logo após a troca automática (antes de a imagem nova chegar à tela, ou até meio segundo depois) executa o item que você ainda estava vendo.
 
 Em "Ao tocar", segurar manda ao plugin um toque completo: o "segurar" próprio do plugin não acontece.
 

@@ -29,7 +29,7 @@ O que só o hardware responde: driver do painel, toque, desempenho real e usabil
 
 ## 3. Bateria de testes (marque conforme for fazendo)
 **Bring-up**
-- [ ] Imagem aparece certa (cores, sem inversão, sem espelhamento, orientação paisagem) — ver `P` (captura) na serial.
+- [ ] Imagem aparece certa (cores, sem inversão, sem espelhamento, orientação paisagem) — ver `P` (captura) na serial (os comandos são linhas: termine com Enter).
 - [ ] Toque acerta: cantos, centro e bordas dos botões (usar `T x,y` e toque real); sem "fantasma" nem deriva.
 - [ ] Backlight: PWM suave e apagar por tempo.
 - [ ] Wi-Fi + mDNS: a placa acha o servidor sem mexer em nada.

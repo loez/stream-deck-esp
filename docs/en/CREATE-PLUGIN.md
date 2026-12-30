@@ -139,7 +139,7 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 Rules and tips:
 - **Square** icon, 144x144 is the default; the app fits it to the button (on a **merged** button the icon grows with the shorter side). Draw with margins: the name strip covers the bottom when the button has a title (or the top, if the user sets the title to "Top"; text sent by the plugin follows the same choice).
 - Re-sending the **same** icon costs nothing (the app compares), but don't send `set` at a high frequency: every new icon re-sends the image to the board. Update at most once per second.
-- **GIF:** at most **8 animated buttons per page** and ~3 MB of frames per page (the board has little RAM; the app drops frames if it goes over); file up to 25 MB. Prefer few frames and a small icon.
+- **GIF:** at most **8 animated buttons per page** and ~3 MB of frames per page (the board has little RAM; the app drops frames if it goes over); file up to 10 MB, 2048×2048 pixels, 600 frames and 100 million pixels across all frames (beyond that the button keeps the first frame). Prefer few frames and a small icon.
 - To generate icons without a library, an SVG data URI does it (see `plugins-proprios/bateria-esp.deckplugin`, and the solid-color PNG in the example).
 
 ## 8. Configuration screen (`ui`)

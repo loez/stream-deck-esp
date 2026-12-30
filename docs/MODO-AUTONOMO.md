@@ -48,10 +48,10 @@ Numa task própria (pilha de 16 KB na PSRAM), uma por vez; o resultado vira a bo
 
 ## Segredos
 Tokens do Home Assistant e usuário/senha do MQTT ficam **na flash da placa** (`/sa/profile.json`, em claro) enquanto o modo autônomo estiver ligado. Um backup completo da flash passa a conter esses segredos (como já contém a senha do Wi-Fi): **não compartilhe nem commite backups**.
-Não vão para logs. Para apagar: desligue o modo autônomo no app (a placa apaga ao próximo contato) ou envie `X` pela serial.
+Não vão para logs. Para apagar: desligue o modo autônomo no app (a placa apaga ao próximo contato) ou envie `X` (e Enter) pela serial.
 
 ## Endereço fixo do computador
-Se o mDNS da rede não funcionar, envie pela serial `H a.b.c.d` (porta 8765) ou `H a.b.c.d:8800` (outra porta, se você usa `DECK_PORT`); `H -` volta à descoberta automática.
+Se o mDNS da rede não funcionar, envie pela serial `H a.b.c.d` (porta 8765) ou `H a.b.c.d:8800` (outra porta, se você usa `DECK_PORT`); `H -` volta à descoberta automática. Termine o comando com Enter; endereço inválido é recusado, e um inválido já gravado por firmware antigo é apagado ao ligar.
 
 ## Bancada e testes
 - `python3 tools/mock_services.py`: webhook/Home Assistant/MQTT simulados que imprimem cada pedido (token do HA de teste: `teste-1234`); serve para provar que **a placa** (e não o servidor) executou com o app fechado.

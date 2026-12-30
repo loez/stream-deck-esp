@@ -17,6 +17,7 @@ Alerts that websites show in Chrome (Gmail, WhatsApp Web, etc.) appear on a **No
 
 ## Limits
 - It only sees what the **site calls in the page itself**. *Push* notifications delivered by a service worker while the tab is closed do not go through the extension.
+- Only forwards alerts from sites you allowed to notify in the browser.
 - Needs the computer on (does not work in the board's standalone mode); the board updates within ~1.5 s (Wi-Fi) or ~0.6 s (USB).
 - Only requests from the computer itself (`127.0.0.1`) with the right key are accepted; **Generate new key** invalidates the old one. The server limits 30 alerts per minute and 400 characters per alert, and nothing is downloaded from links or icons.
 - Alert contents may be private: they stay only in the server's memory and show on the board's screen.

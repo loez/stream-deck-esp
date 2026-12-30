@@ -9,7 +9,7 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 
 ## What it does
 - **Title at the top or bottom** of each button (bottom by default); the `Delete` key clears the selected button, like the trash icon.
-- **Buttons with image and name**, in a grid from 2×2 up to 8×6 (what fits depends on the screen size, so fingers can hit them). Buttons can be merged into bigger ones and can show animated GIFs.
+- **Buttons with image and name**, in a grid from 2×2 up to 8×6 (what fits depends on the screen size, so fingers can hit them). Buttons can be merged into bigger ones and can show animated GIFs (up to 10 MB, 2048×2048 pixels, 600 frames and 100 million pixels across all frames).
 - **Large screens (7", up to 48 buttons):** a fixed bar shown on every page, ready-made blocks (clock, weather, now playing, resource monitor, per-app audio mixer), page templates and shortcut profiles for VS Code, Figma, Photoshop, Premiere and Chrome ([details](docs/en/LARGE-SCREEN.md)).
 - **Profiles per board:** each screen size uses its own profile (pages and grid). When you swap boards the server builds a copy with the buttons repositioned, and warns if they do not fit ([details](docs/en/PROFILES.md)). Backup import follows the same rule.
 - **Pages and folders**, with next/previous/home/back/go-to buttons; the page can switch **automatically with the focused app**.

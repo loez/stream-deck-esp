@@ -29,7 +29,7 @@ What only the hardware can answer: panel driver, touch, real performance and usa
 
 ## 3. Test battery (tick as you go)
 **Bring-up**
-- [ ] Image appears right (colors, no inversion, no mirroring, landscape orientation); use `P` (capture) on serial.
+- [ ] Image appears right (colors, no inversion, no mirroring, landscape orientation); use `P` (capture) on serial (commands are lines: end with Enter).
 - [ ] Touch hits: corners, center and button edges (use `T x,y` and real touch); no "ghost" touches or drift.
 - [ ] Backlight: smooth PWM and timed turn-off.
 - [ ] Wi-Fi + mDNS: the board finds the server without any setup.

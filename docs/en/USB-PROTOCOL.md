@@ -28,7 +28,8 @@ The board's **text logs** leave through the same port; the server ignores everyt
 4. `board_ip` in `/api/status` becomes `USB` (header `X-Deck-Via: usb` on the repeated request).
 
 ## Firmware
-- **A single task (Core 0, `usbrx`) reads the serial** (`Serial.setRxBufferSize(16384)`): it separates text from frames; debug commands (`T x,y`, `P`, `S`, `H`, `K`, `W`) reach `loop()` through `usbCmd()`.
+- **A single task (Core 0, `usbrx`) reads the serial** (`Serial.setRxBufferSize(16384)`): it separates text from frames; debug commands (`T x,y`, `P`, `S`, `A`, `H`, `K`, `W`, `X`) reach `loop()` through `usbCmd()`.
+- **A command is a whole line ended with Enter**, followed by 100 ms of nothing else, and must be exactly one of the commands (`H` only takes `-` or a valid address). Leftovers of an interrupted or corrupted frame are discarded and never become a command: a frame stalled for 800 ms is dropped, and after it (or after an invalid header, or binary bytes) the board ignores incoming text until the next valid frame or 5 s of silence.
 - `usbRequest()` sends the REQ with **one** `Serial.write` (HWCDC holds a mutex: it must not mix with logs from other tasks) and waits for the RES; the timeout applies to the *absence of bytes of that response* (HELLO does not count). Before the response starts, the board waits the timeout plus 3 s on queries and 16 s on a press, so a frame lost on the cable does not freeze the screen.
 - Images go straight into the destination buffer (no copy); `/api/deck` goes into a 24 KB buffer in PSRAM.
 

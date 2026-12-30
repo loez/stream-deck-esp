@@ -139,7 +139,7 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 Regras e dicas:
 - Ícone **quadrado**, 144x144 é o padrão; o app ajusta ao botão (em botão **juntado** o ícone cresce com o menor lado). Desenhe com margens: a faixa do nome cobre a parte de baixo quando o botão tem título (ou a de cima, se o usuário escolher o título "Em cima"; o texto enviado pelo plugin segue a mesma escolha).
 - Reenviar o **mesmo** ícone não custa nada (o app compara), mas não mande `set` em alta frequência: cada ícone novo reenvia a imagem à placa. Atualize no máximo uma vez por segundo.
-- **GIF:** no máximo **8 botões animados por página** e ~3 MB de quadros por página (a placa tem pouca RAM; o app reduz quadros se passar); arquivo até 25 MB. Prefira poucos quadros e ícone pequeno.
+- **GIF:** no máximo **8 botões animados por página** e ~3 MB de quadros por página (a placa tem pouca RAM; o app reduz quadros se passar); arquivo até 10 MB, 2048×2048 pixels, 600 quadros e 100 milhões de pixels somando os quadros (acima disso o botão fica com o 1º quadro). Prefira poucos quadros e ícone pequeno.
 - Para gerar ícones sem biblioteca, SVG em data URI resolve (veja `plugins-proprios/bateria-esp.deckplugin`, e o PNG de cor sólida do exemplo).
 
 ## 8. Tela de configuração (`ui`)

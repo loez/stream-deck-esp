@@ -48,10 +48,10 @@ In a task of its own (16 KB stack in PSRAM), one at a time; the result becomes t
 
 ## Secrets
 Home Assistant tokens and MQTT user/password stay **in the board's flash** (`/sa/profile.json`, in clear text) while standalone mode is on. A full flash backup then contains these secrets (as it already contains the Wi-Fi password): **do not share or commit backups**.
-They never go to logs. To erase: turn standalone mode off in the app (the board erases on the next contact) or send `X` over serial.
+They never go to logs. To erase: turn standalone mode off in the app (the board erases on the next contact) or send `X` (and Enter) over serial.
 
 ## Fixed computer address
-If mDNS does not work on your network, send `H a.b.c.d` (port 8765) or `H a.b.c.d:8800` (another port, if you use `DECK_PORT`) over serial; `H -` goes back to automatic discovery.
+If mDNS does not work on your network, send `H a.b.c.d` (port 8765) or `H a.b.c.d:8800` (another port, if you use `DECK_PORT`) over serial; `H -` goes back to automatic discovery. End the command with Enter; an invalid address is refused, and an invalid one already stored by older firmware is erased at boot.
 
 ## Bench and tests
 - `python3 tools/mock_services.py`: simulated webhook/Home Assistant/MQTT that print every request (test HA token: `teste-1234`); it proves that **the board** (not the server) ran the action with the app closed.

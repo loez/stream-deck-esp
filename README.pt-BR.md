@@ -9,7 +9,7 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 
 ## O que faz
 - **Título em cima ou embaixo** em cada botão (embaixo é o padrão); a tecla `Delete` apaga o botão selecionado, como a lixeira.
-- **Botões com imagem e nome**, em grade de 2×2 até 8×6 (o que cabe depende do tamanho da tela, para o dedo acertar). Dá para juntar botões em maiores e usar GIFs animados.
+- **Botões com imagem e nome**, em grade de 2×2 até 8×6 (o que cabe depende do tamanho da tela, para o dedo acertar). Dá para juntar botões em maiores e usar GIFs animados (até 10 MB, 2048×2048 pixels, 600 quadros e 100 milhões de pixels somando os quadros).
 - **Telas grandes (7", até 48 botões):** barra fixa que aparece em todas as páginas, blocos prontos (relógio, clima, tocando agora, monitor de recursos, mixer de áudio por app), modelos de página e perfis de atalhos para VS Code, Figma, Photoshop, Premiere e Chrome ([detalhes](docs/TELA-GRANDE.md)).
 - **Perfis por placa:** cada tamanho de tela usa o seu perfil (páginas e grade). Ao trocar de placa, o servidor monta uma cópia com os botões reposicionados; se não couberem, avisa ([detalhes](docs/PERFIS.md)). A importação de backup segue a mesma regra.
 - **Páginas e pastas**, com botões próxima/anterior/início/voltar/ir para; a página pode trocar **sozinha conforme o app em foco**.

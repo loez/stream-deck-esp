@@ -17,6 +17,7 @@ Os avisos que os sites mostram no Chrome (Gmail, WhatsApp Web etc.) aparecem num
 
 ## Limites
 - Só pega o que o **site chama na própria página**. Notificações de *push* entregues por service worker com a aba fechada não passam pela extensão.
+- Só repassa avisos de sites a que você deu permissão de notificar no navegador.
 - Precisa do computador ligado (não funciona no modo autônomo da placa); a placa atualiza em até ~1,5 s (Wi-Fi) ou ~0,6 s (USB).
 - Só aceita pedidos do próprio computador (`127.0.0.1`) com a chave certa; **Gerar nova chave** invalida a anterior. O servidor limita 30 avisos por minuto e 400 caracteres por aviso, e nada é baixado dos links ou ícones.
 - O conteúdo dos avisos pode ser privado: ele fica só na memória do servidor e aparece na tela da placa.

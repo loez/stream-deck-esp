@@ -144,7 +144,7 @@ Grave (veja "Gravar com segurança") e abra o monitor serial (`pio device monito
 | Cores estranhas só em texto | Troca de bytes | Retire/inclua `lv_draw_sw_rgb565_swap` |
 | Reinicia em loop | `memory_type` da PSRAM | Passo 3 |
 
-A serial do firmware aceita um comando `P` que captura a tela para conferir sem foto (ver `NOVA-PLACA.md`).
+A serial do firmware aceita um comando `P` (seguido de Enter) que captura a tela para conferir sem foto (ver `NOVA-PLACA.md`).
 
 ### Passo 7 — Toque
 1. Leia o controlador cru e imprima x,y ao tocar nos **quatro cantos e no centro**.
@@ -153,7 +153,7 @@ A serial do firmware aceita um comando `P` que captura a tela para conferir sem 
 4. Se a placa tem **pino de interrupção** do toque, não é obrigatório: a leitura por polling basta.
 
 ### Passo 8 — Wi-Fi, pareamento e servidor
-Não muda nada: com a placa ligada na mesma rede do computador, ela acha o app (mDNS). Pareie na página de configuração ("Parear placa"). Para o Wi-Fi novo, a placa abre o portal próprio (ou envie `W` pela serial). O servidor mostra "Tela da placa: LxA, ppi" e calcula os limites da grade.
+Não muda nada: com a placa ligada na mesma rede do computador, ela acha o app (mDNS). Pareie na página de configuração ("Parear placa"). Para o Wi-Fi novo, a placa abre o portal próprio (ou envie `W` e Enter pela serial). O servidor mostra "Tela da placa: LxA, ppi" e calcula os limites da grade.
 
 ### Passo 9 — Memória
 O gargalo é a **RAM interna** (o Wi-Fi/TLS usa muito). Cuidados:

@@ -16,7 +16,7 @@ A carousel has no custom image, icon or color (each item draws its own screen); 
 | On hold | runs the visible item's action | next item |
 | Automatically only | runs the visible item's action | runs the visible item's action |
 
-"Switch automatically every X seconds" (minimum 5) can be turned on as well, and is required for "Automatically only". It only counts on the page the device is showing and never while the key is held. An item whose plugin is uninstalled or failing is skipped and kept.
+"Switch automatically every X seconds" (minimum 5) can be turned on as well, and is required for "Automatically only". It only counts on the page the device is showing and never while the key is held. An item whose plugin is uninstalled or failing is skipped and kept. On ESP boards, which poll the computer, a tap right after an automatic switch (before the new image reaches the screen, or within half a second of it) runs the item you were still seeing.
 
 With "On tap", holding sends the plugin a complete press: the plugin's own long press does not happen.
 
