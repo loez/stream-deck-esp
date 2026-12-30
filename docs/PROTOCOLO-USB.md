@@ -29,7 +29,7 @@ Os **logs de texto** da placa saem pela mesma porta; o servidor ignora tudo que 
 
 ## Firmware
 - **Uma task só (Core 0, `usbrx`) lê a serial** (`Serial.setRxBufferSize(16384)`): separa quadros de texto; os comandos de depuração (`T x,y`, `P`, `S`, `H`, `K`, `W`) chegam ao `loop()` por `usbCmd()`.
-- `usbRequest()` envia o REQ com **um único** `Serial.write` (o HWCDC segura um mutex: não se mistura com logs de outras tasks) e espera o RES; o timeout vale para a *ausência de bytes*.
+- `usbRequest()` envia o REQ com **um único** `Serial.write` (o HWCDC segura um mutex: não se mistura com logs de outras tasks) e espera o RES; o timeout vale para a *ausência de bytes da própria resposta* (o HELLO não conta). Antes de a resposta começar, a placa espera o timeout mais 3 s nas consultas e 16 s num toque; assim, um quadro perdido no cabo não trava a tela.
 - Imagens vão direto para o buffer de destino (sem cópia); `/api/deck` vai para um buffer de 24 KB na PSRAM.
 
 ## Operação

@@ -29,7 +29,7 @@ The board's **text logs** leave through the same port; the server ignores everyt
 
 ## Firmware
 - **A single task (Core 0, `usbrx`) reads the serial** (`Serial.setRxBufferSize(16384)`): it separates text from frames; debug commands (`T x,y`, `P`, `S`, `H`, `K`, `W`) reach `loop()` through `usbCmd()`.
-- `usbRequest()` sends the REQ with **one** `Serial.write` (HWCDC holds a mutex: it must not mix with logs from other tasks) and waits for the RES; the timeout applies to the *absence of bytes*.
+- `usbRequest()` sends the REQ with **one** `Serial.write` (HWCDC holds a mutex: it must not mix with logs from other tasks) and waits for the RES; the timeout applies to the *absence of bytes of that response* (HELLO does not count). Before the response starts, the board waits the timeout plus 3 s on queries and 16 s on a press, so a frame lost on the cable does not freeze the screen.
 - Images go straight into the destination buffer (no copy); `/api/deck` goes into a 24 KB buffer in PSRAM.
 
 ## Operation
