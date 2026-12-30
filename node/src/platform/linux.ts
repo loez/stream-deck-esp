@@ -523,7 +523,7 @@ const linux: Platform = {
       if (target) {
         const [rc2, , err2] = await runCmd(['playerctl', '-p', target, ...cmds[0].slice(1)]);
         if (rc2 === 0) { lastMprisPlayer = target; return [true, 'ok']; }
-        last = rc2 === 127 ? '' : err2;
+        return fail(err2);   // com player escolhido, não insistir sem -p: o comando iria para o 1º da lista (outro player)
       }
     }
     for (const c of cmds) { const [rc, , err] = await runCmd(c); if (rc === 0) return [true, 'ok']; last = rc === 127 ? '' : err; }

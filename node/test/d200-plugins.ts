@@ -93,7 +93,7 @@ async function main() {
     for (let t = 0; t < 120 && !(count() > before && info().ready); t++) await sleep(50);
     check(count() > before && info().running && info().ready, `recarga (${vez}): o serviço volta`, JSON.stringify({ running: info().running, ready: info().ready }));
   }
-  host.stop(); fs.rmSync(TMP, { recursive: true, force: true });
+  host.stop(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });   // no Windows o plugin encerrando ainda segura a pasta por um instante
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); host.stop(); process.exit(1); });
