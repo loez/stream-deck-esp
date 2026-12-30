@@ -38,6 +38,8 @@ import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
 import { fitLabel, labelFit, textWidth } from './fit.ts';
+import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
+import type { CarItem, Carousel } from './items.ts';
 import zlib from 'node:zlib';
 import { renderRaw, rawRev, renderPreview, processUpload, pageIconFile, invalidateRaw, toRgb565, boardLabel } from './render.ts';
 import { BAT_CURVE, BAT_K, buildProfile, iconCanvas, offlineReport } from './sa-profile.ts';
@@ -183,15 +185,23 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Versão do ícone/texto de cada botão de plugin ("pagina:slot" -> versão): a página de configuração recarrega só a prévia do botão que mudou. */
   const pluginVers = (store: Store): Record<string, number> => {
     const o: Record<string, number> = {};
-    for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0; });
+    for (const pg of store.cfg.pages) pg.buttons.forEach((raw, slot) => { const b = viewOf(raw); if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0;
+      if (raw.car) o[`${pg.id}:${slot}`] = (visibleIndex(raw) + 1) * 10_000_000 + (o[`${pg.id}:${slot}`] ?? 0); });   // girar também muda a versão
     return o;
   };
+  /** Carrossel: que item cada botão mostra agora ("pagina:slot" -> índice). */
+  const carShown = (store: Store): Record<string, number> => {
+    const o: Record<string, number> = {};
+    for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.car) o[`${pg.id}:${slot}`] = visibleIndex(b); });
+    return o;
+  };
+  const carTimer = setInterval(() => { for (const { store } of workspaces.all()) autoRotate(store); }, 1000); carTimer.unref();   // "a cada X segundos"
   /** Monitor de Recursos: enquanto existir algum botão desse tipo, lê o sistema a cada 2 s e, quando o valor que um botão mostra muda, sobe a versão dele (a placa e a prévia redesenham). */
   const resSeen = new Map<string, string>();
   const resTick = async () => {
-    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [];
-    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'resources') slots.push({ store, pid: pg.id, slot, kind: String(b.action.res ?? 'all') }); });
-    if (!slots.length) { resSeen.clear(); return; }
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = []; let any = false;   // carrossel: lê mesmo com o item escondido (para já aparecer com o valor)
+    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (itemsOf(b).some((x) => x.action?.type === 'resources')) any = true; const a = viewOf(b).action; if (a?.type === 'resources') slots.push({ store, pid: pg.id, slot, kind: String(a.res ?? 'all') }); });
+    if (!any) { resSeen.clear(); return; }
     const r = await readResources().catch(() => null); if (!r) return;
     const changed = new Set<Store>();
     for (const { store, pid, slot, kind } of slots) {
@@ -206,10 +216,10 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Relógio e Clima (widgets.ts): a cada 15 s confere o que cada botão mostra (relógio: o minuto; clima: leitura nova, com cache de 10 min) e sobe a versão dele se mudou. */
   const wdSeen = new Map<string, string>();
   const widgetTick = async (fast = false) => {   // fast: só o "Tocando agora" (a cada 3 s); o normal cuida do relógio e do clima
-    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [];
-    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'widget' && (String(b.action.kind) === 'nowplaying') === fast) slots.push({ store, pid: pg.id, slot, kind: String(b.action.kind) }); });
-    if (!slots.length) { if (!fast) wdSeen.clear(); return; }
-    for (const kind of new Set(slots.map((s) => s.kind))) await widgetRefresh(kind).catch(() => {});
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [], kinds = new Set<string>(), mine = (a: any) => a?.type === 'widget' && (String(a.kind) === 'nowplaying') === fast;
+    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { for (const x of itemsOf(b)) if (mine(x.action)) kinds.add(String(x.action!.kind)); const a = viewOf(b).action; if (mine(a)) slots.push({ store, pid: pg.id, slot, kind: String(a!.kind) }); });
+    if (!kinds.size) { if (!fast) wdSeen.clear(); return; }
+    for (const kind of kinds) await widgetRefresh(kind).catch(() => {});
     const changed = new Set<Store>();
     for (const { store, pid, slot, kind } of slots) {
       const k = `${pid}:${slot}`, key = widgetKey(kind) + '|' + getStandalone().clock.h24 + getStandalone().tz + (getStandalone().weather?.name ?? '');
@@ -224,7 +234,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   setNotifListener(() => {
     for (const { store } of workspaces.all()) {
       let changed = false;
-      for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
+      for (const pg of store.cfg.pages) pg.buttons.forEach((raw, slot) => {
+        const b = viewOf(raw);
         if (!(b.action?.type === 'notif' || (b.action?.type === 'widget' && b.action.kind === 'notifications'))) return;
         const k = `${pg.id}:${slot}`; resVer.set(k, (resVer.get(k) ?? 0) + 1);
         if (store.bumpSlot(pg.id, slot)) changed = true;
@@ -328,7 +339,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const prof = buildProfile(store), i = intOf(p.slice(12, -4)), t = prof?.tiles.find((x) => x.i === i), pg = prof ? store.getPage(getStandalone().page!) : null;
           const tile = pg && i !== null ? store.tiles(pg.id).find((x) => x.i === i) : null;
           if (!prof || !t || !tile || !pg || t.wd) return send(res, 404, { erro: '?' });   // relógio/clima a placa desenha sozinha
-          return send(res, 200, await renderRaw(store, pg.id, tile.slot, true), 'application/octet-stream');
+          return send(res, 200, await renderRaw(itemStore(store, pg.id, tile.slot, 0), pg.id, tile.slot, true), 'application/octet-stream');   // modo autônomo: só o item 1 do carrossel
         }
         if (p.startsWith('/api/sa/icon/') && p.endsWith('.raw')) {   // placa: ícone do clima 48x48 (RGB565)
           if (!boardOk(req, res)) return;
@@ -349,6 +360,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
         if (p === '/bg.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'bg.js')), 'text/javascript');
         if (p === '/d200.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'd200.js')), 'text/javascript');
+        if (p === '/car.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'car.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
         if (p === '/api/devices') {
           const ago = board.ts ? now() - board.ts : null, st = n4?.status() ?? N4_OFF;
@@ -365,7 +377,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/plugins/available') return send(res, 200, host ? host.availableToImport() : []);
         if (p.startsWith('/api/button/') && p.endsWith('/plugin')) {   // atribuição atual e URL da tela de configuração do plugin
           const k = ids(p, '/api/button/', '/plugin'); if (!k) return send(res, 404, { erro: '?' });
-          return send(res, 200, { pi: host?.piUrl(k[0], k[1]) ?? null });
+          return send(res, 200, { pi: host?.piUrl(k[0], k[1], url.searchParams.get('item') ?? undefined) ?? null });   // ?item=<actionid>: um item do carrossel
         }
         if (p.startsWith('/api/page-icon/') && p.endsWith('.png')) {   // aba da página na configuração: ícone do app vinculado
           const pid = intOf(p.slice(15, -4)); if (pid === null || !store.getPage(pid)) return send(res, 404, { erro: '?' });
@@ -384,17 +396,17 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/resources') return send(res, 200, await readResources());   // CPU/RAM/GPU do computador (plugin "Monitor de Recursos")
         if (p === '/api/status' && ws.id === 'n4') {
           const st = n4?.status() ?? N4_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status' && ws.id === 'd200') {
           const st = d200?.status() ?? D200_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -417,7 +429,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p.startsWith('/api/preview/') && p.endsWith('.png')) {
           const k = ids(p, '/api/preview/', '.png'); if (!k) return send(res, 404, { erro: '?' });
-          return send(res, 200, await (store.knobs ? renderSurfacePreview : store.layout ? renderD200Preview : renderPreview)(store, k[0], k[1]), 'image/png');
+          const n = url.searchParams.get('item'), from = n !== null && store.getButton(k[0], k[1])!.car ? itemStore(store, k[0], k[1], Number(n) || 0) : store;   // ?item=N: prévia de um item do carrossel
+          return send(res, 200, await (store.knobs ? renderSurfacePreview : store.layout ? renderD200Preview : renderPreview)(from, k[0], k[1]), 'image/png');
         }
         if (p === '/api/profiles') return send(res, 200, { active: profiles.active.id, board: boardKey(store.settings.screen), profiles: profiles.list(), notice: profiles.notice });
         if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
@@ -561,8 +574,10 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const a = m ? Number(m[2]) : -1, b = m ? Number(m[3]) : -1;
           if (m && pg && store.knobs) {   // controles do N4: só entre tipos compatíveis (o knob leva junto o aperto e o trecho da faixa)
             const r = store.swapControls(pg.id, a, b); if ('erro' in r) return send(res, 400, r);
+            let aviso: string | undefined;
+            for (const i of r.slots) { const bt = pg.buttons[i]!; if (bt.car?.switch === 'hold' && controlOf(i).kind === 'zone') { bt.car.switch = 'tap'; aviso = tr('A faixa de toque não tem “segurar”: o carrossel passou a trocar de item ao tocar.'); } }
             for (const i of r.slots) { pg.buttons[i]!.imgrev++; invalidateRaw(pg.id, i); store.bumpSlot(pg.id, i); }
-            store.cfg.rev++; store.save(); return send(res, 200, { ok: true });
+            store.cfg.rev++; store.save(); return send(res, 200, { ok: true, ...(aviso ? { aviso } : {}) });
           }
           if (!m || !pg || a === b || a >= store.slots || b >= store.slots || (store.layout && (!store.validSlot(a) || !store.validSlot(b)))) return send(res, 400, { erro: 'posições inválidas' });
           const sa = store.spanOf(pg.id, a), sb = store.spanOf(pg.id, b), big = sa.c > 1 || sa.r > 1 || sb.c > 1 || sb.r > 1;
@@ -596,6 +611,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             if (!store.knobs || controlOf(k[1]).kind !== 'dial' || (t !== '1' && t !== '-1')) return send(res, 400, { erro: 'pedido inválido' });
             const r = await turn(store, k[0], k[1], Number(t), false); return send(res, 200, { ok: !r.err, msg: r.err || r.text || 'ok', ...(r.level !== undefined ? { level: r.level } : {}) });
           }
+          const item = url.searchParams.get('item'), tb = store.getButton(k[0], k[1])!;
+          if (item !== null && tb.car) { setVisible(tb, Number(item) || 0); store.bumpSlot(k[0], k[1]); store.cfg.rev++; host?.queueSync(); }   // "Testar item": o aparelho passa a mostrá-lo
           const [ok, msg] = await runAction(store, k[0], k[1]); return send(res, 200, { ok, msg });
         }
         if (p === '/api/backup') {   // importa um backup (?mode=new: como perfil novo; senão substitui o perfil em uso). O backup é encaixado na grade da placa conectada; se não couber, recusa sem mudar nada
@@ -770,7 +787,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const k = ids(p, '/api/button/', '/plugin'); if (!k) return send(res, 404, { erro: '?' });
           if (!host) return send(res, 400, { erro: 'plugins desativados' });
           let d: any; try { d = await readJson(req, 10_000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-          try { const { actionid } = host.assign(k[0], k[1], String(d.plugin), String(d.action)); return send(res, 200, { ok: true, actionid, pi: host.piUrl(k[0], k[1]) }); }
+          try { const { actionid, item } = host.assign(k[0], k[1], String(d.plugin), String(d.action), { append: d.append === true, ...(d.item !== undefined ? { item: Number(d.item) } : {}) }); return send(res, 200, { ok: true, actionid, item, pi: host.piUrl(k[0], k[1], actionid) }); }
           catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
         }
         if (p === '/api/display') {   // brilho / apagar a tela da placa (plugin "Bateria da Placa" e página): {op: up|down|set|off|on|toggle, value?}
@@ -887,12 +904,29 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         const k = ids(p, '/api/button/'); if (!k) return send(res, 404, { erro: '?' });
         const [pid, i] = k; let d: any;
         try { d = await readJson(req, 100_000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-        const b = store.getButton(pid, i)!; let imgChanged = false;
+        const b = store.getButton(pid, i)!; let imgChanged = false, unCar = false, was: Button['action'] = b.action;
+        if (b.car || d.car) {   // carrossel: a página manda a ordem, os títulos e o gesto; as configurações de plugin são sempre as gravadas
+          const r = carPut(store, i, b, d);
+          if ('erro' in r) return send(res, r.code, { erro: r.erro });
+          if ('car' in r) {
+            const pos = 'labelPos' in d ? (d.labelPos === 'top' ? 'top' as const : undefined) : b.labelPos;
+            const color = 'color' in d ? d.color : b.color;
+            if (pyBool(d.clearImage) && b.image) { removeUpload(path.join(UPLOADS, b.image)); b.image = null; }
+            if (pyBool(d.clearBg) && b.bg) delete b.bg;
+            const shown = itemsOf(b)[visibleIndex(b)]?.action;
+            b.action = r.items[0]!.action; b.label = r.items[0]!.label; b.car = r.car; delete b.alt; b.color = typeof color === 'string' && hexRgb(color) ? color : null;
+            if (pos) b.labelPos = pos; else delete b.labelPos;
+            const at = r.items.findIndex((x) => isDeepStrictEqual(x.action, shown)); setVisible(b, at >= 0 ? at : Math.min(visibleIndex(b), r.items.length - 1));
+            b.imgrev++; invalidateRaw(pid, i); store.bumpSlot(pid, i); store.cfg.rev++; store.save();
+            return send(res, 200, { ok: true });
+          }
+          d = r.plain; unCar = !!b.car; if (r.keep) was = r.keep.action;   // sobrou um item só: volta a ser um botão comum (depois de tudo conferido)
+        }
         const pos = 'labelPos' in d ? (d.labelPos === 'top' ? 'top' as const : undefined) : b.labelPos;   // título em cima; ausente = embaixo
         let lbl = strip(slice(pyStr('label' in d ? d.label : b.label), 0, LABEL_MAX));
         let incoming = 'action' in d ? d.action : b.action;
         // plugin já atribuído: a página não é dona das configurações dele (a tela do plugin as grava): mantém o que está salvo
-        if (incoming?.type === 'plugin' && b.action?.type === 'plugin' && incoming.actionid === b.action.actionid) { const { showText: _drop, ...keep } = b.action; incoming = { ...keep, ...(incoming.showText === true ? { showText: true } : {}) }; }   // só "mostrar texto" vem da página
+        if (incoming?.type === 'plugin' && was?.type === 'plugin' && incoming.actionid === was.actionid) { const { showText: _drop, ...keep } = was; incoming = { ...keep, ...(incoming.showText === true ? { showText: true } : {}) }; }   // só "mostrar texto" vem da página
         const kind = store.knobs ? controlOf(i).kind : store.layout ? 'key' as const : undefined, actx = kind ? { kind } : undefined;   // knob, faixa etc. aceitam ações diferentes
         if (ws.id === 'd200' && (incoming?.type === 'slider' || d.alt?.type === 'slider')) return send(res, 400, { erro: 'este aparelho não tem controle deslizante' });
         let act;
@@ -920,6 +954,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (pyBool(d.clearBg) && b.bg) { delete b.bg; imgChanged = true; }
         if (pos !== b.labelPos) imgChanged = true;
         if (pos && (lbl || act || b.image || b.bg)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
+        if (unCar) { delete b.car; imgChanged = true; }
         b.label = lbl; b.action = act; b.color = color; if (alt) b.alt = alt; else delete b.alt;
         if (imgChanged) b.imgrev++;
         if (imgChanged) store.bumpSlot(pid, i);
@@ -957,6 +992,52 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
       if (!res.headersSent) send(res, 500, { erro: 'erro interno' });
     }
   });
+}
+
+type CarPut = { erro: string; code: number } | { items: CarItem[]; car: Carousel } | { plain: Record<string, any>; keep?: CarItem };
+/** Confere um PUT de botão que tem (ou vai ter) carrossel. Não altera nada. Regras: nenhum item de plugin some sem estar em `drop`; item de plugin novo só nasce em POST .../plugin;
+ *  plugin, ação e configurações de um item de plugin vêm do que está gravado (a página só manda actionid, título e "mostrar texto"). */
+function carPut(store: Store, slot: number, b: Button, d: Record<string, any>): CarPut {
+  const bad = (erro: string, code = 400): CarPut => ({ erro, code });
+  const stored = itemsOf(b).filter((x): x is CarItem => !!x.action), mine = new Map(stored.filter((x) => x.action.type === 'plugin').map((x) => [String(x.action.actionid), x.action]));
+  const action = 'action' in d ? d.action : b.action, label = 'label' in d ? d.label : b.label, rawCar = 'car' in d ? d.car : b.car;
+  if (rawCar && (typeof rawCar !== 'object' || !Array.isArray(rawCar.extra))) return bad('pedido inválido');
+  const raw: any[] = [{ action, label }, ...(rawCar?.extra ?? [])];
+  if (raw.length > CAR_MAX) return bad('o carrossel já tem 8 itens');
+  const many = raw.length > 1, drop = new Set<string>(Array.isArray(d.drop) ? d.drop.map(String) : []);
+  const kept = new Set(raw.map((x) => (x?.action?.type === 'plugin' ? String(x.action.actionid) : '')));
+  if ([...mine.keys()].some((id) => !kept.has(id) && !drop.has(id))) return bad('o botão mudou: recarregue a página antes de salvar', 409);
+  const seen = new Set<string>(), items: CarItem[] = [], kind = store.knobs ? controlOf(slot).kind : store.layout ? 'key' as const : undefined, actx = kind ? { kind } : undefined;
+  for (const x of raw) {
+    const a = x?.action, title = strip(slice(pyStr(x?.label ?? ''), 0, LABEL_MAX));
+    if (!a) { if (many) return bad('ação inválida'); break; }
+    if (many && !CAR_TYPES.includes(a.type)) return bad('o carrossel só aceita widgets, monitor de recursos e plugins');
+    if (a.type === 'plugin') {
+      const id = String(a.actionid), own = mine.get(id);
+      if (seen.has(id)) return bad('item repetido no carrossel');
+      seen.add(id);
+      if (!own) return bad('atribua o plugin pelo seletor de plugins');
+      const { showText: _s, ...keep } = own;
+      items.push({ action: { ...keep, ...(a.showText === true ? { showText: true } : {}) } as CarItem['action'], label: title });
+      continue;
+    }
+    const same = stored.find((s) => s.action.type !== 'plugin' && isDeepStrictEqual(s.action, a));
+    if (same) { items.push({ action: same.action, label: title }); continue; }
+    if (!many) { items.push({ action: a, label: title }); continue; }   // botão comum: o caminho normal valida
+    try { items.push({ action: cleanAction(a, false, actx)!, label: title }); } catch (e) { if (e instanceof ValueError) return bad(e.message); throw e; }
+  }
+  if (!many) {
+    const one = items[0], { car: _c, drop: _d, ...plain } = d;
+    if (one?.action.type === 'plugin') return { plain: { ...plain, action: one.action, label: one.label, alt: null }, keep: one };
+    return { plain: { ...plain, ...(one && !('action' in plain) ? { action: one.action } : {}) } };
+  }
+  if (!carAllowed(store, slot)) return bad('este controle não aceita carrossel');
+  if (d.alt) return bad('o carrossel não tem ação de segurar');
+  const sw = rawCar.switch ?? 'tap'; let every: number | undefined = rawCar.every === null || rawCar.every === undefined || rawCar.every === 0 ? undefined : Number(rawCar.every);
+  if (!(CAR_SWITCH as readonly string[]).includes(sw)) return bad('pedido inválido');
+  if (every !== undefined && !(Number.isInteger(every) && every >= EVERY_MIN && every <= EVERY_MAX)) return bad('a troca automática precisa ser de 5 a 3600 segundos');
+  if (sw === 'none') every ??= EVERY_DEF;
+  return { items, car: { extra: items.slice(1), switch: kind === 'zone' && sw === 'hold' ? 'tap' : sw as Carousel['switch'], ...(every ? { every } : {}) } };
 }
 
 export function advertise(port: number): (() => void) | null {

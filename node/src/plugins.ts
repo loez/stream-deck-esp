@@ -19,6 +19,7 @@ import type { Store, Button } from './config.ts';
 import { STRIDE } from './settings.ts';
 import { CTL, controlOf, hasKnobs, staleDefaultName } from './layout.ts';
 import { hooks } from './hooks.ts';
+import { CAR_MAX, CAR_TYPES, carAllowed, findItem, itemsOf, pluginItems, removeItems, setVisible, visibleIndex } from './items.ts';
 import { platform } from './platform/index.ts';
 import type { Result } from './hooks.ts';
 import type { DialEvent } from './n4/types.ts';
@@ -33,12 +34,12 @@ import type { In, Out, Proto, BtnRef, Controller } from './plugin-protocol.ts';
 
 type MAction = { id: string; name: string; icon?: string; tooltip?: string; ui?: string; states: { name?: string; image?: string }[]; controllers: Controller[] };
 type Manifest = { id: string; name: string; version?: string; author?: string; description?: string; icon?: string; main: string; actions: MAction[]; fmt: 'deck' | 'ulanzi'; jsOk: boolean; locales?: Record<string, Record<string, string>> };
-type Plugin = { dir: string; root: string; m: Manifest; supported: boolean; why: string; proc?: ChildProcess; sock?: WebSocket; wantRun: boolean; restarts: number[]; failed: boolean; told: Set<string>; activeTold: Map<string, boolean>; log: string[] };
-type Assign = { ctx: string; store: Store; pid: number; slot: number; plugin: string; action: string; actionid: string; key: string; controller?: Controller; settings: Record<string, any>; active: boolean };
+type Plugin = { dir: string; root: string; m: Manifest; supported: boolean; why: string; proc?: ChildProcess; sock?: WebSocket; wantRun: boolean; restarts: number[]; failed: boolean; told: Map<string, string>; activeTold: Map<string, boolean>; log: string[] };
+type Assign = { ctx: string; store: Store; pid: number; slot: number; visible: boolean; plugin: string; action: string; actionid: string; key: string; controller?: Controller; settings: Record<string, any>; active: boolean };
 type Held = { at: number; ran: boolean; rotated: boolean };   // botão/knob de plugin apertado agora (N4)
 const HOLD_MS = 600;      // o mesmo do runtime do N4: a partir daqui o toque é a ação de "segurar"
 const DEDUPE_MS = 300;    // soltar (pluginKey/pluginDial) seguido de pluginPress do mesmo toque: o `run` vai uma vez só
-type Meta = { role: 'main' | 'pi'; proto: Proto; plugin?: Plugin; ctx?: string };
+type Meta = { role: 'main' | 'pi'; proto: Proto; plugin?: Plugin; actionid?: string; file?: string };   // tela de configuração: presa ao item (actionid) do perfil (arquivo), não à posição
 type Icon = { raster: Raster | null; text: string; ver: number; sig: string; anim?: GifFrames };
 
 /** Campo Controllers/controllers do manifesto; ausente = só tecla. */
@@ -120,7 +121,7 @@ export class PluginHost {
   private wss?: WebSocketServer;
   private want = new Map<string, Assign>();
   private icons = new Map<string, Icon>();                       // por actionid
-  private pis = new Map<string, Set<WebSocket>>();               // telas de configuração abertas, por contexto
+  private pis = new Map<string, Set<WebSocket>>();               // telas de configuração abertas, por actionid
   private meta = new WeakMap<WebSocket, Meta>();
   private toastWait?: { ctx: string; resolve: (t: string) => void };
   private placeholders = new Map<string, Raster | null>();
@@ -130,6 +131,7 @@ export class PluginHost {
 
   readonly workspaces: Workspaces | null;   // todos os aparelhos; sem isso, só `store`
   private held = new Map<string, Held>();                                  // por contexto
+  private heldAt = new Map<string, string>();                              // "pid:slot" -> contexto apertado (o soltar vai para o MESMO item)
   private recent = new Map<string, { at: number; result: Promise<Result> }>();   // `run` enviado ao soltar, para o pluginPress do mesmo toque não repetir
   constructor(store: Store, workspaces: Workspaces | null = null) { this.store = store; this.workspaces = workspaces; }
   private stores(): Store[] { return this.workspaces ? this.workspaces.all().map((w) => w.store) : [this.store]; }
@@ -140,9 +142,11 @@ export class PluginHost {
   /** Apertar/soltar de verdade num botão de plugin (N4). Soltar manda `run` + `keyup`; chamar pluginPress logo depois devolve o aviso do plugin sem repetir o `run`.
    *  cancel = soltar sem executar (app fechando, "soltar" perdido). */
   pluginKey(pid: number, slot: number, down: boolean, cancel = false): void {
-    const r = this.ready(this.assignOf(pid, slot)); if ('err' in r) return;
+    const at = `${pid}:${slot}`, heldCtx = down ? undefined : this.heldAt.get(at);
+    const r = this.ready((heldCtx ? this.collect().get(heldCtx) : undefined) ?? this.assignOf(pid, slot)); if ('err' in r) return;
     const { a, sock } = r, msg = { a: this.ref(a), settings: this.settingsOf(a) };
-    if (down) { this.held.set(a.ctx, { at: Date.now(), ran: false, rotated: false }); this.out(sock, { k: 'down', ...msg }); return; }
+    if (down) { this.heldAt.set(at, a.ctx); this.held.set(a.ctx, { at: Date.now(), ran: false, rotated: false }); this.out(sock, { k: 'down', ...msg }); return; }
+    this.heldAt.delete(at);
     const h = this.held.get(a.ctx); if (!h) return;
     this.held.delete(a.ctx);
     if (!cancel && !h.ran && !this.longPress(a, a.slot, h)) this.recent.set(a.ctx, { at: Date.now(), result: this.fire(a, sock) });
@@ -201,6 +205,8 @@ export class PluginHost {
     hooks.pluginKey = (pid, i, down) => this.pluginKey(pid, i, down);
     hooks.pluginDial = (pid, i, ev) => this.pluginDial(pid, i, ev);
     hooks.pluginValidate = (a) => this.validate(a);
+    hooks.itemBroken = (a) => { if (a.type !== 'plugin') return false; const p = this.plugins.get(String(a.plugin)); return !p || !p.supported || p.failed; };
+    hooks.carChanged = () => this.queueSync();
     const watch = (s: Store) => { s.onSave.push(() => this.queueSync()); };
     if (this.workspaces) this.workspaces.onCreate((w) => { watch(w.store); this.queueSync(); });   // inclui o N4 que aparecer depois
     else watch(this.store);
@@ -231,7 +237,7 @@ export class PluginHost {
         else if (!fs.existsSync(path.join(root, m.main))) { supported = false; why = 'arquivo do serviço principal não encontrado'; }
         const prev = old.get(m.id);
         // o MESMO objeto continua valendo: o tratador de 'exit' do processo e a conexão guardam a referência (um objeto novo ficaria com `proc` velho para sempre)
-        this.plugins.set(m.id, prev ? Object.assign(prev, { dir, root, m, supported, why, failed: false }) : { dir, root, m, supported, why, proc: undefined, sock: undefined, wantRun: false, restarts: [], failed: false, told: new Set<string>(), activeTold: new Map<string, boolean>(), log: [] });
+        this.plugins.set(m.id, prev ? Object.assign(prev, { dir, root, m, supported, why, failed: false }) : { dir, root, m, supported, why, proc: undefined, sock: undefined, wantRun: false, restarts: [], failed: false, told: new Map<string, string>(), activeTold: new Map<string, boolean>(), log: [] });
       } catch { /* manifesto inválido: ignora */ }
     }
     for (const p of this.plugins.values()) if (p.supported) applyPatches(p.m.id, p.root);
@@ -286,7 +292,7 @@ export class PluginHost {
   /** Botões (de todas as páginas, subpastas e aparelhos) que usam uma ação do plugin. */
   private buttonsUsing(uuid: string): { store: Store; pid: number; slot: number }[] {
     const out: { store: Store; pid: number; slot: number }[] = [];
-    for (const store of this.stores()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (b.action?.type === 'plugin' && b.action.plugin === uuid) out.push({ store, pid: pg.id, slot }); });
+    for (const store of this.stores()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (itemsOf(b).some((x) => x.action?.type === 'plugin' && x.action.plugin === uuid)) out.push({ store, pid: pg.id, slot }); });
     return out;
   }
 
@@ -298,6 +304,8 @@ export class PluginHost {
     const used = this.buttonsUsing(uuid);
     for (const { store, pid, slot } of used) {
       const b = store.getPage(pid)!.buttons[slot]!;
+      removeItems(b, (a) => a.type === 'plugin' && a.plugin === uuid);
+      if (b.action && !(b.action.type === 'plugin' && b.action.plugin === uuid)) { b.imgrev++; invalidateRaw(pid, slot); store.bumpSlot(pid, slot); continue; }   // sobraram itens do carrossel: só os deste plugin saem
       if (b.image) removeUpload(path.join(UPLOADS, b.image));
       const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.bg; b.imgrev++; if (span) b.span = span;
       invalidateRaw(pid, slot); store.bumpSlot(pid, slot);
@@ -471,15 +479,13 @@ export class PluginHost {
   // ================= atribuições (botões que usam plugins) =================
   private collect(): Map<string, Assign> {
     const out = new Map<string, Assign>();
-    for (const store of this.stores()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
-      const a = b.action;
-      if (a?.type === 'plugin' && a.plugin && a.action && a.actionid) {
-        const act = this.plugins.get(String(a.plugin))?.m.actions.find((x) => x.id === a.action);
-        if (act && !fits(act, store, slot)) return;   // N4: ação de tecla num knob (ou o contrário), ex.: vinda de um backup: fica inerte
-        const { key, controller } = posOf(store, slot), ctx = `${a.action}___${key}___${a.actionid}`;
-        out.set(ctx, { ctx, store, pid: pg.id, slot, plugin: String(a.plugin), action: String(a.action), actionid: String(a.actionid), key, ...(controller ? { controller } : {}), settings: (a.settings ?? {}) as Record<string, any>, active: store.isShown(pg.id) });
-      }
-    });
+    for (const store of this.stores()) for (const x of pluginItems(store.cfg)) {
+      const { pg, slot, action: a } = x; if (!a.plugin || !a.action) continue;
+      const act = this.plugins.get(String(a.plugin))?.m.actions.find((y) => y.id === a.action);
+      if (act && !fits(act, store, slot)) continue;   // N4: ação de tecla num knob (ou o contrário), ex.: vinda de um backup: fica inerte
+      const { key, controller } = posOf(store, slot), ctx = `${a.action}___${key}___${a.actionid}`, visible = x.index === visibleIndex(x.b);   // carrossel: todos os itens recebem add; só o visível fica active
+      out.set(ctx, { ctx, store, pid: pg.id, slot, visible, plugin: String(a.plugin), action: String(a.action), actionid: String(a.actionid), key, ...(controller ? { controller } : {}), settings: (a.settings ?? {}) as Record<string, any>, active: visible && store.isShown(pg.id) });
+    }
     return out;
   }
   /** O mesmo actionid em dois aparelhos (backup/cópia do ESP importado no N4) confundiria o plugin: o aparelho seguinte ganha um id novo (as configurações vão junto). O ESP nunca é alterado. */
@@ -487,8 +493,7 @@ export class PluginHost {
     const seen = new Set<string>();
     this.stores().forEach((store, k) => {
       const mine: string[] = []; let changed = false;
-      for (const pg of store.cfg.pages) for (const b of pg.buttons) {
-        const a = b.action; if (a?.type !== 'plugin' || !a.actionid) continue;
+      for (const { action: a } of pluginItems(store.cfg)) {
         if (k && seen.has(String(a.actionid))) { a.actionid = crypto.randomUUID(); changed = true; }
         mine.push(String(a.actionid));
       }
@@ -497,18 +502,36 @@ export class PluginHost {
     });
   }
   private byActionId(actionid: string): Assign | undefined { for (const a of this.want.values()) if (a.actionid === actionid) return a; return undefined; }
-  private assignOf(pid: number, slot: number): Assign | undefined { for (const a of this.collect().values()) if (a.pid === pid && a.slot === slot) return a; return undefined; }
+  /** O item de plugin VISÍVEL no botão. */
+  private assignOf(pid: number, slot: number): Assign | undefined { for (const a of this.collect().values()) if (a.pid === pid && a.slot === slot && a.visible) return a; return undefined; }
+  /** A quem pertence a tela de configuração: o item com aquele actionid, no perfil em que ela foi aberta. */
+  private piAssign(meta: Meta | undefined): Assign | undefined { const a = meta?.actionid ? this.byActionId(meta.actionid) : undefined; return a && a.store.file === meta!.file ? a : undefined; }
 
-  /** Atribui uma ação de plugin a um botão (novo actionid; configurações vazias). */
-  assign(pid: number, i: number, pluginUuid: string, actionUuid: string): { actionid: string } {
+  /** Atribui uma ação de plugin a um botão (novo actionid; configurações vazias). Num carrossel (ou com `append`) ACRESCENTA um item; `item` troca aquele item. */
+  assign(pid: number, i: number, pluginUuid: string, actionUuid: string, opts: { append?: boolean; item?: number } = {}): { actionid: string; item: number } {
     const store = this.storeOf(pid), p = this.plugins.get(pluginUuid), act = p?.m.actions.find((a) => a.id === actionUuid), b = store.getButton(pid, i);
     if (!p || !act || !b) throw new Error('plugin ou ação não encontrados');
     if (!p.supported) throw new Error(`plugin não suportado: ${p.why}`);
     if (!fits(act, store, i)) throw new Error(posOf(store, i).controller === 'Encoder' ? 'esta ação do plugin não funciona num knob' : 'esta ação do plugin só funciona num knob');
     const actionid = crypto.randomUUID();
     const next = { type: 'plugin' as const, plugin: p.m.id, action: act.id, actionid, settings: {} };
-    if (store.knobs && staleDefaultName(i, b, next)) b.label = '';
-    b.action = next; b.imgrev++;
+    const replace = opts.item !== undefined, append = !replace && (!!b.car || (!!opts.append && !!b.action));
+    let item = 0;
+    if (replace) {
+      const all = itemsOf(b); item = opts.item!;
+      if (!Number.isInteger(item) || item < 0 || item >= all.length) throw new Error('item do carrossel inexistente');
+      if (item) b.car!.extra[item - 1]!.action = next; else b.action = next;
+    } else if (append) {
+      if (!carAllowed(store, i) || !b.action || !CAR_TYPES.includes(b.action.type)) throw new Error('este botão não aceita carrossel');
+      const extra = b.car?.extra ?? [];
+      if (extra.length + 1 >= CAR_MAX) throw new Error('o carrossel já tem 8 itens');
+      if (!b.car) { b.car = { extra, switch: 'tap' }; delete b.alt; }
+      extra.push({ action: next, label: '' }); item = extra.length;
+    } else {
+      if (store.knobs && staleDefaultName(i, b, next)) b.label = '';
+      b.action = next;
+    }
+    b.imgrev++; if (b.car) setVisible(b, item);
     if (store.knobs && controlOf(i).kind === 'dial') {   // o aperto passa a ser do plugin: a ação que estava lá (ex.: o "Mudo" padrão) passaria na frente dele
       const press = store.getButton(pid, CTL.dialPress + controlOf(i).i)!;
       Object.assign(press, { label: '', action: null }); delete press.alt; press.imgrev++; store.bumpSlot(pid, CTL.dialPress + controlOf(i).i);
@@ -516,12 +539,12 @@ export class PluginHost {
     store.bumpSlot(pid, i);
     store.cfg.rev++; p.failed = false; p.restarts = [];
     store.save();   // dispara o sync
-    return { actionid };
+    return { actionid, item };
   }
 
   /** URL da tela de configuração (property inspector) do plugin atribuído ao botão, para a página abrir num iframe. */
-  piUrl(pid: number, i: number): { url: string; plugin: string; action: string; actionid: string } | null {
-    const a = this.assignOf(pid, i);
+  piUrl(pid: number, i: number, actionid?: string): { url: string; plugin: string; action: string; actionid: string } | null {
+    const a = actionid ? [...this.collect().values()].find((x) => x.actionid === actionid && x.pid === pid && x.slot === i) : this.assignOf(pid, i);
     if (!a) return null;
     const p = this.plugins.get(a.plugin), act = p?.m.actions.find((x) => x.id === a.action);
     if (!p || !act?.ui) return null;
@@ -566,16 +589,22 @@ export class PluginHost {
     this.uniqueIds();
     const want = this.collect(); this.want = want;
     for (const c of this.held.keys()) if (!want.has(c)) this.held.delete(c);
-    for (const a of want.values()) { const bt = a.store.getButton(a.pid, a.slot); if (bt && !this.icons.has(a.actionid)) this.placeholder(bt); }   // carrega de antemão o ícone padrão das ações (antes de o plugin mandar o dele)
+    for (const a of want.values()) { if (!this.icons.has(a.actionid)) this.placeholder({ action: { type: 'plugin', plugin: a.plugin, action: a.action } }); }   // carrega de antemão o ícone padrão das ações (antes de o plugin mandar o dele)
     const used = new Set([...want.values()].map((a) => a.plugin));
     for (const [id, p] of this.plugins) { if (used.has(id)) this.ensureRunning(p); else if (p.wantRun) this.stopPlugin(p); }
+    for (const a of want.values()) {   // primeiro quem deixou de estar ativo: num carrossel nunca há dois itens ativos no mesmo botão
+      const p = this.plugins.get(a.plugin);
+      if (!a.active && p?.sock?.readyState === WebSocket.OPEN && p.activeTold.get(a.ctx) === true) { this.out(p.sock, { k: 'active', a: this.ref(a), active: false }); p.activeTold.set(a.ctx, false); }
+    }
     for (const p of this.plugins.values()) {
       if (!p.sock || p.sock.readyState !== WebSocket.OPEN) continue;
-      for (const ctx of [...p.told]) if (!want.has(ctx)) {   // botão desatribuído
+      for (const ctx of [...p.told.keys()]) if (!want.has(ctx)) {   // botão desatribuído
         this.out(p.sock, { k: 'remove', list: [this.refOfCtx(ctx)] }); p.told.delete(ctx); p.activeTold.delete(ctx);
       }
       for (const a of want.values()) if (a.plugin === p.m.id) {
-        if (!p.told.has(a.ctx)) { this.out(p.sock, { k: 'add', a: this.ref(a), settings: a.settings }); p.told.add(a.ctx); p.activeTold.delete(a.ctx); }
+        const sig = JSON.stringify(a.settings);
+        if (!p.told.has(a.ctx)) { this.out(p.sock, { k: 'add', a: this.ref(a), settings: a.settings }); p.told.set(a.ctx, sig); p.activeTold.delete(a.ctx); }
+        else if (p.told.get(a.ctx) !== sig) { p.told.set(a.ctx, sig); this.fanout(a, { k: 'settings', a: this.ref(a), settings: a.settings, via: 'save' }); }   // mesmo botão, outras configurações (troca de perfil com cópia, importação)
         if (p.activeTold.get(a.ctx) !== a.active) { this.out(p.sock, { k: 'active', a: this.ref(a), active: a.active }); p.activeTold.set(a.ctx, a.active); }
       }
     }
@@ -613,7 +642,7 @@ export class PluginHost {
 
   private onClose(ws: WebSocket): void {
     const meta = this.meta.get(ws); if (!meta) return;
-    if (meta.role === 'pi' && meta.ctx) this.pis.get(meta.ctx)?.delete(ws);
+    if (meta.role === 'pi' && meta.actionid) this.pis.get(meta.actionid)?.delete(ws);
     if (meta.role === 'main' && meta.plugin && meta.plugin.sock === ws) { meta.plugin.sock = undefined; meta.plugin.told.clear(); meta.plugin.activeTold.clear(); }
   }
 
@@ -628,8 +657,7 @@ export class PluginHost {
 
   /** Trata um evento normalizado vindo de uma conexão (serviço do plugin ou tela de configuração). */
   private handle(ws: WebSocket, meta: Meta, ev: In): void {
-    const idOf = (id: string) => (meta.role === 'pi' ? meta.ctx! : this.byActionId(id)?.ctx ?? '');   // a tela de configuração só mexe no PRÓPRIO botão
-    const A = (id: string): Assign | undefined => this.want.get(idOf(id));
+    const A = (id: string): Assign | undefined => (meta.role === 'pi' ? this.piAssign(meta) : this.byActionId(id));   // a tela de configuração só mexe no PRÓPRIO item
     switch (ev.k) {
       case 'image': { const a = A(ev.id); if (meta.role === 'main' && a) void this.onImage(meta.plugin!, a, ev.image, ev.text); break; }
       case 'toast': if (this.toastWait) { const t = this.toastWait; this.toastWait = undefined; t.resolve(ev.message); } else console.log(`[plugins] toast sem toque pendente: ${ev.message}`); break;
@@ -642,17 +670,17 @@ export class PluginHost {
         const a = A(ev.id); if (!a) break;
         this.saveSettings(a, ev.settings);
         if (!ev.forward) this.fanout(a, { k: 'settings', a: this.ref(a), settings: this.settingsOf(a), via: 'save' }, meta.proto === 'deck' && meta.role === 'pi' ? ws : undefined);   // v2: a tela que salvou já sabe o que gravou (eco faria o formulário voltar atrás enquanto o usuário digita)
-        else { const o: Out = { k: 'settings', a: this.ref(a), settings: this.settingsOf(a), via: 'forward' }; if (meta.role === 'pi') this.out(this.plugins.get(a.plugin)?.sock, o); else this.toPIs(a.ctx, o); }   // legado: a outra ponta recebe a configuração
+        else { const o: Out = { k: 'settings', a: this.ref(a), settings: this.settingsOf(a), via: 'forward' }; if (meta.role === 'pi') this.out(this.plugins.get(a.plugin)?.sock, o); else this.toPIs(a, o); }   // legado: a outra ponta recebe a configuração
         break;
       }
       case 'to.plugin': { const a = A(ev.id); if (meta.role === 'pi' && a) this.out(this.plugins.get(a.plugin)?.sock, { k: 'from.ui', a: this.ref(a), payload: ev.payload }); break; }
-      case 'to.ui': { const a = A(ev.id); if (meta.role === 'main' && a) this.toPIs(a.ctx, { k: 'from.plugin', a: this.ref(a), payload: ev.payload }); break; }
+      case 'to.ui': { const a = A(ev.id); if (meta.role === 'main' && a) this.toPIs(a, { k: 'from.plugin', a: this.ref(a), payload: ev.payload }); break; }
       case 'global.get': { const id = meta.plugin?.m.id ?? this.pluginOfAction(ev.action ?? ''); if (id) this.out(ws, { k: 'global', id, settings: this.getGlobal(id), to: ev.action || id }); break; }
       case 'global.set': {
         const id = meta.plugin?.m.id ?? this.pluginOfAction(ev.action ?? ''); if (!id) break;
         this.setGlobal(id, ev.settings && typeof ev.settings === 'object' ? (ev.settings as Record<string, any>) : {});
         const o: Out = { k: 'global', id, settings: this.getGlobal(id) };
-        this.out(this.plugins.get(id)?.sock, o); for (const [c, set] of this.pis) if (this.want.get(c)?.plugin === id) set.forEach((x) => this.out(x, o));
+        this.out(this.plugins.get(id)?.sock, o); for (const [c, set] of this.pis) if (this.byActionId(c)?.plugin === id) set.forEach((x) => this.out(x, o));
         break;
       }
       case 'unsupported': console.log(`[plugins] ${ev.what} não é suportado neste host`); break;
@@ -669,8 +697,8 @@ export class PluginHost {
   private registerUi(ws: WebSocket, actionid: string, proto: Proto): void {
     const a = [...this.collect().values()].find((x) => x.actionid === actionid);   // tela de configuração: precisa corresponder a um botão atribuído
     if (!a) { ws.close(); return; }
-    this.meta.set(ws, { role: 'pi', proto, ctx: a.ctx, plugin: this.plugins.get(a.plugin) });
-    (this.pis.get(a.ctx) ?? this.pis.set(a.ctx, new Set()).get(a.ctx)!).add(ws);
+    this.meta.set(ws, { role: 'pi', proto, actionid, file: a.store.file, plugin: this.plugins.get(a.plugin) });
+    (this.pis.get(actionid) ?? this.pis.set(actionid, new Set()).get(actionid)!).add(ws);
     this.out(ws, { k: 'ui.init', a: this.ref(a), settings: a.settings });
   }
   private onHello(ws: WebSocket, msg: any): void {   // v2
@@ -682,18 +710,19 @@ export class PluginHost {
     const uuid = String(msg.uuid ?? '');
     if (uuid.split('.').length === 4) this.registerMain(ws, uuid, 'ulanzi'); else this.registerUi(ws, String(msg.actionid ?? ''), 'ulanzi');
   }
-  private toPIs(ctx: string, o: Out): void { this.pis.get(ctx)?.forEach((s) => this.out(s, o)); }
-  private fanout(a: Assign, o: Out, except?: WebSocket): void { this.out(this.plugins.get(a.plugin)?.sock, o); this.pis.get(a.ctx)?.forEach((x) => { if (x !== except) this.out(x, o); }); }
+  private toPIs(a: Assign, o: Out): void { this.pis.get(a.actionid)?.forEach((s) => { if (this.meta.get(s)?.file === a.store.file) this.out(s, o); }); }
+  private fanout(a: Assign, o: Out, except?: WebSocket): void { this.out(this.plugins.get(a.plugin)?.sock, o); this.pis.get(a.actionid)?.forEach((x) => { if (x !== except && this.meta.get(x)?.file === a.store.file) this.out(x, o); }); }
   private pluginOfAction(actionId: string): string { for (const p of this.plugins.values()) if (p.m.actions.some((x) => x.id === actionId)) return p.m.id; return ''; }
 
   // ---------- configurações (por botão, em config.json; globais, em DATA/plugin-settings) ----------
-  private settingsOf(a: Assign): Record<string, any> { return (a.store.getButton(a.pid, a.slot)?.action?.settings ?? {}) as Record<string, any>; }
+  private settingsOf(a: Assign): Record<string, any> { return (findItem(a.store.cfg, a.actionid)?.action.settings ?? {}) as Record<string, any>; }   // sempre pelo actionid: mover, girar ou reordenar não muda de dono
   private saveSettings(a: Assign, s: unknown): void {
-    const b = a.store.getButton(a.pid, a.slot);
-    if (!b?.action || b.action.type !== 'plugin' || b.action.actionid !== a.actionid) return;
+    const item = findItem(a.store.cfg, a.actionid); if (!item) return;
     const obj = s && typeof s === 'object' && !Array.isArray(s) ? (s as Record<string, any>) : {};
-    if (JSON.stringify(obj).length > 50_000) return;
-    b.action.settings = obj; a.store.save();
+    const json = JSON.stringify(obj); if (json.length > 50_000) return;
+    item.action.settings = obj;
+    const p = this.plugins.get(a.plugin); if (p?.told.has(a.ctx)) p.told.set(a.ctx, json);   // o plugin já fica sabendo por quem chamou: não reenviar
+    a.store.save();
   }
   private globalFile = (uuid: string) => path.join(DATA, 'plugin-settings', uuid.replace(/[^\w.-]/g, '_') + '.json');
   private getGlobal(uuid: string): Record<string, any> { try { return JSON.parse(fs.readFileSync(this.globalFile(uuid), 'utf8')); } catch { return {}; } }
@@ -721,7 +750,7 @@ export class PluginHost {
     if (!file.startsWith(p.root + path.sep) || !fs.existsSync(file)) return null;
     return decodeImageBuffer(fs.readFileSync(file));
   }
-  private placeholder(b: Button): Raster | null {
+  private placeholder(b: Pick<Button, 'action'>): Raster | null {
     const act = this.plugins.get(String(b.action?.plugin))?.m.actions.find((x) => x.id === b.action?.action), p = this.plugins.get(String(b.action?.plugin));
     const rel = act?.states[0]?.image ?? act?.icon; if (!p || !rel) return null;
     const key = p.m.id + rel;

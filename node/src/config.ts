@@ -10,6 +10,10 @@ import { CTL, TOTAL_SLOTS, D200_WIDE_SLOT, controlOf, slotsOf, hasKnobs, applyDe
 import type { DeviceLayout } from './layout.ts';
 import { writeAtomic, keepBackup, readJson, quarantine, reportRecovery, holdUploads, removeUpload } from './safe-file.ts';
 import { randomUUID } from 'node:crypto';
+import { normalize, viewOf } from './items.ts';
+import type { Carousel } from './items.ts';
+import { keepOriginal, lost, snapshot, toTrash, keepPrevious } from './trash.ts';
+import type { Kept } from './trash.ts';
 import type { Settings, Geom, Screen } from './settings.ts';
 export { STRIDE, MAX_SLOTS };
 
@@ -25,7 +29,8 @@ export const LABEL_MAX = 30, MAX_PAGES = 20, PAGE_NAME_MAX = 20;
 export type Action = { type: string; [k: string]: any };
 export type Button = { label: string; action: Action | null; alt?: Action | null;   // alt: ação ao SEGURAR o botão na placa
    color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number };
-   labelPos?: 'top'; bg?: string };   // bg: imagem de fundo própria do botão (arquivo em uploads/; background.ts)   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1. labelPos: título em cima (ausente = embaixo, o padrão)
+   labelPos?: 'top'; bg?: string; car?: Carousel; dots?: [number, number] };   // car: carrossel (items.ts); dots: só nas cópias de viewOf() [visível, total]
+    // bg: imagem de fundo própria do botão (arquivo em uploads/; background.ts)   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1. labelPos: título em cima (ausente = embaixo, o padrão)
 /** Um botão como a placa o desenha: retângulo em pixels e índice da placa (linha*colunas + coluna) do canto superior esquerdo. */
 export type Tile = { pid: number; slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };   // pid: a página dona do botão (a atual, ou a barra fixa)
 /** Fundo atrás dos botões (background.ts). file '' = esta página não usa fundo, mesmo havendo um para todas. area só vale no N4. */
@@ -105,7 +110,7 @@ export function rebaseIds(cfg: Config, files: Record<string, Buffer>, idBase: nu
   for (const pg of cfg.pages) {
     pg.id = to(pg.id); if (pg.parent !== undefined) pg.parent = to(pg.parent);
     pg.buttons.forEach((b, slot) => {
-      walk(b.action); walk(b.alt);
+      walk(b.action); walk(b.alt); for (const x of b.car?.extra ?? []) walk(x.action);
       if (b.image && old[b.image]) { const n = `p${pg.id}_b${slot}_${Date.now()}${seq++}${path.extname(b.image)}`; files[n] = old[b.image]!; b.image = n; }
     });
   }
@@ -137,6 +142,7 @@ export function readCfg(file: string, N: number, opts: StoreOpts = {}): CfgRead 
     for (const pg of c.pages) {
       while (pg.buttons.length < len) pg.buttons.push(emptyButton());
       pg.buttons = pg.buttons.slice(0, max);
+      for (const b of pg.buttons) normalize(b);
     }
     if (!c.pages.some((pg: Page) => pg.id === c.current && !pg.dock)) c.current = (c.pages.find((pg: Page) => !pg.dock) ?? c.pages[0]).id;
     if (c.dock && !validDockPos(c.dock.pos, opts.layout)) delete c.dock;
@@ -171,16 +177,17 @@ export class Store {
     const n = hasKnobs(this.layout) ? TOTAL_SLOTS : MAX_SLOTS; this.viewRev = Array(n).fill(REV0); this.dockRev = Array(n).fill(REV0 + 500_000);
     this.settings = loadSettings(settingsFile, this.layout?.model); if (!this.layout) setLang(this.settings.lang); this.geom = geometry(this.settings);   // o idioma é do app: só o Store do ESP o define
     const before = fs.existsSync(file) ? Number((() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stride; } catch { return 4; } })()) || 4 : STRIDE;
-    this.cfg = this.open(file);
+    this.cfg = this.open(file); this.known = snapshot(this.cfg);
     if (!DEFAULT_NAMES && before !== STRIDE && fs.existsSync(file)) this.save();   // grava a configuração já migrada
   }
   /** O arquivo do perfil não pôde ser lido nem posto de lado: não gravar por cima dele. */
   readOnly = false;
+  private known = new Map<string, Kept>();    // itens de plugin da última gravação (trash.ts)
   /** Carrega o perfil para USO. Arquivo corrompido: é posto de lado, a última gravação boa volta (e é regravada) e o usuário é avisado. */
   private open(file: string): Config {
     const n = slotCount(this.settings), r = readCfg(file, n, this.opts);
     this.readOnly = false;
-    if (r.state === 'ok') { keepBackup(file); return r.cfg; }   // instalação que ainda não tinha .bak passa a ter já na abertura
+    if (r.state === 'ok') { keepOriginal(file); keepBackup(file); return r.cfg; }   // a cópia única vem antes de qualquer gravação   // instalação que ainda não tinha .bak passa a ter já na abertura
     if (r.state === 'missing') {   // sumiu com cópia boa ao lado: recuperação interrompida (disco cheio, queda) não vira configuração vazia
       const last = readCfg(file + '.bak', n, this.opts); if (last.state !== 'ok') return defaultCfg(n, this.opts);
       reportRecovery({ file, copy: null, from: 'bak' }); this.rewrite(file, last.cfg); return last.cfg;
@@ -203,7 +210,7 @@ export class Store {
     const lang = this.settings.lang;
     this.file = file; this.settingsFile = settingsFile;
     this.settings = { ...loadSettings(settingsFile, this.layout?.model), ...(lang ? { lang } : {}) }; this.geom = geometry(this.settings);
-    this.cfg = this.open(file); this.history = [];
+    this.cfg = this.open(file); this.known = snapshot(this.cfg); this.history = [];
     this.bumpAll(); this.save();
   }
   /** Slots guardados por página (4 x linhas). */
@@ -240,7 +247,10 @@ export class Store {
   save(): void {
     if (this.layout) this.padPages(this.cfg);   // páginas criadas com `slots` ganham a faixa dos controles
     const cur = this.getPage(this.cfg.current), out = this.cfg.pages.some((p) => p.tmp) ? { ...this.cfg, pages: this.cfg.pages.filter((p) => !p.tmp), current: cur?.tmp ? (cur.parent !== undefined && this.getPage(cur.parent) ? cur.parent : this.cfg.pages[0]!.id) : this.cfg.current } : this.cfg;
-    if (!this.readOnly) writeAtomic(this.file, JSON.stringify(out, null, 2), { backup: true });
+    if (!this.readOnly) {   // o que ia sumir vai para a lixeira; se não der, vale uma cópia do arquivo anterior (e sem ela, nada é regravado)
+      const items = snapshot(out);
+      if (toTrash(this.file, lost(this.known, items)) || keepPrevious(this.file)) { writeAtomic(this.file, JSON.stringify(out, null, 2), { backup: true }); this.known = items; }
+    }
     for (const f of this.onSave) { try { f(); } catch (e) { console.error('[onSave]', e); } }
   }
   getPage(pid: number): Page | undefined { return this.cfg.pages.find((p) => p.id === pid); }
@@ -398,6 +408,8 @@ export class Store {
       changed = true;
     }
   }
+  /** O botão como o aparelho o mostra (carrossel: o item visível). Sem carrossel é o próprio getButton. */
+  view(pid: number, i: number): Button | undefined { const b = this.getButton(pid, i); return b && viewOf(b); }
   getButton(pid: number, i: number): Button | undefined {
     const pg = this.getPage(pid);
     return pg && i >= 0 && i < pg.buttons.length ? pg.buttons[i] : undefined;

@@ -18,7 +18,7 @@ export async function renderSurface(store: Store, pid: number, slot: number, toa
     const p = img.getContext('2d').getImageData(0, 0, 1, 1).data; o.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; o.fillRect(0, 0, W, H);
   }
   o.drawImage(img, (W - img.width) / 2, (H - img.height) / 2);
-  drawLabel(o, store, pid, slot, 1, !!store.getButton(pid, slot)?.bg);
+  drawLabel(o, store, pid, slot, 1, !!store.view(pid, slot)?.bg);
   if (toast) {
     const top = createCanvas(Math.round(W / TOAST_SCALE), Math.round(H / TOAST_SCALE));
     drawToast(top, toast); o.drawImage(top, 0, 0, W, H);

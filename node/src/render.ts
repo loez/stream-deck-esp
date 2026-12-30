@@ -276,7 +276,7 @@ function withState(cv: Canvas, st: 'on' | 'off' | 'alert' | null, layer = false,
 }
 /** Altura da faixa do título quando ele está em cima (0 = sem título ou embaixo). */
 export function titleInset(store: Store, pid: number, i: number, tb: Geom): number {
-  const b = store.getButton(pid, i); return b && titleOnTop(b, (id) => store.getPage(id)?.name) ? barFor(b, tb) : 0;
+  const b = store.view(pid, i); return b && titleOnTop(b, (id) => store.getPage(id)?.name) ? barFor(b, tb) : 0;
 }
 /** Imagens prontas (ícone escolhido, favicon) reservam o rodapé para o título. Com o título em cima, o desenho desce a altura da faixa, mas só quando o rodapé é liso (nada do desenho se perde). */
 function clearTop(cv: Canvas, bar: number): Canvas {
@@ -302,7 +302,7 @@ function drawBar(c: SKRSContext2D, fit: Fit, W: number, y0: number, barH: number
 }
 /** Título que o SERVIDOR desenha na imagem da placa ESP (título em cima, ou botão sobre fundo: a placa poria uma tarja escura), ou null se quem desenha é a placa. */
 export function bakedTitle(store: Store, pid: number, i: number, box: FitBox): Fit | null {
-  const b = store.getButton(pid, i), pageName = (id: number) => store.getPage(id)?.name;
+  const b = store.view(pid, i), pageName = (id: number) => store.getPage(id)?.name;
   if (store.layout || !b || !(titleOnTop(b, pageName) || hasBg(store, pid, i) || commandText(b).includes('\n'))) return null;   // várias linhas: a faixa da placa só tem a altura padrão
   const f = labelFit(b, pageName, box); return f.text ? f : null;
 }
@@ -314,7 +314,7 @@ export function drawBakedTitle(cv: Canvas, store: Store, pid: number, i: number,
 }
 /** O que vai no /api/deck: com o título gravado na imagem a placa recebe o nome vazio (ele já está na imagem). */
 export function boardLabel(store: Store, pid: number, i: number, box: FitBox): { label: string; fs: number } {
-  const f = labelFit(store.getButton(pid, i)!, (id) => store.getPage(id)?.name, box);
+  const f = labelFit(store.view(pid, i)!, (id) => store.getPage(id)?.name, box);
   return { label: bakedTitle(store, pid, i, box) ? '' : f.text, fs: f.fs };
 }
 const D200_ICON = 1.75;   // as teclas do D200 têm 196 px em poucos milímetros: os tamanhos fixos (ícone 44/56 px) crescem junto
@@ -322,15 +322,25 @@ const D200_ICON = 1.75;   // as teclas do D200 têm 196 px em poucos milímetros
  *  O fundo do próprio botão (button.bg) vale mais que `under`. Sobre um fundo, o botão é desenhado como camada transparente (card.ts: overBg). */
 export async function renderButton(store: Store, pid: number, i: number, useSpan = true, withLevel = false, under: Canvas | null = null): Promise<Canvas> {
   const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, inset = titleInset(store, pid, i, store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r));
-  const b = store.getButton(pid, i), box = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), own = await buttonBg(b?.bg, box.w, box.h), bg = own ?? under;
+  const b = store.view(pid, i), box = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), own = await buttonBg(b?.bg, box.w, box.h), bg = own ?? under;
   let cv = await renderButtonBase(store, pid, i, useSpan, withLevel, bg ? createCanvas(box.w, box.h) : null, !!own);
   if (bg) cv = overBg(cv, bg, ['widget', 'notif', 'resources', 'slider'].includes(String(b?.action?.type)) ? store.cfg.plate ?? 0 : 0);   // a placa só atrás de texto/widget, nunca de ícone
-  return withState(cv, stateOf(b?.action), !!(under && store.layout && !own), inset);
+  const out = withState(cv, stateOf(b?.action), !!(under && store.layout && !own), inset);
+  if (b?.dots) drawDots(out.getContext('2d'), b.dots, out.width, out.height, b.labelPos === 'top');
+  return out;
+}
+/** Pontinhos do carrossel: no alto do botão (embaixo quando o título está em cima). */
+export function drawDots(o: SKRSContext2D, [at, n]: [number, number], W: number, H: number, bottom: boolean): void {
+  const r = Math.max(2, Math.round(Math.min(W, H) * 0.028)), step = Math.min(r * 3.2, (W - 2 * r) / n), w = step * (n - 1), x0 = (W - w) / 2, y = bottom ? H - r - 3 : r + 3;
+  o.save(); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; o.shadowColor = 'transparent'; o.filter = 'none';
+  o.fillStyle = 'rgba(0,0,0,0.55)'; o.beginPath(); o.roundRect(x0 - r - 2, y - r - 2, w + 2 * r + 4, 2 * r + 4, r + 2); o.fill();
+  for (let k = 0; k < n; k++) { o.beginPath(); o.arc(x0 + step * k, y, k === at ? r : r * 0.7, 0, Math.PI * 2); o.fillStyle = k === at ? '#ffffff' : '#8b8d98'; o.fill(); }
+  o.restore();
 }
 async function renderButtonBase(store: Store, pid: number, i: number, useSpan: boolean, withLevel: boolean, under: Canvas | null, own: boolean): Promise<Canvas> {   // under: camada transparente quando há fundo
-  const b = JSON.parse(JSON.stringify(store.getButton(pid, i)!)) as NonNullable<ReturnType<Store['getButton']>>;
+  const b = JSON.parse(JSON.stringify(store.view(pid, i)!)) as NonNullable<ReturnType<Store['getButton']>>;
   const sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, tb = store.layout ? store.boxOf(pid, i) : store.tileBox(sp.c, sp.r), kk = Math.max(1, Math.min(tb.w / store.geom.w, tb.h / store.geom.h)) * (store.layout?.model === 'd200' ? D200_ICON : 1);   // botão juntado: medidas do tile; ícones crescem junto (kk = 1 em botão 1x1)
-  const live = store.getButton(pid, i)!;   // a cópia perde o texto da saída de comando (preso ao objeto da ação)
+  const live = store.view(pid, i)!;   // a cópia perde o texto da saída de comando (preso ao objeto da ação)
   const { w: W, h: H } = tb, bar = barFor(live, tb), named = displayLabel(live, (id) => store.getPage(id)?.name) !== '';   // sem título: não há faixa, e o ícone usa o botão todo
   const top = named && b.labelPos === 'top', oy = top ? bar : 0;   // título em cima: a área livre começa abaixo da faixa
   const avail = named ? H - bar : H;   // altura livre fora da faixa do nome (onde ficam ícone e símbolo)
@@ -428,7 +438,7 @@ function iconDeps(act: Action | null | undefined, store: Store, depth = 0): stri
   return '';
 }
 export async function renderRaw(store: Store, pid: number, i: number, useSpan = true): Promise<Buffer> {
-  const bt = store.getButton(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
+  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
   if (hit) return hit;
   const cv = await renderButton(store, pid, i, useSpan, false, under ? await under.canvas() : null);
   if (baked) drawBakedTitle(cv, store, pid, i, baked, g);
@@ -451,7 +461,7 @@ export async function renderPreview(store: Store, pid: number, i: number): Promi
   const sp = store.spanOf(pid, i), tb = store.boxOf(pid, i), k = 2, { w: W, h: H, bar: BAR_H } = tb;
   const cv = createCanvas(W * k, H * k), c = cv.getContext('2d');
   c.drawImage(toCanvas(pilResize(toRaster(await renderButton(store, pid, i, true, true, await (await espUnder(store, pid, i))?.canvas() ?? null)), W * k, H * k, 'bicubic', false)), 0, 0);   // .resize((W*2, H*2), BICUBIC)
-  const fit = labelFit(store.getButton(pid, i)!, (id) => store.getPage(id)?.name, tb);
+  const fit = labelFit(store.view(pid, i)!, (id) => store.getPage(id)?.name, tb);
   if (!fit.text) return cv.toBuffer('image/png');   // sem título: sem faixa preta
   const barH = fit.bar ?? BAR_H;
   drawBar(c, fit, W, titleInset(store, pid, i, tb) ? 0 : H - barH, barH, k, hasBg(store, pid, i) ? store.cfg.plate ?? 0 : undefined);

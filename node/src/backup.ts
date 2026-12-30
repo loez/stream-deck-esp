@@ -3,13 +3,14 @@
 // O endereço, o corpo do webhook e o texto de "Digitar texto" vão como estão (a página avisa): não dá para saber o que neles é segredo. Plugins e modo autônomo não entram (têm instalação/ajustes próprios).
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { UPLOADS } from './env.ts';
 import { cleanAction, NO_HOLD, ValueError } from './actions.ts';
 import { emptyButton, restride, STRIDE, MAX_PAGES, MAX_SLOTS, validDockPos } from './config.ts';
 import type { Action, Background, Button, Config, Page, Store } from './config.ts';
 import { bgFiles, BG_FILE, BTN_BG } from './background.ts';
 import { PLATES } from './card.ts';
+import { CAR_MAX, CAR_TYPES, EVERY_MAX, normalize } from './items.ts';
 import { TOTAL_SLOTS, controlOf, hasKnobs } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 
@@ -67,11 +68,12 @@ export function exportBackup(store: Store, secrets: boolean, profile?: BackupPro
   for (const pg of cfg.pages) for (const b of pg.buttons) {
     if (!secrets && b.action) b.action = stripSecrets(b.action);
     if (!secrets && b.alt) b.alt = stripSecrets(b.alt);
+    if (!secrets) for (const x of b.car?.extra ?? []) x.action = stripSecrets(x.action);
     if (b.image && IMG.test(b.image)) { try { files[b.image] = fs.readFileSync(path.join(UPLOADS, b.image)).toString('base64'); } catch { b.image = null; } }
   }
   for (const f of bgFiles(cfg)) { try { files[f] = fs.readFileSync(path.join(UPLOADS, f)).toString('base64'); } catch { /* sem o arquivo: a página fica sem fundo */ } }
   const { screen: _screen, ...settings } = store.settings;   // a tela é da placa conectada, não do backup
-  return { format: BACKUP_FORMAT, version: 1, created: new Date().toISOString(), secrets, ...(profile ? { profile } : {}), settings, config: cfg, files };
+  return { format: BACKUP_FORMAT, version: cfg.pages.some((p) => p.buttons.some((b) => b.car)) ? 2 : 1, created: new Date().toISOString(), secrets, ...(profile ? { profile } : {}), settings, config: cfg, files };
 }
 
 /** Fundo vindo de um backup: só arquivo que veio junto (ou '' = sem fundo na página). */
@@ -96,7 +98,8 @@ export function stripCommands(cfg: Config): number {
     }
     return a;
   };
-  for (const pg of cfg.pages) for (const b of pg.buttons) { if (b.action) b.action = clean(b.action); if (b.alt) { const al = clean(b.alt); if (al) b.alt = al; else delete b.alt; } }
+  for (const pg of cfg.pages) for (const b of pg.buttons) { if (b.action) b.action = clean(b.action); if (b.alt) { const al = clean(b.alt); if (al) b.alt = al; else delete b.alt; }
+    if (b.car) { b.car.extra = b.car.extra.map((x) => ({ ...x, action: clean(x.action) })).filter((x) => x.action); normalize(b); } }
   return n;
 }
 
@@ -104,11 +107,11 @@ export function stripCommands(cfg: Config): number {
 export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | null = null): { cfg: Config; files: Record<string, Buffer>; settings: Record<string, unknown>; profile: Partial<BackupProfile> } {
   const d = raw as any;
   if (!d || typeof d !== 'object' || d.format !== BACKUP_FORMAT) throw new Error('este arquivo não é um backup do Stream Deck ESP');
-  if (d.version !== 1) throw new Error('versão de backup não suportada');
+  if (d.version !== 1 && d.version !== 2) throw new Error('versão de backup não suportada');
   const c = d.config; if (!c || !Array.isArray(c.pages) || !c.pages.length || c.pages.length > MAX_PAGES * 4) throw new Error('backup sem páginas válidas');
   const files: Record<string, Buffer> = {}; const rawFiles = d.files && typeof d.files === 'object' ? d.files : {};
   for (const [n, v] of Object.entries(rawFiles)) if ((IMG.test(n) || BG_FILE.test(n)) && typeof v === 'string') files[n] = Buffer.from(v, 'base64');
-  const from = Number(c.stride) || 4, ids = new Set<number>(), pages: Page[] = [];
+  const from = Number(c.stride) || 4, ids = new Set<number>(), pages: Page[] = [], plug = new Set<string>();
   for (const p of c.pages) {
     if (!p || !Number.isInteger(p.id) || p.id < 1 || ids.has(p.id) || !Array.isArray(p.buttons)) throw new Error('página inválida no backup');
     ids.add(p.id);
@@ -127,6 +130,23 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
         else { try { o.action = cleanAction(b.action, false, ctx); } catch (e) { if (!(e instanceof ValueError)) throw e; o.action = null; } }
       }
       if (b.alt && typeof b.alt === 'object' && ctx?.kind !== 'dial' && ctx?.kind !== 'swipe' && !NO_HOLD.includes(b.alt.type) && b.alt.type !== 'plugin') { try { const al = cleanAction(b.alt, false, ctx); if (al) o.alt = al; } catch (e) { if (!(e instanceof ValueError)) throw e; } }
+      // carrossel: só onde ele existe (tecla, faixa, janela, barra fixa) e só com os tipos aceitos; o que não vale não entra (item 1 recusado: o próximo assume, ver normalize)
+      const zone = hasKnobs(layout) && controlOf(slot).kind === 'zone';
+      if ((!o.action || CAR_TYPES.includes(o.action.type)) && b.car && Array.isArray(b.car.extra) && (!hasKnobs(layout) || controlOf(slot).kind === 'key' || zone)) {
+        const extra = b.car.extra.slice(0, CAR_MAX - 1).flatMap((x: any) => {
+          const a = x?.action; if (!a || typeof a !== 'object' || !CAR_TYPES.includes(a.type)) return [];
+          let act: Action | null = a.type === 'plugin' ? a as Action : null;
+          if (!act) { try { act = cleanAction(a, false, ctx); } catch (e) { if (!(e instanceof ValueError)) throw e; } }
+          return act ? [{ action: act, label: typeof x.label === 'string' ? x.label.slice(0, 30) : '' }] : [];
+        });
+        const every = Number.isInteger(b.car.every) && b.car.every <= EVERY_MAX ? b.car.every : undefined;
+        o.car = { extra, switch: zone && b.car.switch === 'hold' ? 'tap' : b.car.switch, ...(every ? { every } : {}) };
+        delete o.alt; normalize(o);
+        if (o.car) for (const x of [o as { action: Action | null }, ...o.car.extra]) if (x.action?.type === 'plugin') {   // identidade única: repetido dentro do arquivo ganha id novo
+          if (plug.has(String(x.action.actionid))) x.action = { ...x.action, actionid: randomUUID() };
+          plug.add(String(x.action!.actionid));
+        }
+      }
       o.imgrev = randomInt(1, 2 ** 30);   // versão nova: o cache de imagens e a placa não confundem com as de antes
       return o;
     });

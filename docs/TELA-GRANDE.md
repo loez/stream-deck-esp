@@ -4,6 +4,8 @@
 
 Com uma tela como a da Guition JC1060P470C (7", grade de até 8x6 = 48 botões), dá para organizar muito mais coisa. Tudo abaixo é configuração do servidor: **nenhum firmware novo**, a placa só recebe botões (juntados e deslizantes, como sempre).
 
+**Carrossel:** um botão pode alternar entre vários widgets, monitores ou plugins ([guia](CARROSSEL.md)).
+
 ## Barra fixa
 Uma linha (embaixo ou em cima) ou coluna (esquerda ou direita) da grade que aparece **em todas as páginas**: navegação, volume, mudo, "Início"...
 - Ligue em **Configurações → grade → Barra fixa**. Clique em um botão dela para editar (a barra é uma página oculta, editada como qualquer outra; botões podem ser juntados **ao longo** dela).

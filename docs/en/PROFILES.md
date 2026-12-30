@@ -24,6 +24,7 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 - The text of [Run command](COMMANDS.md) actions is included in backups, **even without secrets**. On import, the page lists the commands and removes them unless you confirm.
 - **Export** saves only the profile in use (buttons, pages, images and grid) and records which profile and which screen it came from. Other profiles, plugins and standalone mode are not included.
 - **Import** fits the backup to the connected board's grid with the same rule as profiles: what fits stays where it is, the rest is repositioned in order. If it **does not fit**, the import is **refused** (nothing changes) and the page lists which pages did not fit and how many buttons they have; import again with the original-size board connected.
+- A backup with a [carousel](CAROUSEL.md) is exported as version 2, which older app versions reject.
 - Two modes: **Replace the profile in use** (a copy of it is saved in `backups/` first) or **Import as a new profile** (creates a profile named after the backup and uses it on this board).
 - Backups made before profiles still work (they just carry no profile name).
 - **Without secrets** (the default) these are left out: the Home Assistant token, the MQTT password, plugin settings and webhook headers named like secrets, and user/password or keys in URLs. The webhook address (path included) and body, "Type text" text and commands are saved as they are: check before sharing.

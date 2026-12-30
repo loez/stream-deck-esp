@@ -129,7 +129,7 @@ export type AnimTile = { slot: number; i: number; w: number; h: number; key: str
 export function animTiles(store: Store, pid: number, tiles: Tile[], unders?: Map<number, Underlay>): AnimTile[] {
   const out: AnimTile[] = [];
   for (const t of tiles) {
-    const b = store.getButton(t.pid, t.slot); if (!b) continue;
+    const b = store.view(t.pid, t.slot); if (!b) continue;
     const box = store.tileBox(t.c, t.r), title = bakedTitle(store, t.pid, t.slot, box);
     let over: TitleOverlay | undefined;
     if (title) { const cv = createCanvas(t.w, t.h); drawBakedTitle(cv, store, t.pid, t.slot, title, box); const top = !!titleInset(store, t.pid, t.slot, box); over = { sig: `${top ? 'top' : 'bg'}:${title.fs}:${title.text}:${store.cfg.plate ?? 0}`, data: cv.getContext('2d').getImageData(0, 0, t.w, t.h).data, top }; }

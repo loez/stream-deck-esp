@@ -15,6 +15,8 @@ export const hooks: {
   pluginPress?: (pid: number, i: number) => Promise<Result>;  // toque no botão
   pluginKey?: (pid: number, i: number, down: boolean, cancel?: boolean) => void;   // apertar/soltar de verdade (N4)
   pluginDial?: (pid: number, i: number, ev: DialEvent) => Promise<Result>;   // knob de plugin (i = slot do knob)
+  itemBroken?: (a: Record<string, any>) => boolean;          // item de carrossel que não funciona (plugin desinstalado/com falha): a troca o pula
+  carChanged?: () => void;                                     // o item visível de um carrossel mudou (o host avisa active aos plugins)
   stateKick?: () => void;                                      // depois de uma ação: o servidor relê o estado dos botões com estado (luz ligada/desligada, mudo)
   pluginValidate?: (a: Record<string, any>) => Record<string, any>;   // valida/normaliza a ação "plugin" vinda da página (lança Error com mensagem)
 } = {};

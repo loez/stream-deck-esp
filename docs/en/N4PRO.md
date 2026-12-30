@@ -6,6 +6,8 @@
 
 Personal-use support for the N4 Pro (USB `5548:1021`; `1023` and `1008` are also recognized, untested): the server talks to the device over the cable, without the official app. This is an independent implementation, not related to MiraBox. The ESP and the N4 can run together, each with its own pages and profiles.
 
+**Carousel:** a key or a strip zone can cycle through several widgets, monitors or plugins; the strip has no hold ([guide](CAROUSEL.md)).
+
 ## Before you start
 - Use a Releases package from v1.4.0 on, or [build the app](INSTALL.md#mirabox-n4-pro).
 - Quit the official app (Stream Dock) completely and disable its autostart: both cannot use the device at the same time.

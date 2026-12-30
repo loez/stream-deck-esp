@@ -4,6 +4,8 @@
 
 On a screen like the Guition JC1060P470C (7", grid up to 8x6 = 48 buttons) there is room for a lot more. Everything below is server-side configuration: **no new firmware**, the board just receives buttons (merged and sliders, as always).
 
+**Carousel:** one button can cycle through several widgets, monitors or plugins ([guide](CAROUSEL.md)).
+
 ## Fixed bar
 A row (bottom or top) or column (left or right) of the grid that shows on **every page**: navigation, volume, mute, "Home"...
 - Turn it on in **Settings → grid → Fixed bar**. Click one of its buttons to edit (the bar is a hidden page, edited like any other; buttons can be merged **along** it).

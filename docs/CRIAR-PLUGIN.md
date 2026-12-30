@@ -169,6 +169,8 @@ Utilitários: `DeckUI.formValue(form)`, `DeckUI.setFormValue(valores, form)`, `D
 | **Segredos** (tokens, chaves, certificados) | `config.json` ou `*.pem` **na pasta do plugin** (0600, nunca servidos) | `fs` do Node |
 Estado de execução (contadores, cache) fica na memória do serviço (`b.state`); ele é refeito a cada início.
 
+**Carrossel:** um botão pode ter vários itens de plugin ([carrossel](CARROSSEL.md)). Cada item é um contexto próprio (`actionid`): todos recebem `add`, só o visível fica `active`, e a posição (`key`) é a mesma para todos. Guarde estado por contexto, nunca por posição, e pare de redesenhar com frequência quando inativo.
+
 ## 10. Idiomas
 O app é pt-BR e inglês ([`TRADUCAO.md`](TRADUCAO.md)). O serviço lê `plugin.language` (`'pt-BR'` | `'en'`; fixo até o plugin reiniciar, o que acontece ao trocar de idioma só quando o app reinicia) e a tela lê `ui.language`.
 Para traduzir o que o **app** mostra do seu plugin (nome, descrição, ações, dicas), use `locales` no `plugin.json` (a chave é o texto original; sem tradução aparece o original). O que o **plugin** envia (`toast`, `text`) e a própria tela, você traduz.

@@ -284,7 +284,7 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
 export const NO_HOLD = ['slider', 'folder', 'widget', 'resources', 'rotate'];
 /** hold = o botão foi SEGURADO na placa: executa a ação alternativa, se o botão tiver uma; senão, a normal (segurar nunca fica pior que tocar). */
 export async function runAction(store: Store, pid: number, i: number, hold = false, onRelease?: Ctx['onRelease']): Promise<Result> {
-  const b = store.getButton(pid, i);
+  const b = store.view(pid, i);
   if (!b) return [false, 'botão inexistente'];
   const act = hold && b.alt ? b.alt : b.action;
   if (!act) return [false, 'botão sem ação'];
@@ -294,7 +294,7 @@ export async function runAction(store: Store, pid: number, i: number, hold = fal
 const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
 /** Texto curto que a placa mostra na faixa de baixo depois do toque. */
 export function toastFor(store: Store, pid: number, i: number, ok: boolean, msg: string): string {
-  const b = store.getButton(pid, i), name = slice(effectiveLabel(b!, (id) => store.getPage(id)?.name).split(/\s+/).filter(Boolean).join(' '), 0, 22), t = b?.action?.type ?? '';
+  const b = store.view(pid, i), name = slice(effectiveLabel(b!, (id) => store.getPage(id)?.name).split(/\s+/).filter(Boolean).join(' '), 0, 22), t = b?.action?.type ?? '';
   msg = tr(msg);
   if (t === 'slider') return ok ? `${name}: ${msg}` : slice(`${name}: ${msg}`, 0, 70);
   if (t === 'command' && ok) return slice(`${name}: ${msg}`, 0, 70);   // "ok" ou "executando…"

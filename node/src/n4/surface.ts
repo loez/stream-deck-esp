@@ -43,7 +43,7 @@ export function toCanvas(r: Raster): Canvas {
 
 /** Faixa do nome (igual à que a placa ESP desenha e à prévia). `k` = escala. */
 export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: number, k = 1, over = false): void {
-  const tb = store.boxOf(pid, slot), b = store.getButton(pid, slot); if (!b) return;
+  const tb = store.boxOf(pid, slot), b = store.view(pid, slot); if (!b) return;
   const fit = labelFit(b, (id) => store.getPage(id)?.name, tb), { text, fs: px } = fit; if (!text) return;
   const { w: W, h: H } = tb, bar = fit.bar ?? tb.bar, y0 = titleOnTop(b, (id) => store.getPage(id)?.name) ? 0 : H - bar, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
   o.save(); o.fillStyle = over ? plateColor(store.cfg.plate ?? 0) : 'rgba(0,0,0,0.549)'; o.fillRect(0, y0 * k, W * k, bar * k); if (over) textShadow(o);
@@ -55,8 +55,8 @@ export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: num
 
 /** Bolinha de estado (para os quadros de GIF, que não passam pelo renderButton). */
 export function drawStateDot(o: SKRSContext2D, store: Store, pid: number, slot: number, W: number, H: number, over = false): void {
-  const st = stateOf(store.getButton(pid, slot)?.action); if (!st) return;
-  const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, b = store.getButton(pid, slot)!, cy = (titleOnTop(b, (id) => store.getPage(id)?.name) ? barFor(b, store.boxOf(pid, slot)) : 0) + r + 3;
+  const st = stateOf(store.view(pid, slot)?.action); if (!st) return;
+  const r = Math.max(4, Math.round(Math.min(W, H) * 0.075)), cx = W - r - 3, b = store.view(pid, slot)!, cy = (titleOnTop(b, (id) => store.getPage(id)?.name) ? barFor(b, store.boxOf(pid, slot)) : 0) + r + 3;
   if (st === 'off') { o.save(); if (over) o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(0,0,0,0.5)'; o.fillRect(0, 0, W, H); o.restore(); }
   o.beginPath(); o.arc(cx, cy, r, 0, 7); o.fillStyle = st === 'on' ? '#35d07f' : st === 'alert' ? '#ff5c5c' : '#8b8d98'; o.fill();
 }

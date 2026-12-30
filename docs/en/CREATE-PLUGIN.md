@@ -169,6 +169,8 @@ Utilities: `DeckUI.formValue(form)`, `DeckUI.setFormValue(values, form)`, `DeckU
 | **Secrets** (tokens, keys, certificates) | `config.json` or `*.pem` **in the plugin folder** (0600, never served) | Node's `fs` |
 Run-time state (counters, cache) lives in the service's memory (`b.state`); it is rebuilt on every start.
 
+**Carousel:** one button can hold several plugin items ([carousel](CAROUSEL.md)). Each item is its own context (`actionid`): all of them get `add`, only the visible one is `active`, and the position (`key`) is the same for all. Keep state per context, never per position, and stop redrawing often while inactive.
+
 ## 10. Languages
 The app is pt-BR and English ([`TRANSLATION.md`](TRANSLATION.md)). The service reads `plugin.language` (`'pt-BR'` | `'en'`; fixed until the plugin restarts, which on a language change only happens when the app restarts) and the screen reads `ui.language`.
 To translate what the **app** shows for your plugin (name, description, actions, hints), use `locales` in `plugin.json` (the key is the original text; without a translation the original shows). What the **plugin** sends (`toast`, `text`) and the screen itself, you translate.

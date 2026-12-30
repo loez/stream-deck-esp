@@ -93,6 +93,13 @@
   small { color:var(--dim); }
   .gridbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--dim); }
   .gridbar label { display:flex; gap:6px; align-items:center; margin:0; text-transform:none; letter-spacing:0; font-size:13px; color:var(--txt); } .gridbar select { width:auto; padding:6px 8px; }
+  .car-list { display:flex; flex-direction:column; gap:6px; margin:6px 0; }
+  .car-row { display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid var(--line); border-radius:10px; background:var(--bg2); cursor:pointer; min-width:0; } .car-row.on { border-color:var(--acc); } .car-row.over { background:rgba(25,217,200,.12); }
+  .car-row .car-h { cursor:grab; color:var(--dim); user-select:none; flex:none; } .car-row .car-n { width:20px; height:20px; border-radius:50%; background:var(--line); display:grid; place-items:center; font-size:11px; flex:none; }
+  .car-row .car-t { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .car-row small { color:#ffb300; flex:none; max-width:55%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .car-row button { padding:3px 8px; flex:none; }
+  .car-drop { border:2px dashed var(--line); border-radius:10px; padding:12px; text-align:center; color:var(--dim); font-size:13px; margin:6px 0; } .car-drop.over { border-color:var(--acc); color:var(--txt); }
+  .car-menu { max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:10px; background:var(--card); padding:4px; margin-top:6px; } .car-menu b { display:block; padding:6px 8px 2px; font-size:11px; color:var(--dim); text-transform:uppercase; } .car-menu button { display:block; width:100%; text-align:left; border:0; background:transparent; padding:6px 10px; }
+  .car-nav { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; }
   .step { border:1px solid var(--line); border-radius:12px; padding:4px 12px 12px; margin:8px 0; background:var(--bg2); }
   .steprow { display:flex; gap:6px; align-items:center; margin-top:10px; }
   .steprow .n { width:22px; height:22px; border-radius:50%; background:var(--line); display:grid; place-items:center; font-size:12px; flex:none; }
@@ -246,6 +253,7 @@ const RES = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', all: 'Resumo (CPU, GPU e RAM)'
 const RES_LAYOUT = { auto: 'Automática (pelo formato do botão)', line: 'Em linha (três anéis lado a lado)', rows: 'Em barras (uma sobre a outra)' };
 const TYPES = Object.assign({ none: 'Nada' }, STEP_TYPES, { folder: 'Subpasta', multi: 'Várias ações em sequência', resources: 'Monitor de Recursos', slider: 'Controle deslizante', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT', widget: 'Relógio / Clima', plugin: 'Plugins de Terceiros' });
 const TYPES_HOLD = Object.assign({ none: 'Nada (segurar = tocar)' }, STEP_TYPES, { multi: 'Várias ações em sequência', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT' });
+let carAt = {};   // carrossel: item que o aparelho mostra agora ("pagina:slot"), ver car.js
 let pluginsInfo = { enabled: false, plugins: [] }, lastRev = null, frontNow = null, autoInfo = { enabled: true, on: false };
 const DEFAULTS = { command: () => ({ type: 'command', down: '' }), none: () => null, goto: () => ({ type: 'page', op: 'goto', page: '' }), app: () => ({ type: 'app', app: '', path: '' }), quitapp: () => ({ type: 'quitapp', app: '', path: '' }), folder: () => ({ type: 'folder' }), url: () => ({ type: 'url', url: '' }), hotkey: () => ({ type: 'hotkey', keys: '' }), text: () => ({ type: 'text', text: '', enter: false }),
   plugin: () => ({ type: 'plugin' }), resources: () => ({ type: 'resources', res: 'all' }), slider: () => ({ type: 'slider', mode: 'volume' }), webhook: () => ({ type: 'webhook', url: '', method: 'GET' }), homeassistant: () => ({ type: 'homeassistant', url: '', token: '', domain: 'light', service: 'toggle', entity: '' }), mqtt: () => ({ type: 'mqtt', host: '', port: 1883, topic: '', payload: '' }), widget: () => ({ type: 'widget', kind: 'clock' }), media: () => ({ type: 'media', key: 'playpause' }), page: () => ({ type: 'page', op: 'next' }), delay: () => ({ type: 'delay', ms: 500 }), multi: () => ({ type: 'multi', mode: 'seq', keep: false, steps: [{ type: 'app', app: '', path: '' }] }) };
@@ -680,7 +688,7 @@ function bindDrop() {
 async function moveCell(from, to) {   // solta num vazio: move; solta em outro botão: os dois trocam de lugar
   if (from === to) return; const p = page();
   const r = await api(`/api/swap/${p.id}/${from}/${to}`, j('POST')); if (r.erro) return toast(r.erro);   // aviso na própria página (o servidor já traduz o erro; alert bloquearia a janela do app)
-  await load(); selectButton(to); msg(t('Botão movido.'), 'ok');
+  await load(); selectButton(to); msg(r.aviso || t('Botão movido.'), 'ok'); if (r.aviso) toast(r.aviso);   // aviso: a troca mudou algo (carrossel levado para a faixa)
 }
 async function dropOn(slot, data) {
   if (data.startsWith('cell:')) return moveCell(+data.slice(5), slot);
@@ -943,7 +951,7 @@ function bindStruct() {
 let appNav = null;   // navegação feita nesta janela que ainda não chegou à placa: { id, até } (evita que uma leitura antiga do estado "volte" a página)
 function goPage(id) { pg = id; sel = null; pending = false; menuFor = null; drawTabs(); drawGrid(); drawPanel(); if (!(cfg.pages.find(x => x.id === id) || {}).dock) showOnBoard(id); }   // a barra fixa nunca vira a página da placa
 function showOnBoard(id) { if (!cfg || id === live) return; live = cfg.current = id; markLive(); appNav = { id, until: Date.now() + 3000 }; api('/api/current/' + id, j('POST')).catch(() => {}); }
-const draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.labelPos || null, draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.labelPos || null, b.color || null, b.action || null, b.alt || null]); };
+let draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.labelPos || null, draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.labelPos || null, b.color || null, b.action || null, b.alt || null]); };
 function followBoard(id) {   // a placa mudou de página: esta janela vai junto, a menos que haja algo não salvo sendo editado
   if (pg === id || pending || draftDirty() || !cfg.pages.some(x => x.id === id) || (cfg.pages.find(x => x.id === pg) || {}).dock) return;   // editando a barra fixa: não vai junto (ela não é página da placa)
   pg = id; sel = null; menuFor = null; drawTabs(); drawGrid(); drawPanel();
@@ -965,7 +973,8 @@ async function bindPlugin() {
     await load(); draft.action = JSON.parse(JSON.stringify(page().buttons[sel].action)); drawPanel(); msg(t('Plugin atribuído. Configure abaixo.'), 'ok');
   };
   if (draft.action && draft.action.actionid) {
-    const r = await api(`/api/button/${p.id}/${sel}/plugin`);
+    const a = draft.action, r = await api(`/api/button/${p.id}/${sel}/plugin`);
+    if (!draft || draft.action !== a || !$('plugin_pi')) return;   // o painel mudou enquanto a resposta vinha: não escrever a tela de um item no lugar de outro
     if (r.pi) $('plugin_pi').innerHTML = `<label>${esc(r.pi.plugin)} · ${esc(r.pi.action)}</label><iframe src="${r.pi.url}" title="${t('Configuração do plugin')}"></iframe>`;
     else $('plugin_pi').innerHTML = `<div class="note">${t('Este plugin não tem tela de configuração.')}</div>`;
   }
@@ -1300,7 +1309,7 @@ async function status() {
     const dev = DEV, s = await api('/api/status'); if (dev !== DEV) return;
     drawStatus(s);
     frontNow = s.front || null; autoInfo = { enabled: s.enabled !== false, on: !!s.on }; updateFrontInfo(); if ($('auto_on') && document.activeElement !== $('auto_on')) $('auto_on').checked = autoInfo.enabled;
-    pv = s.pv || {};
+    pv = s.pv || {}; carAt = s.car || {};
     profNote(s.profile); sysNote(s);
     if (cfg && s.rev !== undefined) {   // ícones de plugins mudam sozinhos: atualiza só a prévia que mudou (sem redesenhar a grade)
       if (lastRev !== null && s.rev !== lastRev) {
@@ -1325,6 +1334,7 @@ $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? E
 </script>
 <script src="/n4.js"></script>
 <script src="/d200.js"></script>
+<script src="/car.js"></script>
 <script src="/bg.js"></script>
 <script>
 (async () => {

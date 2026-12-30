@@ -12,6 +12,7 @@ import type { Config, Page, Button } from './config.ts';
 import { DEFAULT_SETTINGS, DEFAULT_SCREEN, modelSettings, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
 import type { Settings, Screen } from './settings.ts';
 import { bgFiles } from './background.ts';
+import { snapshot, toTrash } from './trash.ts';
 
 const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color || b.bg);
 export type NoFit = { page: string; need: number; have: number };
@@ -249,6 +250,7 @@ export class Profiles {
     if (id === this.reg.active) return 'não dá para apagar o perfil em uso: ative outro antes';
     if (this.reg.profiles.length <= 1) return 'precisa existir ao menos um perfil';
     const old = this.read(id).cfg, imgs = new Set([...bgFiles(old), ...old.pages.flatMap((pg) => pg.buttons.map((b) => b.image).filter(Boolean) as string[])]);
+    if (!toTrash(this.files(id).cfg, [...snapshot(old).values()])) return 'não deu para guardar as configurações dos plugins: o perfil não foi apagado';
     this.reg.profiles = this.reg.profiles.filter((x) => x.id !== id); for (const [k, v] of Object.entries(this.reg.boards)) if (v === id) delete this.reg.boards[k];
     this.saveReg();
     if (id !== 'main') fs.rmSync(path.dirname(this.files(id).cfg), { recursive: true, force: true }); else { for (const f of [this.files('main').cfg, this.files('main').cfg + '.bak']) fs.rmSync(f, { force: true }); }

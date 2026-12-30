@@ -6,6 +6,8 @@
 
 Suporte ao N4 Pro (USB `5548:1021`; `1023` e `1008` também são reconhecidos, sem teste): o servidor fala direto com o aparelho pelo cabo, sem o programa oficial. É uma implementação independente, sem relação com a MiraBox. O ESP e o N4 podem funcionar juntos, cada um com as suas páginas e perfis.
 
+**Carrossel:** uma tecla ou um trecho da faixa pode alternar entre vários widgets, monitores ou plugins; na faixa não há "segurar" ([guia](CARROSSEL.md)).
+
 ## Antes de usar
 - Use o pacote das Releases a partir da v1.4.0, ou [compile o app](INSTALAR.md#mirabox-n4-pro).
 - Feche por completo o programa oficial (Stream Dock) e desligue o início automático dele: os dois não podem usar o aparelho ao mesmo tempo.

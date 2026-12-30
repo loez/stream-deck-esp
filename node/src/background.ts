@@ -133,7 +133,7 @@ export const hasBg = (store: Store, pid: number, slot: number): boolean => !!sto
 export async function animUnders(store: Store, tiles: Tile[]): Promise<Map<number, { sig: string; data: Uint8ClampedArray }>> {
   const out = new Map<number, { sig: string; data: Uint8ClampedArray }>();
   for (const t of tiles) {
-    const b = store.getButton(t.pid, t.slot); if (!b || !(/\.gif$/i.test(b.image ?? '') || b.action?.type === 'plugin')) continue;
+    const b = store.view(t.pid, t.slot); if (!b || !(/\.gif$/i.test(b.image ?? '') || b.action?.type === 'plugin')) continue;
     const page = b.bg ? null : await espUnder(store, t.pid, t.slot), cv = b.bg ? await buttonBg(b.bg, t.w, t.h) : await page?.canvas();
     if (cv) out.set(t.i, { sig: b.bg ?? page!.key, data: cv.getContext('2d').getImageData(0, 0, t.w, t.h).data });
   }

@@ -24,6 +24,7 @@ Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e font
 - O texto das ações [Executar comando](COMANDOS.md) vai no backup, **mesmo sem segredos**. Ao importar, a página lista os comandos e, sem a sua confirmação, eles são removidos.
 - **Exportar** salva só o perfil em uso (botões, páginas, imagens e grade) e registra de qual perfil e de qual tela ele veio. Os outros perfis, plugins e o modo autônomo não entram.
 - **Importar** encaixa o backup na grade da placa conectada, com a mesma regra dos perfis: o que cabe fica onde está, o resto é reposicionado em ordem. Se **não couber**, a importação é **recusada** (nada muda) e a página mostra quais páginas não couberam e quantos botões elas têm; importe então com a placa do tamanho original conectada.
+- Um backup com [carrossel](CARROSSEL.md) sai na versão 2, que as versões anteriores do app recusam.
 - Dois modos: **Substituir o perfil em uso** (guarda antes uma cópia dele em `backups/`) ou **Importar como perfil novo** (cria um perfil com o nome do backup e o usa nesta placa).
 - Backups feitos antes dos perfis continuam funcionando (só não trazem o nome do perfil).
 - **Sem segredos** (padrão) ficam de fora: token do Home Assistant, senha do MQTT, ajustes de plugin e cabeçalhos de webhook com nome de segredo, e usuário/senha ou chaves na URL. O endereço (com o caminho) e o corpo do webhook, o texto de "Digitar texto" e os comandos vão como estão: confira antes de compartilhar.
