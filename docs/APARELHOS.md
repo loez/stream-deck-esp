@@ -205,7 +205,7 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 - **D200H:** deixou a tecla ou a janela larga **vazia quando recebia uma imagem com nome repetido**; o servidor dá um nome novo a cada envio (visto no aparelho). Não reaproveite nomes.
 - **D200:** a imagem precisa ter o tamanho exato (menor vira um quadrado de cor sólida, relato da comunidade, **não medido**).
 
-## O que foi e o que não foi conferido em aparelho (estado na 1.9.0)
+## O que foi e o que não foi conferido em aparelho (estado na 1.10.0)
 - **ES3C28P:** tela, toque e Wi-Fi conferidos em versões anteriores; as correções da 1.7.1 em diante compilam, mas **não foram testadas** nela.
 - **JC1060P470C:** testada; bateria não identificada (o monitor de bateria da placa não funciona).
 - **N4 Pro:** testado só no macOS.
@@ -213,6 +213,7 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 - **Correções da 1.7.2:** passam nos testes automáticos; em aparelho, o autor confirmou a digitação de texto com acentos (macOS). As demais não foram conferidas uma a uma.
 - **Novidades da 1.8.0**, conferidas pelo autor em 30/12/2026, no macOS, na JC1060P470C, no N4 Pro e no D200H: disco, rede e geral no monitor de recursos, carrossel com essas leituras e ícones de plugin em botões largos sem esticar (janela larga do D200H, faixa do N4 Pro e botões juntados da placa de 7").
 - **Novidade da 1.9.0** (o seletor mostra só os aparelhos ligados ou com algo montado): o autor conferiu no macOS, com as três configurações existentes, inclusive desligando e religando o D200H. Os casos de quem tem um aparelho só, ou nenhum, passam nos testes automáticos, mas **não foram conferidos em aparelho**.
+- **Novidades da 1.10.0**, conferidas pelo autor em 30/12/2026, no macOS, na JC1060P470C, no N4 Pro e no D200H: abrir arquivo ou pasta, cronômetro, contagem regressiva, "Alternar" com aparência por passo, copiar botões e o mudo do som. O mudo do **microfone** foi conferido só no caso em que o macOS não consegue silenciar (headset G435). Os outros dois casos, a tecla Windows/Super e tudo isso no Windows e no Linux passam só em testes automáticos.
 - **Ainda sem conferir:** nível e carga da bateria no monitor (o computador usado não tem bateria, então só aparece `--`), ícones de plugin animados, a ES3C28P, Windows e Linux (no Linux, só o teste do colaborador acima, antes dos ajustes finais).
 
 Mais detalhes: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CRIAR-PLUGIN.md](CRIAR-PLUGIN.md) · [ADAPTAR-PLACA.md](ADAPTAR-PLACA.md)
