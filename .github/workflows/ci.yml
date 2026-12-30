@@ -2,8 +2,8 @@
 name: ci
 on:
   workflow_dispatch:   # permite rodar à mão (Actions > ci > Run workflow)
-  push: { paths: ['node/**', 'app/**', 'src/**', 'include/**', 'platformio.ini', '.github/workflows/ci.yml'] }
-  pull_request: { paths: ['node/**', 'app/**', 'src/**', 'include/**', 'platformio.ini', '.github/workflows/ci.yml'] }
+  push: { paths: ['node/**', 'app/**', 'src/**', 'include/**', 'platformio.ini', 'docs/APARELHOS.md', 'docs/en/DEVICES.md', '.github/workflows/ci.yml'] }
+  pull_request: { paths: ['node/**', 'app/**', 'src/**', 'include/**', 'platformio.ini', 'docs/APARELHOS.md', 'docs/en/DEVICES.md', '.github/workflows/ci.yml'] }
 jobs:
   servidor:
     strategy:

@@ -350,7 +350,7 @@ eq(netRate(n1, { rx: 5, tx: 5, ifaces: { eth0: [5, 5] } }, 2), null, 'rede: cont
 }
 // texto da rede: não passa das bordas nem sobre as setas, mesmo com o maior valor
 _setLastResourcesForTest({ cpu: 1, gpu: 1, ram: { percent: 1, usedGB: 1, totalGB: 8 }, disk: null, net: { downBps: 1023 * 1024, upBps: 99.9 * 1024 * 1024 }, battery: null });
-for (const [w, h] of [[176, 112], [112, 112], [96, 96], [196, 196], [458, 196], [224, 112]] as const) {
+for (const [w, h] of [[73, 45], [73, 96], [121, 88], [176, 112], [112, 112], [96, 96], [196, 196], [458, 196], [224, 112], [121, 276], [504, 88], [1014, 88]] as const) {
   const d = resourcesCanvas('net', w, h).getContext('2d').getImageData(0, 0, w, h).data, wide = w >= h * 2;
   const pad = wide ? 3 : Math.round(w * 0.07), arrowEnd = wide ? 0 : pad + Math.max(5, Math.round(Math.min(w, h) * 0.085)) * 1.25;
   let bad = 0, white = 0;

@@ -13,47 +13,164 @@
 | Quem desenha | servidor manda a imagem de cada botão; a placa desenha a faixa do nome e alguns widgets | igual à S3 | o servidor desenha tudo na imagem | o servidor desenha tudo na imagem |
 | Entrada | toque na tela | toque na tela | teclas, faixa de toque, 4 knobs | teclas físicas |
 
-## Áreas em pixels
-"Faixa" é a altura reservada ao título (a padrão, com a fonte preferida); "livre" é o que sobra para o desenho quando há título. Botão sem título usa a área inteira.
+## Resolução de cada área
+As tabelas saem do código do servidor (`node test/devices-doc.ts --write`); um teste falha se ficarem desatualizadas. Botão sem título usa a área inteira.
 
-| Aparelho e área | Tamanho | Proporção (L/A) | Faixa | Livre |
-|---|---|---|---|---|
-| S3, grade 4x2 (padrão) | 73x96 | 0,76 | 32 | 73x64 |
-| S3, grade 4x4 (a mais densa) | 73x45 | 1,62 | 16 | 73x29 |
-| S3, grade 2x2, ou 2 botões juntados em 4x2 | 152x96 | 1,58 | 32 | 152x64 |
-| S3, 2x2 botões juntados em 4x2 | 152x198 | 0,77 | 32 | 152x166 |
-| P4, grade 4x2 (padrão) | 249x276 | 0,90 | 32 | 249x244 |
-| P4, grade 8x6 (a mais densa) | 121x88 | 1,38 | 32 | 121x56 |
-| P4, 2x2 botões juntados em 4x2 | 504x558 | 0,90 | 32 | 504x526 |
-| N4, tecla | 112x112 | 1,00 | 36 | 112x76 |
-| N4, trecho da faixa de toque | 176x112 | 1,57 | 36 | 176x76 |
-| D200, tecla | 196x196 | 1,00 | 62 | 196x134 |
-| D200, janela larga | 458x196 | 2,34 | 62 | 458x134 |
+<!-- medidas:inicio (gerado por node/test/devices-doc.ts) -->
+
+### ES3C28P (ESP32-S3), 320x240
+
+Grades: 2 a 4 colunas x 2 a 4 linhas; fonte do título de 10 a 16 px. "Faixa · livre" = altura da faixa do título e área que sobra para o desenho.
+
+| Grade | Botão | L/A | Faixa · livre (fonte 12) | Fonte 10 | Fonte 16 | Altura sem barra de status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2x2 | 152x96 | 1,58 | 32 · 152x64 | 26 · 152x70 | 42 · 152x54 | 112 |
+| 2x3 | 152x62 | 2,45 | 16 · 152x46 | 26 · 152x36 | 21 · 152x41 | 72 |
+| 2x4 | 152x45 | 3,38 | 16 · 152x29 | 13 · 152x32 | 21 · 152x24 | 53 |
+| 3x2 | 99x96 | 1,03 | 32 · 99x64 | 26 · 99x70 | 42 · 99x54 | 112 |
+| 3x3 | 99x62 | 1,60 | 16 · 99x46 | 26 · 99x36 | 21 · 99x41 | 72 |
+| 3x4 | 99x45 | 2,20 | 16 · 99x29 | 13 · 99x32 | 21 · 99x24 | 53 |
+| 4x2 | 73x96 | 0,76 | 32 · 73x64 | 26 · 73x70 | 42 · 73x54 | 112 |
+| 4x3 | 73x62 | 1,18 | 16 · 73x46 | 26 · 73x36 | 21 · 73x41 | 72 |
+| 4x4 | 73x45 | 1,62 | 16 · 73x29 | 13 · 73x32 | 21 · 73x24 | 53 |
+
+**Botões juntados.** A largura depende só das colunas da grade e de quantas são juntadas; a altura, só das linhas. Um botão `c` x `r` mede a largura de `c` pela altura de `r`.
+
+| Largura: colunas da grade | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| 2 | 152 | 310 |  |  |
+| 3 | 99 | 204 | 309 |  |
+| 4 | 73 | 152 | 231 | 310 |
+
+| Altura: linhas da grade | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| 2 | 96 | 198 |  |  |
+| 3 | 62 | 130 | 198 |  |
+| 4 | 45 | 96 | 147 | 198 |
+
+### JC1060P470C (ESP32-P4), 1024x600
+
+Grades: 2 a 8 colunas x 2 a 6 linhas; fonte do título de 10 a 19 px. "Faixa · livre" = altura da faixa do título e área que sobra para o desenho.
+
+| Grade | Botão | L/A | Faixa · livre (fonte 12) | Fonte 10 | Fonte 19 | Altura sem barra de status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2x2 | 504x276 | 1,83 | 32 · 504x244 | 26 · 504x250 | 48 · 504x228 | 292 |
+| 2x3 | 504x182 | 2,77 | 32 · 504x150 | 26 · 504x156 | 48 · 504x134 | 192 |
+| 2x4 | 504x135 | 3,73 | 32 · 504x103 | 26 · 504x109 | 48 · 504x87 | 143 |
+| 2x5 | 504x107 | 4,71 | 32 · 504x75 | 26 · 504x81 | 48 · 504x59 | 113 |
+| 2x6 | 504x88 | 5,73 | 32 · 504x56 | 26 · 504x62 | 48 · 504x40 | 93 |
+| 3x2 | 334x276 | 1,21 | 32 · 334x244 | 26 · 334x250 | 48 · 334x228 | 292 |
+| 3x3 | 334x182 | 1,84 | 32 · 334x150 | 26 · 334x156 | 48 · 334x134 | 192 |
+| 3x4 | 334x135 | 2,47 | 32 · 334x103 | 26 · 334x109 | 48 · 334x87 | 143 |
+| 3x5 | 334x107 | 3,12 | 32 · 334x75 | 26 · 334x81 | 48 · 334x59 | 113 |
+| 3x6 | 334x88 | 3,80 | 32 · 334x56 | 26 · 334x62 | 48 · 334x40 | 93 |
+| 4x2 | 249x276 | 0,90 | 32 · 249x244 | 26 · 249x250 | 48 · 249x228 | 292 |
+| 4x3 | 249x182 | 1,37 | 32 · 249x150 | 26 · 249x156 | 48 · 249x134 | 192 |
+| 4x4 | 249x135 | 1,84 | 32 · 249x103 | 26 · 249x109 | 48 · 249x87 | 143 |
+| 4x5 | 249x107 | 2,33 | 32 · 249x75 | 26 · 249x81 | 48 · 249x59 | 113 |
+| 4x6 | 249x88 | 2,83 | 32 · 249x56 | 26 · 249x62 | 48 · 249x40 | 93 |
+| 5x2 | 198x276 | 0,72 | 32 · 198x244 | 26 · 198x250 | 48 · 198x228 | 292 |
+| 5x3 | 198x182 | 1,09 | 32 · 198x150 | 26 · 198x156 | 48 · 198x134 | 192 |
+| 5x4 | 198x135 | 1,47 | 32 · 198x103 | 26 · 198x109 | 48 · 198x87 | 143 |
+| 5x5 | 198x107 | 1,85 | 32 · 198x75 | 26 · 198x81 | 48 · 198x59 | 113 |
+| 5x6 | 198x88 | 2,25 | 32 · 198x56 | 26 · 198x62 | 48 · 198x40 | 93 |
+| 6x2 | 164x276 | 0,59 | 32 · 164x244 | 26 · 164x250 | 48 · 164x228 | 292 |
+| 6x3 | 164x182 | 0,90 | 32 · 164x150 | 26 · 164x156 | 48 · 164x134 | 192 |
+| 6x4 | 164x135 | 1,21 | 32 · 164x103 | 26 · 164x109 | 48 · 164x87 | 143 |
+| 6x5 | 164x107 | 1,53 | 32 · 164x75 | 26 · 164x81 | 48 · 164x59 | 113 |
+| 6x6 | 164x88 | 1,86 | 32 · 164x56 | 26 · 164x62 | 48 · 164x40 | 93 |
+| 7x2 | 139x276 | 0,50 | 32 · 139x244 | 26 · 139x250 | 48 · 139x228 | 292 |
+| 7x3 | 139x182 | 0,76 | 32 · 139x150 | 26 · 139x156 | 48 · 139x134 | 192 |
+| 7x4 | 139x135 | 1,03 | 32 · 139x103 | 26 · 139x109 | 48 · 139x87 | 143 |
+| 7x5 | 139x107 | 1,30 | 32 · 139x75 | 26 · 139x81 | 48 · 139x59 | 113 |
+| 7x6 | 139x88 | 1,58 | 32 · 139x56 | 26 · 139x62 | 48 · 139x40 | 93 |
+| 8x2 | 121x276 | 0,44 | 32 · 121x244 | 26 · 121x250 | 48 · 121x228 | 292 |
+| 8x3 | 121x182 | 0,66 | 32 · 121x150 | 26 · 121x156 | 48 · 121x134 | 192 |
+| 8x4 | 121x135 | 0,90 | 32 · 121x103 | 26 · 121x109 | 48 · 121x87 | 143 |
+| 8x5 | 121x107 | 1,13 | 32 · 121x75 | 26 · 121x81 | 48 · 121x59 | 113 |
+| 8x6 | 121x88 | 1,38 | 32 · 121x56 | 26 · 121x62 | 48 · 121x40 | 93 |
+
+**Botões juntados.** A largura depende só das colunas da grade e de quantas são juntadas; a altura, só das linhas. Um botão `c` x `r` mede a largura de `c` pela altura de `r`.
+
+| Largura: colunas da grade | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 504 | 1014 |  |  |  |  |  |  |
+| 3 | 334 | 674 | 1014 |  |  |  |  |  |
+| 4 | 249 | 504 | 759 | 1014 |  |  |  |  |
+| 5 | 198 | 402 | 606 | 810 | 1014 |  |  |  |
+| 6 | 164 | 334 | 504 | 674 | 844 | 1014 |  |  |
+| 7 | 139 | 284 | 429 | 574 | 719 | 864 | 1009 |  |
+| 8 | 121 | 248 | 375 | 502 | 629 | 756 | 883 | 1010 |
+
+| Altura: linhas da grade | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 276 | 558 |  |  |  |  |
+| 3 | 182 | 370 | 558 |  |  |  |
+| 4 | 135 | 276 | 417 | 558 |  |  |
+| 5 | 107 | 220 | 333 | 446 | 559 |  |
+| 6 | 88 | 182 | 276 | 370 | 464 | 558 |
+
+### MiraBox N4 Pro
+
+| Área | Quantidade | Resolução | L/A |
+| --- | --- | --- | --- |
+| Tecla | 10 (5x2) | 112x112 | 1,00 |
+| Trecho (botão) da faixa de toque | 4 | 176x112 | 1,57 |
+| Faixa inteira (fundo "Só a faixa") | 1 | 800x134 | 5,97 |
+| Tela inteira (fundo "Teclas e faixa") | 1 | 800x480 | 1,67 |
+| Knob | 4 | sem tela |  |
+
+No fundo, as teclas ficam em x = 16 + 164·coluna, y = 17 + 165·linha; a faixa visível começa em y = 346, com os trechos em x = 10 + 200·i, y = 361. O estado do knob é desenhado no trecho acima dele (quando o trecho está vazio).
+
+### Ulanzi D200 / D200H
+
+| Área | Quantidade | Resolução | L/A |
+| --- | --- | --- | --- |
+| Tecla | 13 | 196x196 | 1,00 |
+| Botão duplo (janela larga) | 1 | 458x196 | 2,34 |
+
+### Título no N4 e no D200
+
+| Aparelho | Fonte | Faixa | Livre na tecla | Livre no trecho / janela larga | Linhas |
+| --- | --- | --- | --- | --- | --- |
+| N4 | 10 | 26 | 112x86 | 176x86 | 2 |
+| N4 | 14 | 36 | 112x76 | 176x76 | 2 |
+| N4 | 24 | 62 | 112x50 | 176x50 | 2 |
+| D200 | 16 | 42 | 196x154 | 458x154 | 2 |
+| D200 | 24 | 62 | 196x134 | 458x134 | 2 |
+| D200 | 36 | 90 | 196x106 | 458x106 | 2 |
+
+### Quanto texto cabe por linha (fonte preferida)
+
+| Área | Fonte | Largura útil | Letras "a" / "M" | Linhas |
+| --- | --- | --- | --- | --- |
+| S3 4x2 | 12 | 66 px | 9 / 6 | 2 |
+| S3 4x4 | 12 | 66 px | 9 / 6 | 1 |
+| P4 4x2 | 12 | 242 px | 34 / 22 | 2 |
+| P4 8x6 | 12 | 114 px | 16 / 10 | 2 |
+| N4 tecla | 14 | 105 px | 13 / 8 | 2 |
+| N4 trecho | 14 | 169 px | 21 / 13 | 2 |
+| D200 tecla | 24 | 189 px | 13 / 8 | 2 |
+| D200 botão duplo | 24 | 451 px | 32 / 19 | 2 |
+
+Vão entre botões nas ESP: 6 px. Barra de status: 36 px no topo.
+
+<!-- medidas:fim -->
 
 - ESP: a grade é escolhida na página de configuração (S3: 2 a 4 colunas e linhas; P4: 2 a 8 colunas, 2 a 6 linhas). Há 36 px de faixa de status no topo (5 px sem ela), margem de 5 px e vão de 6 px entre botões. Botão juntado de `c` colunas: `c*largura + (c-1)*6` (altura igual).
 - N4 e D200 têm grade fixa e não juntam botões.
 - **Barra fixa:** na ESP é uma linha ou coluna da própria grade (mesmas medidas); no N4 é a linha de baixo (5 teclas); no D200 é a linha de baixo (inteira ou só as 3 teclas), a de cima ou a coluna esquerda.
-- **N4, fundo:** tela de 800x480. Teclas em x = 16 + 164·coluna, y = 17 + 165·linha; a faixa visível começa em y = 346, com trechos em x = 10 + 200·i, y = 361. A moldura esconde o que fica entre as janelas (posições medidas numa foto do aparelho).
 - **D200:** é um painel único atrás de janelas; a área visível de cada janela no D200H **(não medido)**. A janela larga de 458x196 vem de projetos da comunidade (há quem use 392x196) **(não medido por nós além de aparecer no D200H)**.
+- A moldura do N4 esconde o que fica entre as janelas (posições medidas numa foto do aparelho).
 
 ## Texto: fonte e quanto cabe
-A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte preferida e desce até 10 px para caber; se nem assim, corta com `...`.
-
-| Área | Fonte preferida (faixa escolhível) | Largura útil | Caracteres por linha na preferida ("a" / "M") | Linhas |
-|---|---|---|---|---|
-| S3 4x2 (73 px) | 12 (10 a 16) | 66 px | ~9 / 6 | 2 |
-| S3 4x4 | 12 | 66 px | ~9 / 6 | 1 |
-| P4 8x6 (121 px) | 12 (10 a 19) | 114 px | ~16 / 10 | 2 |
-| N4 tecla | 14 (10 a 24) | 105 px | ~13 / 8 | 2 |
-| N4 faixa | 14 | 169 px | ~21 / 13 | 2 |
-| D200 tecla | 24 (16 a 36) | 189 px | ~13 / 8 | 2 |
-| D200 janela larga | 24 | 451 px | ~32 / 19 | 2 |
+A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte preferida e desce até 10 px para caber; se nem assim, corta com `...`. Quanto cabe em cada área está nas tabelas acima. Na ESP, uma fonte menor pode dar uma faixa **mais alta**, porque passam a caber 2 linhas.
 
 - O menor texto aceito pelo código é **10 px**: cerca de 1,8 mm na S3, 1,5 mm na P4, 1,6 mm no N4 e 1,2 mm no D200, pelos ppi acima. **A legibilidade no aparelho não foi medida**; no D200, prefira 16 px ou mais.
 - Fonte maior ou grade mais densa reduz as linhas (2 só quando sobram ao menos 36 px para o ícone).
 
 ## Regras para quem desenha (recurso, widget, plugin)
-1. **Nunca assuma quadrado nem um tamanho fixo.** As proporções vão de 0,76 a 2,34. Teste ao menos 73x45, 73x96, 112x112, 176x112, 121x88, 196x196 e 458x196.
+1. **Nunca assuma quadrado nem um tamanho fixo.** As proporções de um botão simples vão de 0,44 (P4 8x2) a 5,73 (P4 2x6), e juntando botões vão além. Teste ao menos 73x45, 73x96, 112x112, 176x112, 121x88, 121x276, 196x196, 458x196 e 504x88.
 2. **Meça o texto** (`measureText` no canvas, `textWidth` em `fit.ts`) e encolha ou mude o arranjo. Não calcule só pela altura: "99.9 MB/s" com fonte proporcional à altura não cabe em meia faixa do N4. No monitor de rede, o arranjo lado a lado só vale com largura >= 2x a altura; abaixo disso, download em cima e upload embaixo.
 3. **Conte a faixa do título.** Com título **em cima**, o servidor desenha os widgets na área que sobra. Com título **embaixo** (padrão), a faixa cobre a parte de baixo do desenho: deixe margem ali.
 4. **Ícone de plugin:** mantém a proporção, centrado na área livre; sem título usa o botão todo. Vale para imagem parada e para GIF na ESP e no N4.
