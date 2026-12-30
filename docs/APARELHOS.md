@@ -210,7 +210,8 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 - **JC1060P470C:** testada; bateria não identificada (o monitor de bateria da placa não funciona).
 - **N4 Pro:** testado só no macOS.
 - **D200H / D200:** D200H testado no macOS; D200 testado por um colaborador no Linux (Manjaro / KDE Plasma Wayland): regra udev, 13 teclas, janela larga (458×196), barra fixa (embaixo — linha inteira e só as 3 teclas), carrossel, plugins nativos, bloqueio de tela via D-Bus e ações no Wayland (`ydotool`, `kdotool`). Suspensão, uso prolongado, Windows e outros ambientes Linux **não testados** no aparelho.
-- **Correções da 1.7.2:** passam nos testes automáticos e o firmware compila, mas **não foram confirmadas em aparelho**.
-- **Novidades da 1.8.0** (disco, rede e bateria no monitor; proporção dos ícones de plugin): não foram confirmadas nos aparelhos do autor. Um colaborador testou disco, rede e proporção num D200 no Linux, antes dos ajustes finais. A bateria no monitor (o teste dele foi num PC desktop), esses ajustes e os demais aparelhos: só testes automáticos.
+- **Correções da 1.7.2:** passam nos testes automáticos; em aparelho, o autor confirmou a digitação de texto com acentos (macOS). As demais não foram conferidas uma a uma.
+- **Novidades da 1.8.0**, conferidas pelo autor em 30/12/2026, no macOS, na JC1060P470C, no N4 Pro e no D200H: disco, rede e geral no monitor de recursos, carrossel com essas leituras e ícones de plugin em botões largos sem esticar (janela larga do D200H, faixa do N4 Pro e botões juntados da placa de 7").
+- **Ainda sem conferir:** nível e carga da bateria no monitor (o computador usado não tem bateria, então só aparece `--`), ícones de plugin animados, a ES3C28P, Windows e Linux (no Linux, só o teste do colaborador acima, antes dos ajustes finais).
 
 Mais detalhes: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CRIAR-PLUGIN.md](CRIAR-PLUGIN.md) · [ADAPTAR-PLACA.md](ADAPTAR-PLACA.md)

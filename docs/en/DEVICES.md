@@ -210,7 +210,8 @@ The font is Montserrat (the same on the server and the board). The title uses th
 - **JC1060P470C:** tested; battery pin not identified (the board battery monitor does not work).
 - **N4 Pro:** tested on macOS only.
 - **D200H / D200:** D200H tested on macOS; D200 tested by a contributor on Linux (Manjaro / KDE Plasma Wayland): udev rule, 13 keys, wide window (458×196), fixed bar (bottom — full row and 3 keys only), carousel, native plugins, D-Bus screen lock and Wayland actions (`ydotool`, `kdotool`). Sleep/resume, long-running use, Windows and other Linux desktops **not tested** on the device.
-- **1.7.2 fixes:** they pass the automated tests and the firmware builds, but **were not confirmed on a device**.
-- **New in 1.8.0** (disk, network and battery in the monitor; plugin icon proportions): not confirmed on the author's devices. A contributor tested disk, network and proportions on a D200 on Linux, before the final adjustments. Battery in the monitor (his test was on a desktop PC), those adjustments and all other devices: automated tests only.
+- **1.7.2 fixes:** they pass the automated tests; on a device, the author confirmed typing text with accents (macOS). The others were not checked one by one.
+- **New in 1.8.0**, checked by the author on 30 December 2026, on macOS, on the JC1060P470C, the N4 Pro and the D200H: disk, network and the combined view in the resource monitor, a carousel with those readings, and plugin icons on wide buttons without stretching (D200H wide window, N4 Pro strip and merged buttons on the 7" board).
+- **Still unchecked:** battery level and charging in the monitor (the computer used has no battery, so it only shows `--`), animated plugin icons, the ES3C28P, Windows and Linux (on Linux, only the contributor test above, before the final adjustments).
 
 More: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CREATE-PLUGIN.md](CREATE-PLUGIN.md) · [ADAPT-BOARD.md](ADAPT-BOARD.md)
