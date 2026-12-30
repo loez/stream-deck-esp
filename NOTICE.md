@@ -8,6 +8,7 @@ Stream Deck ESP is MIT-licensed (see `LICENSE`). It includes or depends on the f
 | **Montserrat Medium** font (The Montserrat Project Authors) | SIL Open Font License 1.1 | `node/assets/montserrat.ttf`, `include/montserrat_ttf.h` (converted for the firmware); license text: `node/assets/LICENSES/Montserrat-OFL.txt` |
 | **Lucide** icons (Lucide Contributors; includes some Feather icons, MIT) | ISC | `node/assets/icones/lucide.json`; license: `node/assets/icones/LICENSES/LUCIDE-LICENSE.txt` |
 | **Simple Icons** brand logos (Simple Icons Collaborators) | CC0 1.0 | `node/assets/icones/simple.json`; license: `node/assets/icones/LICENSES/SIMPLE-ICONS-LICENSE.md` |
+| **Spotify icon** (Spotify AB), official file from its design guidelines, unmodified | Spotify trademark; **not** MIT; used only for attribution | `plugins-proprios/tocador-remoto.deckplugin/resources/spotify-icon-white.png` |
 
 The brand logos are trademarks of their respective owners; they are included only so users can pick them as button images. Use is at the user's own responsibility.
 

@@ -11,6 +11,7 @@ Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar 
 | Plugin | O que faz | Endereço para instalar | Testado em | Precisa de conta ou chave |
 |---|---|---|---|---|
 | [Bateria da Placa](PLUGIN-BATERIA.md) | Bateria da placa ESP, brilho, apagar a tela e desligar | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/bateria-esp.deckplugin` | ES3C28P e JC1060P470C (7"), macOS. Na de 7", o nível da bateria ainda não aparece | Não |
+| [Tocador Remoto](../plugins-proprios/tocador-remoto.deckplugin/README.md) | Controla o player e mostra o que está tocando, para Spotify (não é produto da Spotify) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/tocador-remoto.deckplugin` | Só testes automatizados no macOS com um servidor falso; ainda não testado com conta real nem em aparelho | Sim: Spotify Premium e um Client ID seu |
 
 ## Da comunidade
 
