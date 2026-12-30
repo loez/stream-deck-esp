@@ -248,6 +248,7 @@ const win: Platform = {
   },
   async volumeGet() { const [rc, o] = await ps(`${AUDIO} [Math]::Round([W.Vol]::Get() * 100)`, false, 8000); const v = Number(o.trim()); return rc === 0 && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null; },   // Core Audio (IAudioEndpointVolume), sem programas extras
   async volumeSet(pct) { const [rc] = await ps(`${AUDIO} [W.Vol]::Set(${(Math.max(0, Math.min(100, pct)) / 100).toFixed(2)})`, false, 8000); return rc === 0; },
+  async alert() { await ps('[System.Media.SystemSounds]::Exclamation.Play(); Start-Sleep -Milliseconds 1200', false, 8000); },   // só o som (sem instalar módulo de notificação)
   async micMuted() { const [rc, o] = await ps(`${AUDIO} [W.Vol]::MicMuted()`, false, 8000); return rc === 0 ? /true/i.test(o) : null; },
   async micSetMuted(m) {
     const [rc, o] = await ps(`${AUDIO} [W.Vol]::MicSet($${m}); [W.Vol]::MicMuted()`, false, 8000);

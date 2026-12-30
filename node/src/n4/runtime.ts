@@ -13,6 +13,7 @@ import { gifLater, gifReady, gifSettle, sideFor } from '../gifs.ts';
 import { press } from '../press.ts';
 import { turn, bindDisplay } from '../dial.ts';
 import { levelOf, sliderVer } from '../slider.ts';
+import { isTimer } from '../timers.ts';
 import { stateOf, stateTag } from '../state.ts';
 import { hooks } from '../hooks.ts';
 import type { Result } from '../hooks.ts';
@@ -193,7 +194,7 @@ export class Runtime {
     if (b.car) { k.car = b; holdButton(b, true); }
     this.keys.set(i, k);
     if (k.plugin) this.opts.host!.pluginKey(k.pid, k.slot, true);
-    else if (b.alt || b.car) k.timer = this.later(() => { k.fired = true; this.press(k.pid, k.slot, true, { kind: 'key', i }, i, k); }, HOLD_MS);
+    else if (b.alt || b.car || isTimer(b.action)) k.timer = this.later(() => { k.fired = true; this.press(k.pid, k.slot, true, { kind: 'key', i }, i, k); }, HOLD_MS);
     else { k.fired = true; this.press(k.pid, k.slot, false, { kind: 'key', i }, i, k); }   // sem ação de segurar não há o que esperar: age já no aperto
   }
 
@@ -237,7 +238,7 @@ export class Runtime {
       d.timer = this.later(() => this.dropDial(i, this.releaseSeen), this.releaseSeen ? STUCK_MS : PLUGIN_UP_MS);   // "soltar" perdido não executa nada
       return;
     }
-    const needsRelease = !!dp?.alt || (a?.type === 'rotate' && !!(a.holdLeft || a.holdRight));
+    const needsRelease = !!dp?.alt || isTimer(dp?.action) || (a?.type === 'rotate' && !!(a.holdLeft || a.holdRight));
     if (!needsRelease) {
       d.fired = true;
       if (dp?.action) this.press(pid, CTL.dialPress + i, false, { kind: 'zone', i });
@@ -250,7 +251,7 @@ export class Runtime {
         if (!d.turned && dp?.action) this.press(pid, CTL.dialPress + i, false, { kind: 'zone', i });
         return;
       }
-      if (!d.turned && dp?.alt) { d.fired = true; this.press(pid, CTL.dialPress + i, true, { kind: 'zone', i }); }
+      if (!d.turned && (dp?.alt || isTimer(dp?.action))) { d.fired = true; this.press(pid, CTL.dialPress + i, true, { kind: 'zone', i }); }
       d.timer = this.later(() => this.dials.delete(i), STUCK_MS);
     }, HOLD_MS);
   }

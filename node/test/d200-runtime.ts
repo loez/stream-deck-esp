@@ -71,6 +71,9 @@ set(8, { action: { type: 'text', text: 'curto' }, alt: { type: 'page', op: 'next
 const one = store.cfg.current;
 await key(5, true); await go(100); await key(5, false); check(store.cfg.current === one && lastPressOf(store)?.i === 5, 'toque curto executa ao soltar');
 await key(5, true); await go(700); check(store.cfg.current !== one, 'segurar 600 ms executa a outra ação'); await key(5, false);
+{ const { view } = await import('../src/timers.ts'), tm = { type: 'widget', kind: 'stopwatch', tid: 'aaaaaaaa-0000-4000-8000-000000000001' }; store.switchTo(one, false); set(1, { action: tm });   // cronômetro: toque curto começa, segurar zera
+  await key(1, true); await go(100); await key(1, false); await idle(); check(view(tm).phase === 'running', 'D200: toque no cronômetro começa');
+  await key(1, true); await go(700); await key(1, false); await idle(); check(view(tm).phase === 'idle', 'D200: segurar zera o cronômetro'); }
 store.switchTo(one); await go(500);
 
 set(19, { action: { type: 'plugin', plugin: 'x', action: 'x.y', actionid: '0', settings: {} } }); await go(300);

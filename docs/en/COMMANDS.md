@@ -48,3 +48,11 @@ What each system actually mutes:
 - **macOS:** there is no input mute, so the app **sets the input volume to zero** on the default device (Settings > Sound > Input) and restores the previous volume when unmuting (stored in the data folder; if unknown, it uses 75% and says so). An app using a different microphone is not affected. Apps with "automatically adjust microphone volume" may raise the volume again: the dot turns green when that happens. Some devices don't let macOS change the input volume: the press reports an error.
 - **Linux:** a real mute on the PulseAudio/PipeWire default source. An app that picked another microphone is not affected.
 - **Windows:** mutes the default capture device ("console" and "communications" roles). **Not validated on a real machine** yet.
+
+## Stopwatch and countdown
+In the "Smart home" group (or "Clock / Weather" > Show). They work on keys, merged buttons, carousels, the fixed bar, N4 strip zones and knobs, and the D200 wide window.
+
+- **Tap** starts or pauses; **hold** resets. Where there is no "hold" (carousel and N4 strip), tapping again within 2 s after pausing resets. After it finishes, a tap resets.
+- Time comes from the computer clock: it keeps counting when you change pages or profiles. **Closing the app resets everything.** Not available in standalone mode (without the computer).
+- A countdown goes from 1 s to 24 h. When done, the button blinks red for 1 minute (then stays red) and the computer gives a sound warning (can be turned off per button): a notification on macOS; `notify-send` and `paplay`, when present, on Linux; sound only on Windows.
+- The image changes once a second. N4 and D200 follow second by second; the ESP/P4 board **polls every 1.5 s over Wi-Fi**, so seconds may jump by two (every 0.6 s over the cable). No new firmware needed.

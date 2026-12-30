@@ -66,6 +66,7 @@
   .cfg-body { display:grid; grid-template-columns:auto minmax(0,1fr); gap:30px; padding-top:18px; max-width:980px; }
   .cfg-left { max-width:380px; }
   .tile { border-radius:16px; overflow:hidden; border:2px solid var(--line); background:#0c0c0e; position:relative; } .tile img { width:100%; height:100%; display:block; }
+  #wd_box input[type=number] { background:var(--bg2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 8px; font:inherit; }
   .cpbtns { display:flex; align-items:center; gap:2px; } button.icon.cp:hover { color:var(--acc); }
   button.icon { border:0; background:transparent; color:var(--dim); padding:6px; } button.icon:hover { color:var(--bad); background:transparent; }
   .titlerow { display:flex; align-items:center; gap:12px; } .titlerow select { width:auto; flex:none; } .titlerow label { margin:0; font-size:15px; text-transform:none; letter-spacing:0; color:var(--txt); }
@@ -287,7 +288,7 @@ function derive(a) {   // nome padrão (igual ao do servidor, só para o rótulo
     case 'webhook': return 'Webhook';
     case 'homeassistant': return 'Home Assistant';
     case 'mqtt': return 'MQTT';
-    case 'widget': return t(a.kind === 'weather' ? 'Clima' : a.kind === 'nowplaying' ? 'Tocando agora' : a.kind === 'notifications' ? 'Notificações' : 'Relógio');
+    case 'widget': return t(a.kind === 'stopwatch' ? 'Cronômetro' : a.kind === 'countdown' ? 'Contagem regressiva' : a.kind === 'weather' ? 'Clima' : a.kind === 'nowplaying' ? 'Tocando agora' : a.kind === 'notifications' ? 'Notificações' : 'Relógio');
     case 'slider': return t(({ volume: 'Volume', appvolume: 'Volume do app', brightness: 'Brilho', scrub: 'Linha do tempo' })[a.mode] || 'Controle');
     case 'resources': return a.res === 'cpu' || a.res === 'gpu' || a.res === 'ram' ? a.res.toUpperCase() : t(a.res === 'disk' ? 'Disco' : a.res === 'net' ? 'Rede' : a.res === 'battery' ? 'Bateria' : 'Recursos');
     case 'media': return t(MEDIA[a.key] || 'Mídia');
@@ -632,6 +633,7 @@ const IC = {
   media: svg('<path d="M8 5l11 7-11 7z"/>'),
   vol: svg('<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 010 6"/>'),
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/>'),
+  timer: svg('<circle cx="12" cy="13.5" r="7"/><path d="M12 6.5V3.5M9.5 3.5h5M12 13.5l3-3"/>'),
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),
   page: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 12h6m-2.5-2.5L15 12l-2.5 2.5"/>'),
   multi: svg('<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>'),
@@ -653,7 +655,8 @@ const LIB = [
   { name: 'Monitor de Recursos', ic: IC.res, items: Object.entries(RES).map(([k, v]) => ({ name: v, ic: IC.res, act: () => ({ type: 'resources', res: k }), ready: true })).concat([{ name: 'Resumo em linha (botão largo)', ic: IC.res, act: () => ({ type: 'resources', res: 'all', layout: 'line' }), ready: true }]) },
   { name: 'Casa inteligente', ic: IC.home, items: [
     { name: 'Webhook', ic: IC.home, act: () => DEFAULTS.webhook() }, { name: 'Home Assistant', ic: IC.home, act: () => DEFAULTS.homeassistant() }, { name: 'MQTT (publicar)', ic: IC.home, act: () => DEFAULTS.mqtt() },
-    { name: 'Relógio', ic: IC.home, act: () => ({ type: 'widget', kind: 'clock' }), ready: true }, { name: 'Clima', ic: IC.home, act: () => ({ type: 'widget', kind: 'weather' }), ready: true }, { name: 'Tocando agora', ic: IC.media, act: () => ({ type: 'widget', kind: 'nowplaying' }), ready: true }, { name: 'Notificações', ic: IC.home, act: () => ({ type: 'widget', kind: 'notifications' }), ready: true } ] },
+    { name: 'Relógio', ic: IC.home, act: () => ({ type: 'widget', kind: 'clock' }), ready: true }, { name: 'Clima', ic: IC.home, act: () => ({ type: 'widget', kind: 'weather' }), ready: true }, { name: 'Tocando agora', ic: IC.media, act: () => ({ type: 'widget', kind: 'nowplaying' }), ready: true }, { name: 'Notificações', ic: IC.home, act: () => ({ type: 'widget', kind: 'notifications' }), ready: true },
+    { name: 'Cronômetro', ic: IC.timer, act: () => ({ type: 'widget', kind: 'stopwatch' }), ready: true }, { name: 'Contagem regressiva', ic: IC.timer, act: () => ({ type: 'widget', kind: 'countdown', seconds: 300 }), ready: true } ] },
   { name: 'Controle deslizante', ic: IC.slider, items: [
     { name: 'Volume do sistema', ic: IC.slider, act: () => ({ type: 'slider', mode: 'volume' }), ready: true }, { name: 'Volume do Spotify', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'spotify' }), ready: true },
     { name: 'Volume do Apple Music', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'music' }), ready: true }, { name: 'Volume de outro app (Discord, navegador…)', ic: IC.slider, act: () => ({ type: 'slider', mode: 'appvolume', app: 'discord' }) }, { name: 'Brilho da tela', ic: IC.slider, act: () => ({ type: 'slider', mode: 'brightness', sens: 24 }), ready: true },
@@ -786,7 +789,7 @@ function fields(a, path) {
         <label>${t('Mensagem')}</label><input type="text" ${f('payload')} value="${esc(a.payload || '')}" placeholder="ON">
         <label class="chk"><input type="checkbox" ${f('retain')} ${a.retain ? 'checked' : ''}> ${t('retain (o broker guarda a última mensagem)')}</label>
         <div class="note">${t('Publica a mensagem no tópico (MQTT 3.1.1, QoS 0). Não há resposta de volta nesta versão.')}</div>`;
-    case 'widget': return `<label>${t('Mostrar')}</label><select ${f('kind')} data-rr>${opts({ clock: 'Relógio', weather: 'Clima', nowplaying: 'Tocando agora', notifications: 'Notificações' }, a.kind || 'clock')}</select>
+    case 'widget': return `<label>${t('Mostrar')}</label><select ${f('kind')} data-rr>${opts({ clock: 'Relógio', weather: 'Clima', nowplaying: 'Tocando agora', notifications: 'Notificações', stopwatch: 'Cronômetro', countdown: 'Contagem regressiva' }, a.kind || 'clock')}</select>
         <div id="wd_box" class="note">${t('Carregando…')}</div>`;
     case 'slider': {
       const m = a.mode || 'volume', rel = m === 'brightness' || m === 'scrub';
@@ -953,6 +956,13 @@ function bindHome() {
     $('ha_ents').innerHTML = r.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join(''); m.textContent = plural(r.length, '1 entidade', '{n} entidades');
   };
   const box = $('wd_box'); if (!box) return;
+  if (draft.action.kind === 'stopwatch' || draft.action.kind === 'countdown') {   // tempo da contagem e aviso; o que fica contando mora no servidor (timers.ts)
+    const a = draft.action, down = a.kind === 'countdown', secs = a.seconds || 300;
+    box.innerHTML = (down ? `<div class="row"><input type="number" id="tm_min" min="0" max="1440" value="${Math.floor(secs / 60)}" style="width:80px" aria-label="${t('minutos')}"> ${t('minutos')} <input type="number" id="tm_sec" min="0" max="59" value="${secs % 60}" style="width:70px" aria-label="${t('segundos')}"> ${t('segundos')}</div><label class="chk"><input type="checkbox" id="tm_snd" ${a.sound === false ? '' : 'checked'}> ${t('avisar no computador (com som) quando terminar')}</label>` : '')
+      + `<div style="margin-top:8px">${t('Tocar começa ou pausa; segurar zera. No carrossel e na faixa do N4 (sem “segurar”), tocar de novo até 2 s depois de pausar zera. Continua contando ao trocar de página; reiniciar o app zera. Precisa do computador ligado.')}</div>`;
+    if (down) { const set = () => { a.seconds = Math.max(1, Math.min(86400, (+$('tm_min').value || 0) * 60 + (+$('tm_sec').value || 0))); }; a.seconds = secs; $('tm_min').oninput = set; $('tm_sec').oninput = set; $('tm_snd').onchange = () => { if ($('tm_snd').checked) delete a.sound; else a.sound = false; }; }
+    return;
+  }
   if (draft.action.kind === 'notifications') { box.innerHTML = t('Mostra o último aviso do navegador (extensão do Chrome) e quantos não foram lidos. Tocar abre o histórico, com rolagem; tocar num aviso o dispensa. Precisa do computador ligado (não funciona no modo autônomo). Configure em Configurações > Notificações.'); return; }
   if (draft.action.kind === 'nowplaying') { box.innerHTML = t('Mostra a capa, o título e o artista do que toca (Spotify/Music no Mac, qualquer player no Linux e no Windows). Tocar no botão pausa/retoma. Precisa do computador ligado (não funciona no modo autônomo).'); return; }
   (async () => {
@@ -1343,12 +1353,14 @@ function drawStatus(s) {   // bolinha e textos do aparelho no topo
     pairLeft = s.pairing; $('pairbtn').textContent = s.pairing > 0 ? t('Pareando… {s} s (cancelar)', { s: s.pairing }) : t('Parear placa'); $('pairbtn').classList.toggle('primary', s.pairing > 0 || (!!s.unpaired_ip && !s.connected));
 }
 async function initDevices() {}   // n4.js: lista de aparelhos
+let lastPv = null;
 async function status() {
   try {
     const dev = DEV, s = await api('/api/status'); if (dev !== DEV) return;
     drawStatus(s);
     frontNow = s.front || null; autoInfo = { enabled: s.enabled !== false, on: !!s.on }; updateFrontInfo(); if ($('auto_on') && document.activeElement !== $('auto_on')) $('auto_on').checked = autoInfo.enabled;
     pv = s.pv || {}; carAt = s.car || {};
+    const pvNow = JSON.stringify(pv); if (cfg && lastPv !== null && pvNow !== lastPv) syncImgs(); lastPv = pvNow;   // widgets e cronômetros mudam sem mexer na configuração
     profNote(s.profile); sysNote(s);
     if (cfg && s.rev !== undefined) {   // ícones de plugins mudam sozinhos: atualiza só a prévia que mudou (sem redesenhar a grade)
       if (lastRev !== null && s.rev !== lastRev) {

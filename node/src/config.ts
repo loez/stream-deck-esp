@@ -103,6 +103,7 @@ export function rebaseIds(cfg: Config, files: Record<string, Buffer>, idBase: nu
     if (!a || typeof a !== 'object') return;
     if ((a.type === 'page' || a.type === 'folder') && a.page !== undefined) a.page = to(a.page);
     if (a.type === 'plugin') { a.actionid = randomUUID(); return; }
+    if (a.type === 'widget' && a.tid) a.tid = randomUUID();   // cronômetro/contagem: a cópia em outro aparelho conta separado
     for (const v of Object.values(a)) walk(v);
   };
   const old = { ...files }; for (const n of Object.keys(files)) delete files[n];

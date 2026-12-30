@@ -16,6 +16,7 @@ import { renderSurfacePreview as renderD200Preview } from './d200/surface.ts';
 import type { D200Event, D200Status } from './d200/types.ts';
 import type { D200Manager } from './d200/manager.ts';
 import { turn } from './dial.ts';
+import { finished, isTimer, timerKey, active as timersActive } from './timers.ts';
 import { copyButton, copyPage, pasteButton, pastePage, clipSummary } from './copy.ts';
 import type { Clip } from './copy.ts';
 import { press, lastPressOf } from './press.ts';
@@ -229,7 +230,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Relógio e Clima (widgets.ts): a cada 15 s confere o que cada botão mostra (relógio: o minuto; clima: leitura nova, com cache de 10 min) e sobe a versão dele se mudou. */
   const wdSeen = new Map<string, string>();
   const widgetTick = async (fast = false) => {   // fast: só o "Tocando agora" (a cada 3 s); o normal cuida do relógio e do clima
-    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [], kinds = new Set<string>(), mine = (a: any) => a?.type === 'widget' && (String(a.kind) === 'nowplaying') === fast;
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [], kinds = new Set<string>(), mine = (a: any) => a?.type === 'widget' && !isTimer(a) && (String(a.kind) === 'nowplaying') === fast;
     for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { for (const x of itemsOf(b)) if (mine(x.action)) kinds.add(String(x.action!.kind)); const a = viewOf(b).action; if (mine(a)) slots.push({ store, pid: pg.id, slot, kind: String(a!.kind) }); });
     if (!kinds.size) { if (!fast) wdSeen.clear(); return; }
     for (const kind of kinds) await widgetRefresh(kind).catch(() => {});
@@ -243,6 +244,22 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     for (const store of changed) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void widgetTick(); }, 15_000).unref(); setTimeout(() => { void widgetTick(); }, 1500).unref(); setInterval(() => { void widgetTick(true); }, 3000).unref(); }
+  /** Cronômetro/contagem (timers.ts): redesenha, no máximo uma vez por segundo, só os botões de tempo que o aparelho mostra e que mudaram; avisa quando uma contagem termina
+   *  (mesmo fora da tela). Não sobe cfg.rev: a placa, o N4, o D200 e a prévia acompanham a versão de cada botão. */
+  const tmSeen = new Map<string, string>(); let tmBusy = false;
+  const timerTick = (force = false) => {
+    for (const x of finished()) if (x.sound) void platform.alert?.(tr('A contagem regressiva terminou')).catch(() => {});
+    if (!force && !timersActive() && !tmBusy) return;
+    tmBusy = timersActive();
+    for (const { store } of workspaces.all()) for (const pg of [store.getPage(store.cfg.current), store.dockPage()]) pg?.buttons.forEach((b, slot) => {
+      const a = viewOf(b).action; if (!isTimer(a)) return;
+      const k = `${store.file}:${pg.id}:${slot}`, key = timerKey(a!);
+      if (tmSeen.get(k) === key) return;
+      tmSeen.set(k, key); resVer.set(`${pg.id}:${slot}`, (resVer.get(`${pg.id}:${slot}`) ?? 0) + 1); store.bumpSlot(pg.id, slot);
+    });
+  };
+  if (!process.env.DECK_NORES) { setInterval(() => timerTick(), 200).unref(); hooks.timerKick = () => timerTick(true); }
+  else hooks.timerKick = () => timerTick(true);
   /** Notificações do navegador (notify.ts): a cada novidade, o botão "Notificações" e a página de histórico (se for a atual) redesenham na hora. */
   setNotifListener(() => {
     for (const { store } of workspaces.all()) {
@@ -993,6 +1010,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         const pos = 'labelPos' in d ? (d.labelPos === 'top' ? 'top' as const : undefined) : b.labelPos;   // título em cima; ausente = embaixo
         let lbl = strip(slice(pyStr('label' in d ? d.label : b.label), 0, LABEL_MAX));
         let incoming = 'action' in d ? d.action : b.action;
+        if (isTimer(incoming) && isTimer(was) && incoming.kind === was!.kind && !incoming.tid) incoming = { ...incoming, tid: was!.tid };   // editar o botão não perde o que está contando
         // plugin já atribuído: a página não é dona das configurações dele (a tela do plugin as grava): mantém o que está salvo
         if (incoming?.type === 'plugin' && was?.type === 'plugin' && incoming.actionid === was.actionid) { const { showText: _drop, ...keep } = was; incoming = { ...keep, ...(incoming.showText === true ? { showText: true } : {}) }; }   // só "mostrar texto" vem da página
         const kind = store.knobs ? controlOf(i).kind : store.layout ? 'key' as const : undefined, actx = kind ? { kind } : undefined;   // knob, faixa etc. aceitam ações diferentes

@@ -12,13 +12,15 @@ import { SLIDER_MODES, cleanApp } from './slider.ts';
 import { DIAL_TYPES, ROTATE_MODES } from './dial.ts';
 import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts';
 import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
+import { cleanTimer, isTimer, reset as timerReset, tap as timerTap, tapNoHold } from './timers.ts';
+import { controlOf } from './layout.ts';
 import { notifPress, openHistory } from './notify.ts';
 import { pyBool, pyInt, pyStr, slice, sleep, strip } from './util.ts';
 import { runCommandAction, commandsAllowed, DISABLED, COMMAND_MAX, FILE_MAX } from './command.ts';
 import { openSaved, needsPermission, OPEN_DISABLED, PATH_MAX } from './openpath.ts';
 
 export type Result = [boolean, string];
-export type Ctx = { store: Store; btn?: [number, number]; onRelease?: (up: () => void) => void; wait?: boolean };   // onRelease: a tecla tem soltar de verdade; wait: passo de sequência
+export type Ctx = { store: Store; hold?: boolean; btn?: [number, number]; onRelease?: (up: () => void) => void; wait?: boolean };   // onRelease: a tecla tem soltar de verdade; wait: passo de sequência
 type ActionFn = (a: Action, ctx: Ctx) => Promise<Result>;
 
 /** Erro de validação com mensagem para o usuário (ValueError do Python). */
@@ -162,6 +164,13 @@ export const ACTIONS: Record<string, ActionFn> = {
   async mqtt(a) { return runMqtt(a); },
   /** Relógio / Clima: botões que só mostram informação (desenhados em widgets.ts); tocar atualiza o clima na hora. */
   async widget(a, ctx) {
+    if (isTimer(a)) {   // tocar = começar/pausar; segurar = zerar (no carrossel e na faixa do N4 não há segurar: tocar de novo logo depois de pausar)
+      const [pid, slot] = ctx.btn ?? [0, -1], noHold = !!ctx.store.getButton(pid, slot)?.car || (ctx.store.knobs && slot >= 0 && controlOf(slot).kind === 'zone');
+      let msg = 'zerado';
+      if (ctx.hold) timerReset(a); else msg = noHold ? tapNoHold(a) : timerTap(a);
+      hooks.timerKick?.();
+      return [true, msg];
+    }
     if (a.kind === 'notifications') { openHistory(ctx.store); return [true, 'ok']; }   // abre o histórico (página temporária com rolagem)
     if (a.kind === 'nowplaying') { const r = await platform.media('playpause'); setTimeout(() => { void widgetRefresh('nowplaying'); }, 700); return r; }   // tocar no "Tocando agora" = play/pausa
     await widgetRefresh(String(a.kind), true); return [true, 'ok'];
@@ -265,8 +274,9 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     try { Object.assign(out, cleanNet(t, A)); } catch (e) { throw new ValueError(e instanceof Error ? e.message : String(e)); }
   } else if (t === 'widget') {
     if (nested) throw new ValueError('este tipo de ação não pode ser um passo de sequência');
-    if (!(WIDGET_KINDS as readonly string[]).includes(A.kind)) throw new ValueError('escolha Relógio ou Clima');
+    if (!(WIDGET_KINDS as readonly string[]).includes(A.kind) && !isTimer(A)) throw new ValueError('escolha Relógio ou Clima');
     out.kind = A.kind;
+    if (isTimer(A)) try { Object.assign(out, cleanTimer(A)); } catch (e) { throw new ValueError(e instanceof Error ? e.message : String(e)); }
   } else if (t === 'slider') {
     if (nested) throw new ValueError('o controle deslizante não pode ser um passo de sequência');
     if (!SLIDER_MODES.includes(A.mode)) throw new ValueError('escolha o que o controle deslizante controla');
@@ -316,7 +326,7 @@ export async function runAction(store: Store, pid: number, i: number, hold = fal
   if (!b) return [false, 'botão inexistente'];
   const act = hold && b.alt ? b.alt : b.action;
   if (!act) return [false, 'botão sem ação'];
-  const r = await execStep(act, { store, btn: [pid, i], ...(onRelease ? { onRelease } : {}) }); hooks.stateKick?.(); return r;
+  const r = await execStep(act, { store, btn: [pid, i], ...(hold ? { hold } : {}), ...(onRelease ? { onRelease } : {}) }); hooks.stateKick?.(); return r;
 }
 
 const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', open: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
@@ -326,6 +336,7 @@ export function toastFor(store: Store, pid: number, i: number, ok: boolean, msg:
   msg = tr(msg);
   if (t === 'slider') return ok ? `${name}: ${msg}` : slice(`${name}: ${msg}`, 0, 70);
   if (t === 'command' && ok) return slice(`${name}: ${msg}`, 0, 70);   // "ok" ou "executando…"
+  if (isTimer(b?.action) && ok) return `${name}: ${msg}`;
   if (t === 'resources') return ok ? slice(msg, 0, 90) : slice(`${name}: ${msg}`, 0, 70);   // os números lidos valem por si
   if (t === 'plugin') return ok ? (msg && msg !== 'ok' ? slice(sanitizeGlyphs(msg), 0, 90) : `${name}: ok`) : slice(`${name}: ${msg}`, 0, 70);   // o toast do plugin vale por si (sem o nome na frente)
   if (ok && t === 'multi') return slice(`${name}: ${msg}`, 0, 70);   // o modo informa o que aconteceu ("passo 2/3", "4 ações ao mesmo tempo"...)

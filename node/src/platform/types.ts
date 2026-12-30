@@ -60,6 +60,8 @@ export interface Platform {
   nowPlaying?(): Promise<NowPlaying | null>;
   /** Som do sistema mudo? null = não deu para ler (ou sem suporte). */
   muted?(): Promise<boolean | null>;
+  /** Aviso no computador (notificação com som) de que uma contagem terminou. */
+  alert?(message: string): Promise<void>;
   /** Microfone padrão mudo? null = não deu para ler (sem microfone, ou dispositivo sem controle). */
   micMuted?(): Promise<boolean | null>;
   /** Silencia/reativa o microfone e confere lendo de volta. */

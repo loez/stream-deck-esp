@@ -536,6 +536,11 @@ const linux: Platform = {
     const battery = want?.battery === false ? undefined : readLinuxBattery();
     return { gpu, ramUsed, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
+  async alert(message) {
+    await runCmd(['notify-send', '-a', 'Stream Deck', 'Stream Deck', message], undefined, 4000);
+    const sound = '/usr/share/sounds/freedesktop/stereo/complete.oga';
+    if (fs.existsSync(sound)) await runCmd(['paplay', sound], undefined, 8000);
+  },
   micMuted: () => linuxMic((c) => runCmd(c, undefined, 3000)).micMuted(),
   micSetMuted: (m) => linuxMic((c) => runCmd(c, undefined, 3000)).micSetMuted(m),
   async muted() {   // PulseAudio/PipeWire; senão ALSA

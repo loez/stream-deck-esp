@@ -10,6 +10,7 @@ import { UPLOADS } from './env.ts';
 import { MAX_PAGES, PAGE_NAME_MAX, STRIDE, emptyButton } from './config.ts';
 import type { Action, Button, Page, Store } from './config.ts';
 import { cleanAction, ValueError } from './actions.ts';
+import { isTimer, newTid } from './timers.ts';
 import { CAR_TYPES, carAllowed, itemsOf } from './items.ts';
 import { applyDefaultControls, controlOf } from './layout.ts';
 import type { ControlKind } from './layout.ts';
@@ -94,7 +95,7 @@ function adapt(src: Button, from: ControlKind, store: Store, slot: number, notes
   return b;
 }
 /** Ids que identificam uma coisa só (plugin): a cópia ganha os seus. */
-function freshIds(b: Button): void { walkActions(b, (a) => { if (a.type === 'plugin') a.actionid = randomUUID(); }); }
+function freshIds(b: Button): void { walkActions(b, (a) => { if (a.type === 'plugin') a.actionid = randomUUID(); else if (isTimer(a)) a.tid = newTid(); }); }
 let seq = 0;
 /** Grava as imagens do botão colado: a do botão ganha nome novo; a de fundo mantém o nome (volta se tiver sido apagada). */
 function writeImages(b: Button, files: Map<string, Buffer>, pid: number, slot: number): void {

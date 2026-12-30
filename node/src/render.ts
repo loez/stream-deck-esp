@@ -7,6 +7,7 @@ import { tr } from './i18n.ts';
 import { notifCanvas } from './notify.ts';
 import { isAbsolute, levelOf, sliderAxis, sliderColor } from './slider.ts';
 import { widgetCanvas } from './widgets.ts';
+import { isTimer, timerCanvas } from './timers.ts';
 import { stateOf, stateTag } from './state.ts';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -435,6 +436,7 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
     if (see) o.clearRect(0, bar, W, H - bar);   // o desenho traz o fundo da área dele
     o.drawImage(draw(H - bar, sub), 0, bar); return out;
   };
+  if (isTimer(act)) return below((h, u) => timerCanvas(act, W, h, u));
   if (act.type === 'widget') return below((h, u) => widgetCanvas(String(act.kind), W, h, u));
   if (act.type === 'notif') return below((h, u) => {
     if (store.layout?.model !== 'd200') return notifCanvas(act, W, h, store, u);

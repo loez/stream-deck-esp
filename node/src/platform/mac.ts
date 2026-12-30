@@ -124,6 +124,7 @@ const mac: Platform = {
     const battery = want?.battery === false ? undefined : parsePmsetBatt(await out('pmset', ['-g', 'batt']));
     return { gpu: g.length ? Math.min(100, Math.max(...g)) : null, ramUsed: page && Number.isFinite(pages) ? pages * page : null, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
+  async alert(message) { await runCmd(['osascript', '-e', 'on run argv\ndisplay notification (item 1 of argv) with title "Stream Deck" sound name "Glass"\nend run', '--', message], undefined, 5000); },
   micMuted: () => mic.micMuted(),
   micSetMuted: (m) => mic.micSetMuted(m),
   async muted() { const [rc, o] = await runCmd(['osascript', '-e', 'output muted of (get volume settings)']); return rc === 0 ? strip(o) === 'true' : null; },

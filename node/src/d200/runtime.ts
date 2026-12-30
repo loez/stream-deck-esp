@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { press } from '../press.ts';
 import { bindDisplay } from '../dial.ts';
 import { levelOf, sliderVer } from '../slider.ts';
+import { isTimer } from '../timers.ts';
 import { stateTag } from '../state.ts';
 import { hooks } from '../hooks.ts';
 import type { Result } from '../hooks.ts';
@@ -133,7 +134,7 @@ export class Runtime {
     if (b.car) { k.car = b; holdButton(b, true); }
     this.keys.set(i, k);
     if (k.plugin) this.opts.host!.pluginKey(k.pid, k.slot, true);
-    else if (b.alt || b.car) k.timer = this.timers.setTimeout(() => { k.fired = true; this.press(k.pid, k.slot, true, i, k); }, HOLD_MS);
+    else if (b.alt || b.car || isTimer(b.action)) k.timer = this.timers.setTimeout(() => { k.fired = true; this.press(k.pid, k.slot, true, i, k); }, HOLD_MS);
     else { k.fired = true; this.press(k.pid, k.slot, false, i, k); }   // sem ação de segurar não há o que esperar: age já no aperto
   }
 

@@ -48,3 +48,11 @@ O que cada sistema realmente silencia:
 - **macOS:** não existe mudo de entrada; o app **zera o volume de entrada** do dispositivo padrão (Ajustes > Som > Entrada) e, ao reativar, volta ao volume anterior (guardado na pasta de dados; se não houver, usa 75% e avisa). Não afeta um app que esteja usando outro microfone. Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo: a bolinha volta a ficar verde quando isso acontece. Alguns dispositivos não deixam o macOS mexer no volume de entrada: o toque dá erro.
 - **Linux:** mudo de verdade na fonte padrão do PulseAudio/PipeWire. Um app que escolheu outro microfone não é afetado.
 - **Windows:** mudo do dispositivo de captura padrão ("console" e "comunicação"). Ainda **não foi validado numa máquina real**.
+
+## Cronômetro e contagem regressiva
+No grupo "Casa inteligente" (ou "Relógio / Clima" > Mostrar). Funcionam em tecla, botão juntado, carrossel, barra fixa, trecho da faixa e knob do N4 e janela larga do D200.
+
+- **Tocar** começa ou pausa; **segurar** zera. Onde não há "segurar" (carrossel e faixa do N4), tocar de novo até 2 s depois de pausar zera. Depois de terminar, tocar zera.
+- O tempo é calculado pelo relógio do computador: continua contando ao trocar de página ou de perfil. **Fechar o app zera tudo.** Não funciona no modo autônomo (sem o computador).
+- A contagem aceita de 1 s a 24 h. Ao terminar, o botão pisca em vermelho por 1 minuto (depois fica vermelho) e o computador avisa com som (desligável por botão): notificação no macOS; `notify-send` e `paplay`, se existirem, no Linux; só o som no Windows.
+- A imagem muda uma vez por segundo. N4 e D200 acompanham segundo a segundo; a placa ESP/P4 **por Wi-Fi consulta a cada 1,5 s**, então os segundos podem pular de dois em dois (por cabo, a cada 0,6 s). Não exige firmware novo.
