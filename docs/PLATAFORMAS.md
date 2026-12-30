@@ -51,8 +51,31 @@ Quando falta uma ferramenta, o botão mostra a mensagem `instale xdotool ...` em
 
 Apagar no repouso e no bloqueio depende do app de desktop. Ver [N4PRO.md](N4PRO.md).
 
-## Placas ESP com o computador bloqueado
-Com o app de desktop no macOS, no Windows ou no Linux (no Linux, via `dbus-monitor`; testado por um contribuidor no KDE, demais ambientes não testados), os toques nas placas ESP são **ignorados** enquanto a tela do computador está bloqueada, como no N4 e no D200 (a placa continua acesa e mostra a borda vermelha). Para usar a placa com o computador bloqueado, desligue "ignorar a placa com a tela do computador bloqueada" em Configurações > Placa e tela. Rodando só o servidor (sem o app), ou num ambiente Linux que não avise o bloqueio, ele não é detectado e os toques continuam executando as ações: se alguém pode alcançar a placa enquanto você está fora, desconecte-a ou feche o programa. No modo autônomo a própria placa executa webhook, Home Assistant e MQTT, sem saber do bloqueio.
+## Com o computador bloqueado: apagar ou screensaver
+Em Configurações > Placa e tela > **Ao bloquear o computador** você escolhe, para cada aparelho (nas placas ESP, por tamanho de tela):
+
+| Opção | Placas ESP | N4 Pro e D200 |
+|---|---|---|
+| Manter a tela como está | **padrão**: a página continua na tela | não existe |
+| Apagar a tela | a página sai e a tela apaga (um toque acende só o aviso "Bloqueado") | **padrão** |
+| Screensaver (porta-retrato) | tela inteira | N4: a imagem é repartida pelas teclas e pela faixa, com o relógio e o "Bloqueado" nas pontas da faixa. D200: repartida pelas 13 teclas, com relógio e "Bloqueado" na janela larga |
+
+Quem atualizar não vê diferença enquanto não mudar a opção.
+
+**Screensaver.** Até 12 imagens (JPEG ou PNG; um GIF mostra o 1º quadro; até 25 MB cada), em rodízio de 15 s a 1 h. Relógio e data são opcionais; o aviso "Bloqueado" fica sempre. Sem imagem, vale um desenho próprio com relógio e cadeado. Há brilho próprio (40% no padrão) e "apagar depois de" (nunca no padrão). O relógio é redesenhado uma vez por minuto e, para não marcar a tela, os textos se deslocam alguns pixels a cada minuto e a imagem a cada 10 minutos. Os ajustes e as imagens vão no backup do aparelho e voltam quando se importa **substituindo** o perfil.
+
+**Nada é executado.** Com "apagar" ou "screensaver", teclas, toques, knobs e controles deslizantes são ignorados, e nomes, ícones, avisos e medidores dos botões não são enviados ao aparelho.
+
+**Quando o computador dorme, o programa fecha ou a conexão cai:**
+- N4 e D200: ao dormir a tela apaga, como antes; ao acordar ainda bloqueado, o screensaver volta. Com o programa fechado, o aparelho volta à tela do fabricante.
+- Placas ESP com o modo autônomo ligado: a placa assume como sempre (relógio e botões de casa inteligente executados por ela, **sem saber do bloqueio**).
+- Placas ESP sem o modo autônomo: com o firmware novo, a tela apaga poucos segundos depois de perder o computador (um toque acende). Com firmware antigo, a última imagem fica na tela; ao suspender, ela vai sem o relógio para não ficar uma hora parada.
+
+**Precisa do app de desktop** (macOS, Windows ou Linux; no Linux via `dbus-monitor`, testado por um contribuidor no KDE, demais ambientes não testados). Rodando só o servidor, o bloqueio não é detectado, as opções não aparecem e os toques continuam executando as ações: se alguém pode alcançar o aparelho enquanto você está fora, desconecte-o ou feche o programa.
+
+No modo "manter", os toques nas placas ESP também são **ignorados** com a tela bloqueada (a placa mostra a borda vermelha). Para usar a placa com o computador bloqueado, desligue "ignorar a placa com a tela do computador bloqueada".
+
+O screensaver e o "apagar" não precisam de firmware novo; só o apagar automático ao perder o computador (acima) precisa.
 
 ## Rodar e empacotar
 - Servidor sozinho: `node/iniciar.sh` (macOS/Linux) ou `node\iniciar.cmd` (Windows); ou `cd node && npm ci && npm start`.

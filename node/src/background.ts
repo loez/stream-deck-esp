@@ -147,19 +147,22 @@ export async function animUnders(store: Store, tiles: Tile[]): Promise<Map<numbe
   return out;
 }
 
+/** Imagem parada enviada pelo usuário: confere (formato e lado) e reduz para JPEG de até 1280 px. */
+export async function stillJpeg(data: Buffer): Promise<Buffer> {
+  let img: Image; try { img = await loadImage(data); } catch { throw new Error('imagem não reconhecida: use JPEG, PNG, GIF ou um vídeo MP4/WebM'); }
+  if (!img.width || !img.height || img.width > 8192 || img.height > 8192) throw new Error('imagem de fundo inválida');
+  const s = Math.min(1, MAX_SIDE / Math.max(img.width, img.height)), cv = createCanvas(Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s))), o = cv.getContext('2d');
+  o.fillStyle = '#000'; o.fillRect(0, 0, cv.width, cv.height); o.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toBuffer('image/jpeg', 90);
+}
+
 /** Confere o envio e grava em uploads/: GIF e vídeo como vieram, imagem reduzida para JPEG. Devolve o nome do arquivo. */
 export async function saveBackground(data: Buffer): Promise<string> {
   let out = data, ext = 'jpg', gif: BgSource | null = null;
   if (data.length > BG_MAX_BYTES) throw new Error('arquivo de fundo grande demais (máximo 25 MB)');
   if (isGif(data)) { const bad = gifProblem(data, GIF_MAX_BYTES); if (bad) throw new Error(gifProblemText(bad)); gif = await gifSource('', data); ext = 'gif'; }
   else if (data.toString('latin1', 0, 4) === 'DKBG') { parseVideo(data); ext = 'bgv'; }
-  else {
-    let img: Image; try { img = await loadImage(data); } catch { throw new Error('imagem não reconhecida: use JPEG, PNG, GIF ou um vídeo MP4/WebM'); }
-    if (!img.width || !img.height || img.width > 8192 || img.height > 8192) throw new Error('imagem de fundo inválida');
-    const s = Math.min(1, MAX_SIDE / Math.max(img.width, img.height)), cv = createCanvas(Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s))), o = cv.getContext('2d');
-    o.fillStyle = '#000'; o.fillRect(0, 0, cv.width, cv.height); o.drawImage(img, 0, 0, cv.width, cv.height);
-    out = cv.toBuffer('image/jpeg', 90);
-  }
+  else out = await stillJpeg(data);
   fs.mkdirSync(UPLOADS, { recursive: true });
   const name = `bg_${Date.now()}_${randomInt(1, 1e9)}.${ext}`; fs.writeFileSync(path.join(UPLOADS, name), out);
   if (gif) cache.set(name, Promise.resolve({ ...gif, file: name }));   // já decodificado: não repete

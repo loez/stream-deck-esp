@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Runtime } from './runtime.ts';
 import { VirtualD200 } from './mock.ts';
 import { openD200 } from './driver.ts';
+import { getSaver } from '../screensaver.ts';
 import { loadHidBackend, findD200, BusyError } from './hid.ts';
 import { tr } from '../i18n.ts';
 import type { Workspaces } from '../workspaces.ts';
@@ -36,7 +37,8 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
   try { const p = JSON.parse(fs.readFileSync(prefFile, 'utf8')) as { enabled?: unknown; model?: unknown }; enabled = p.enabled !== false; if (typeof p.model === 'string') model = p.model; } catch { /* padrão: ligado */ }
   const savePrefs = () => { try { fs.mkdirSync(o.dir, { recursive: true }); fs.writeFileSync(prefFile, JSON.stringify({ enabled, ...(model ? { model } : {}) })); } catch { /* vale só até reiniciar */ } };
   let device: D200Device | null = null, runtime: Runtime | null = null, serial: string | undefined;
-  const off = { sleep: false, lock: false };   // bloqueado: apagado, mas com o aparelho aberto; dormindo: aparelho fechado sem acender
+  const off = { sleep: false, lock: false };   // bloqueado: apagado ou screensaver, com o aparelho aberto; dormindo: aparelho fechado sem acender
+  const saver = () => getSaver('d200').mode === 'screensaver';
   let plugged = false;
   let state: D200State = 'off', error: string | null = null, stopped = false;
   let timer: NodeJS.Timeout | undefined, scanning: Promise<void> | null = null, lastScan = 0, misses = 0;
@@ -59,7 +61,7 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
     console.log(`[d200] conectado: ${d.info.model} ${d.info.serial}`);
   };
   const detach = async () => {
-    const r = runtime, d = device, dark = off.sleep || off.lock; runtime = null; device = null;
+    const r = runtime, d = device, dark = off.sleep || (off.lock && !saver()); runtime = null; device = null;
     await r?.stop(); await d?.close({ dark }).catch((e) => console.error('[d200] fechar', e));
   };
 
@@ -84,7 +86,7 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
       set('busy', e instanceof BusyError ? tr('feche o Ulanzi Studio para usar o D200') : `${tr('não foi possível abrir o D200 (outro programa está usando?)')} ${e instanceof Error ? e.message : String(e)}`); return;
     }
     let d: D200Device;
-    try { d = await open(transport, { ...(info.serial ? { serial: info.serial } : {}), asleep: off.lock }); }
+    try { d = await open(transport, { ...(info.serial ? { serial: info.serial } : {}), asleep: off.lock && !saver() }); }
     catch (e) { await transport.close().catch(() => {}); set('unavailable', e instanceof Error ? e.message : String(e)); return; }
     if (stopped || !enabled || off.sleep) { await d.close({ dark: off.sleep }).catch(() => {}); return; }
     serial = info.serial;

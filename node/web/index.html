@@ -208,7 +208,7 @@
     <div class="modal-head"><span data-i18n>Configurações</span><button class="iconbtn" id="set_close" title="Fechar"><span id="set_closeic"></span></button></div>
     <div class="tabs2"><button class="tab2 on" data-tab="board" data-i18n>Placa e tela</button><button class="tab2" data-tab="auto" data-i18n>Modo autônomo</button><button class="tab2" data-tab="plugins" data-i18n>Plugins de Terceiros</button><button class="tab2" data-tab="notif" data-i18n>Notificações</button><button class="tab2" data-tab="profiles" data-i18n>Perfis</button><button class="tab2" data-tab="backup" data-i18n>Backup</button></div>
     <div class="modal-body">
-      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div><div id="set_lock"></div></div>
+      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div><div id="set_saver"></div><div id="set_lock"></div></div>
       <div id="set_auto" hidden></div>
       <div id="set_plugins" hidden></div>
       <div id="set_notif" hidden></div>
@@ -1090,7 +1090,7 @@ function closeSettings() { $('settings').hidden = true; }
 function setTab(t) {
   document.querySelectorAll('.tab2[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif'; $('set_profiles').hidden = t !== 'profiles';
-  if (t === 'board') { drawCommandBox(); drawLockBox(); }
+  if (t === 'board') { drawCommandBox(); drawSaverBox(); drawLockBox(); }
   if (t === 'notif') drawNotifPane();
   if (t === 'plugins') drawPluginsPane();
   if (t === 'backup') drawBackupPane();
@@ -1106,8 +1106,50 @@ async function drawCommandBox() {
 // ---------- ignorar a placa com a tela bloqueada (só onde há quem avise o bloqueio: app no macOS e no Windows)
 async function drawLockBox() {
   const r = await api('/api/lock-policy').catch(() => null); if (!r) return;
-  $('set_lock').innerHTML = r.available ? `<label class="chk"><input type="checkbox" id="lock_ignore" ${r.ignore ? 'checked' : ''}> ${t('ignorar a placa com a tela do computador bloqueada')}</label><div class="note">${t('Ligado (padrão), os toques não fazem nada enquanto a tela está bloqueada, como no N4 Pro e no D200. A tela da placa continua acesa. Desligue se você usa a placa com o computador bloqueado.')}</div>` : '';
-  if (r.available) $('lock_ignore').onchange = async () => { const x = await api('/api/lock-policy', j('POST', { ignore: $('lock_ignore').checked })); if (x.erro) toast(x.erro); drawLockBox(); };
+  const keep = DEV === 'esp' && (await api('/api/screensaver').catch(() => null))?.mode === 'keep';   // apagar/screensaver já ignoram os toques
+  $('set_lock').innerHTML = r.available && keep ? `<label class="chk"><input type="checkbox" id="lock_ignore" ${r.ignore ? 'checked' : ''}> ${t('ignorar a placa com a tela do computador bloqueada')}</label><div class="note">${t('Ligado (padrão), os toques não fazem nada enquanto a tela está bloqueada, como no N4 Pro e no D200. Desligue se você usa a placa com o computador bloqueado.')}</div>` : '';
+  if ($('lock_ignore')) $('lock_ignore').onchange = async () => { const x = await api('/api/lock-policy', j('POST', { ignore: $('lock_ignore').checked })); if (x.erro) toast(x.erro); drawLockBox(); };
+}
+// ---------- o que o aparelho mostra com o computador bloqueado (por aparelho; na placa ESP, por tamanho de tela)
+let saverShot = 0;
+async function drawSaverBox() {
+  const box = $('set_saver'), r = await api('/api/screensaver').catch(() => null); if (!r || !box) return;
+  if (!r.available) { box.innerHTML = ''; return; }
+  const names = { keep: 'Manter a tela como está', off: 'Apagar a tela', screensaver: 'Screensaver (porta-retrato)' };
+  const opt = (list, cur, label) => list.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label(v)}</option>`).join('');
+  const secs = [...new Set([15, 30, 60, 300, 900, 3600, r.interval])].sort((a, b) => a - b), offs = [...new Set([0, 5, 15, 30, 60, 240, r.offMin])].sort((a, b) => a - b);
+  const shot = () => devUrl(`/api/screensaver/preview.png?i=${saverShot}&v=${Date.now()}`);
+  box.innerHTML = `<h3 style="margin-top:18px">${t('Ao bloquear o computador')}</h3>
+    <select id="ss_mode" style="max-width:320px">${opt(r.modes, r.mode, (v) => t(names[v]) + (v === r.modes[0] ? ' ' + t('(padrão)') : ''))}</select>
+    ${r.mode !== 'screensaver' ? '' : `<div class="note">${t('Imagens em rodízio, com relógio e o aviso "Bloqueado". Nenhuma tecla, toque ou knob executa nada, e nomes e avisos dos botões não aparecem. Sem imagem, vale o desenho padrão.')}</div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin:8px 0">${r.images.map((f, k) => `<span style="position:relative"><img src="${devUrl('/api/screensaver/image/' + f)}" data-ssi="${k}" style="width:64px;height:44px;object-fit:cover;border-radius:6px;cursor:pointer" alt=""><button type="button" class="danger" data-ssrm="${f}" title="${t('Tirar esta imagem')}" style="position:absolute;top:-6px;right:-6px;padding:0 6px">×</button></span>`).join('')}
+      ${r.images.length < r.max ? `<button type="button" id="ss_add">${t('Adicionar imagens…')}</button><input type="file" id="ss_file" accept="image/*" multiple hidden>` : ''}</div>
+    <div class="gridbar">
+      <label>${t('Trocar de imagem a cada')} <select id="ss_int">${opt(secs, r.interval, (v) => v < 60 ? t('{n} s', { n: v }) : t('{n} min', { n: Math.round(v / 60) }))}</select></label>
+      <label class="chk" style="margin:0"><input type="checkbox" id="ss_clock" ${r.clock ? 'checked' : ''}> ${t('relógio')}</label>
+      <label class="chk" style="margin:0"><input type="checkbox" id="ss_date" ${r.date ? 'checked' : ''}> ${t('data')}</label>
+      <label class="n4range">${t('Brilho bloqueado')} <input type="range" id="ss_bl" min="10" max="100" step="5" value="${r.brightness}"> <span id="ss_blv">${r.brightness}%</span></label>
+      <label>${t('Apagar depois de')} <select id="ss_off">${opt(offs, r.offMin, (v) => v ? t('{n} min', { n: v }) : t('nunca'))}</select></label>
+    </div>
+    <img id="ss_prev" src="${shot()}" alt="${t('Prévia do screensaver')}" style="display:block;max-width:100%;width:420px;border-radius:8px;margin-top:10px">`}
+    <div class="msg" id="ss_msg"></div>`;
+  const save = async (patch) => { const x = await api('/api/screensaver', j('POST', patch)); if (x.erro) toast(x.erro); await drawSaverBox(); drawLockBox(); };
+  $('ss_mode').onchange = () => save({ mode: $('ss_mode').value });
+  if (r.mode !== 'screensaver') return;
+  $('ss_int').onchange = () => save({ interval: +$('ss_int').value });
+  $('ss_clock').onchange = () => save({ clock: $('ss_clock').checked });
+  $('ss_date').onchange = () => save({ date: $('ss_date').checked });
+  $('ss_bl').oninput = () => { $('ss_blv').textContent = $('ss_bl').value + '%'; };
+  $('ss_bl').onchange = () => save({ brightness: +$('ss_bl').value });
+  $('ss_off').onchange = () => save({ offMin: +$('ss_off').value });
+  box.querySelectorAll('[data-ssi]').forEach((i) => i.onclick = () => { saverShot = +i.dataset.ssi; $('ss_prev').src = shot(); });
+  box.querySelectorAll('[data-ssrm]').forEach((b) => b.onclick = () => { saverShot = 0; save({ images: r.images.filter((f) => f !== b.dataset.ssrm) }); });
+  if ($('ss_add')) $('ss_add').onclick = () => $('ss_file').click();
+  if ($('ss_file')) $('ss_file').onchange = async (e) => {
+    let err = '';
+    for (const f of [...e.target.files]) { const x = await api('/api/screensaver/image', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }).catch(() => ({ erro: t('falha ao enviar') })); if (x.erro) err = x.erro; }
+    await drawSaverBox(); if (err) { $('ss_msg').className = 'msg bad'; $('ss_msg').textContent = err; }
+  };
 }
 // ---------- Notificações do navegador: token da extensão do Chrome e lista dos avisos recebidos
 async function drawNotifPane() {

@@ -51,8 +51,31 @@ When a tool is missing, the button shows a message like `install xdotool ...` in
 
 Turning off on sleep and lock needs the desktop app. See [N4PRO.md](N4PRO.md).
 
-## ESP boards while the computer is locked
-With the desktop app on macOS, Windows or Linux (on Linux, through `dbus-monitor`; tested by a contributor on KDE, other desktops untested), taps on ESP boards are **ignored** while the computer screen is locked, as on the N4 and the D200 (the board stays on and shows the red border). To use the board while the computer is locked, turn off "ignore the board while the computer screen is locked" under Settings > Board and screen. Running the server alone (without the app), or on a Linux desktop that does not signal the lock, locking is not detected and taps keep running actions: if someone can reach the board while you are away, unplug it or close the program. In standalone mode the board itself runs webhook, Home Assistant and MQTT actions and does not know about the lock.
+## While the computer is locked: turn off or screensaver
+Under Settings > Board and screen > **When the computer is locked** you choose, for each device (on ESP boards, per screen size):
+
+| Option | ESP boards | N4 Pro and D200 |
+|---|---|---|
+| Keep the screen as it is | **default**: the page stays on screen | not available |
+| Turn the screen off | the page is removed and the screen goes dark (a touch only shows the "Locked" notice) | **default** |
+| Screensaver (photo frame) | full screen | N4: the image is split across keys and strip, with the clock and "Locked" at the two ends of the strip. D200: split across the 13 keys, with clock and "Locked" in the wide window |
+
+Updating changes nothing until you change the option.
+
+**Screensaver.** Up to 12 images (JPEG or PNG; a GIF shows its first frame; up to 25 MB each), rotating every 15 s to 1 h. Clock and date are optional; the "Locked" notice is always shown. With no image, a built-in design with clock and padlock is used. It has its own brightness (40% by default) and "turn off after" (never by default). The clock is redrawn once a minute and, against burn-in, texts shift a few pixels every minute and the image every 10 minutes. Settings and images are included in the device backup and come back when you import by **replacing** the profile.
+
+**Nothing runs.** With "turn off" or "screensaver", keys, touches, knobs and sliders are ignored, and button names, icons, alerts and meters are not sent to the device.
+
+**When the computer sleeps, the program closes or the connection drops:**
+- N4 and D200: the screen goes off on sleep, as before; waking up still locked brings the screensaver back. With the program closed, the device returns to the maker's screen.
+- ESP boards with standalone mode on: the board takes over as usual (clock and smart home buttons run by the board itself, **unaware of the lock**).
+- ESP boards without standalone mode: with the new firmware the screen goes off a few seconds after losing the computer (a touch wakes it). With older firmware the last picture stays on screen; on suspend it is sent without the clock, so no frozen time remains.
+
+**Needs the desktop app** (macOS, Windows or Linux; on Linux through `dbus-monitor`, tested by a contributor on KDE, other desktops untested). Running the server alone, the lock is not detected, the options are hidden and taps keep running actions: if someone can reach the device while you are away, unplug it or close the program.
+
+In "keep" mode, taps on ESP boards are also **ignored** while locked (the board shows the red border). To use the board while the computer is locked, turn off "ignore the board while the computer screen is locked".
+
+Neither the screensaver nor "turn off" needs new firmware; only the automatic turn-off on losing the computer (above) does.
 
 ## Running and packaging
 - Server alone: `node/iniciar.sh` (macOS/Linux) or `node\iniciar.cmd` (Windows); or `cd node && npm ci && npm start`.

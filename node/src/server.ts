@@ -58,7 +58,9 @@ import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAc
 import { stateKey, stateRefresh } from './state.ts';
 import { exportBackup, parseBackup, stripCommands, saveSafetyCopy } from './backup.ts';
 import { recoveries, removeUpload } from './safe-file.ts';
-import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents } from './lock.ts';
+import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedSince } from './lock.ts';
+import { getSaver, setSaver, addSaverImage, saverImagePath, saverFrame, composeSaver, cut, saverPreview, exportSaver, importSaver, modesFor, SAVER_MAX_IMAGES } from './screensaver.ts';
+import type { SaverKind, Rect } from './screensaver.ts';
 import { commandsAllowed, allowCommands } from './command.ts';
 import { iconIndex, iconSvg, renderIcon, HEX, ICON_ID } from './icones.ts';
 import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
@@ -138,6 +140,14 @@ function deviceEvent(d: any): DeviceEvent | null {
   if (d?.t === 'dialTurn' && idx(d.i, 4) && Number.isInteger(d.delta) && d.delta !== 0 && Math.abs(d.delta) <= 20) return { t: 'dialTurn', i: d.i, delta: d.delta };
   return null;
 }
+/** Ajustes de bloqueio do aparelho do pedido: N4, D200 ou a placa ESP (um por tamanho de tela). */
+const saverKey = (ws: Workspace): string => (ws.id === 'esp' ? `esp:${ws.store.settings.screen.w}x${ws.store.settings.screen.h}` : ws.id);
+const saverKind = (ws: Workspace): SaverKind => ws.id;
+/** Tudo o que um backup leva: o perfil e, se o usuário mexeu nele, o screensaver deste aparelho. */
+const fullBackup = (ws: Workspace, secrets: boolean): Record<string, unknown> => {
+  const s = exportSaver(saverKey(ws));
+  return { ...exportBackup(ws.store, secrets, { name: ws.profiles.active.name, board: boardKey(ws.store.settings.screen) }), ...(s ? { screensaver: s } : {}) };
+};
 /** Rotas da placa ESP (token) e a ponte: sempre no workspace esp, mesmo com ?dev=. */
 const BOARD_ROUTE = /^\/api\/(deck$|pair$|sa$|(anim|sa|img|press|slide|swipe)\/)/;
 const N4_OFF: N4Status = { enabled: false, state: 'off', serial: null, firmware: null, error: null };
@@ -299,6 +309,21 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   const saRev = (): string => { const key = espProfiles.reg.active + '|' + espStore.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + espStore.geom.cols + 'x' + espStore.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(espStore)?.rev ?? '0' }; return saMemo.rev; };
   /** Firmware sem a capacidade "saimg" não baixa o perfil autônomo se alguma imagem passa de 64 KB: a página pede para atualizar. */
   const oldFirmware = (): boolean => board.ts > 0 && now() - board.ts < 120 && !board.caps.has('saimg') && !!buildProfile(espStore)?.tiles.some((t) => !t.wd && t.w * t.h * 2 > 65536);
+  /** Tela bloqueada com a placa em "apagar" ou "screensaver": ela recebe uma tela própria no lugar da página (sem nomes nem imagens dos botões). */
+  const lockScreen = (): boolean => isLocked() && getSaver(saverKey(workspaces.get('esp'))).mode !== 'keep';
+  let boardShows: Buffer[] | null = null, staleTouch = 0;   // o que a placa recebeu no lugar da página; consultas normais que faltam para os toques voltarem a valer
+  let lockMemo: { key: string; bufs: Buffer[]; revs: number[] } | null = null;
+  const lockImages = async (sc: { w: number; h: number }, rects: Rect[]) => {
+    const p = getSaver(`esp:${sc.w}x${sc.h}`), f = saverFrame(p, lockedSince(), Date.now()), dark = p.mode === 'off' || f.expired, noClock = isSleeping();
+    const key = `${dark ? 'dark' : f.key}:${noClock}:${getStandalone().clock.h24}:${sc.w}x${sc.h}:${JSON.stringify(rects)}`;
+    if (lockMemo?.key !== key) {
+      const scene = await composeSaver('esp', sc.w, sc.h, p, f, { dark, noClock }), bufs = rects.map((r) => toRgb565(cut(scene, r)));
+      lockMemo = { key, bufs, revs: bufs.map((b) => (crypto.createHash('sha1').update(b).digest().readUInt32BE(0) & 0x7fffffff) || 1) };
+    }
+    return { ...lockMemo, dark, p };
+  };
+  /** Toque na tela de bloqueio (ou logo depois de desbloquear, com a placa ainda nela): não faz nada e não mostra erro. */
+  const swallowTouch = (): boolean => lockScreen() || boardShows !== null || staleTouch > 0;
   /** Chamadas da placa exigem o token no cabeçalho X-Deck (sem ele: 401; uma placa ainda não pareada aparece como "aguardando pareamento"). */
   const boardOk = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
     if (safeEq(String(req.headers['x-deck'] || ''), token)) {
@@ -344,7 +369,18 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const via = req.headers['x-deck-via'] === 'usb' ? 'USB' : remote(req);   // pedido repetido pela ponte do cabo (usb.ts)
           if (board.ip !== via) console.log(`[placa] conectada: ${via}`);
           board.ip = via; board.ts = now(); hooks.lanPeer = () => (now() - board.ts < 120 ? board.ip ?? undefined : undefined);
-          board.saRev = url.searchParams.get('sa') ?? undefined; board.caps = new Set((url.searchParams.get('cap') ?? '').split(',').filter(Boolean)); board.fill = Number(url.searchParams.get('fill')) || 0; board.batMv = Number(url.searchParams.get('bmv')) || 0; if (url.searchParams.get('woke') === '1') display.off = false;   // acordou por toque   // fill: pixels/s que a placa aguenta animar
+          board.saRev = url.searchParams.get('sa') ?? undefined; board.caps = new Set((url.searchParams.get('cap') ?? '').split(',').filter(Boolean)); board.fill = Number(url.searchParams.get('fill')) || 0; board.batMv = Number(url.searchParams.get('bmv')) || 0;   // fill: pixels/s que a placa aguenta animar
+          if (lockScreen()) {   // computador bloqueado: a tela de bloqueio no lugar da página (um botão do tamanho da tela; firmware antigo: a imagem repartida pela grade)
+            const sc2 = store.settings.screen, g2 = store.geom, tiled = board.caps.has('tiles');
+            const rects: Rect[] = tiled ? [{ x: 0, y: 0, w: sc2.w, h: sc2.h }] : Array.from({ length: g2.count }, (_, k) => ({ x: 5 + (k % g2.cols) * (g2.w + 6), y: g2.top + Math.floor(k / g2.cols) * (g2.h + 6), w: g2.w, h: g2.h }));
+            const lk = await lockImages(sc2, rects); boardShows = lk.bufs; staleTouch = 2;
+            const common = { rev: store.cfg.rev, bl: lk.p.mode === 'screensaver' ? Math.round(lk.p.brightness * 2.55) : displayBl(), blu: displayBl(), ss: true, off: display.off || lk.dark, ...takePowerOff(), page: '', sa: saRev(), t: Math.floor(Date.now() / 1000) };
+            return send(res, 200, tiled
+              ? { ...common, cols: 2, rows: 2, w: sc2.w, h: sc2.h, bar: 8, font: 12, top: 0, tiles: true, buttons: [{ i: 0, x: 0, y: 0, w: sc2.w, h: sc2.h, bar: 8, label: '', fs: 12, img: lk.revs[0] }] }
+              : { ...common, cols: g2.cols, rows: g2.rows, w: g2.w, h: g2.h, bar: g2.bar, font: g2.font, top: g2.top, buttons: rects.map((_, k) => ({ label: '', fs: 12, img: lk.revs[k] })) });
+          }
+          boardShows = null; if (staleTouch) staleTouch--;
+          if (url.searchParams.get('woke') === '1') display.off = false;   // acordou por toque
           const pg = store.getPage(store.cfg.current)!;
           const g = store.geom, boardIdx = Array.from({ length: g.count }, (_, k) => k);
           if (board.caps.has('tiles')) {   // firmware que desenha botões juntados: lista de botões com retângulo, faixa e texto de cada um (só os visíveis; células cobertas não aparecem)
@@ -361,6 +397,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p.startsWith('/api/anim/') && p.endsWith('.bin')) {   // placa: quadros do GIF do botão i (u16 n, u16 reservado, n x u16 atraso, n quadros RGB565)
           if (!boardOk(req, res)) return;
+          if (boardShows) return send(res, 404, { erro: 'sem animação' });
           const i = intOf(p.slice(10, -4)), tiles = store.boardTiles(store.cfg.current), anims = animTiles(store, store.cfg.current, tiles, await animUnders(store, tiles)), at = anims.find((x) => x.i === i);
           if (!at) return send(res, 404, { erro: 'sem animação' });
           const lim = planLimits(anims, board.fill); await warmAnims([at], lim, 2000);
@@ -385,7 +422,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p.startsWith('/api/img/') && (p.endsWith('.raw') || p.endsWith('.z'))) {   // placa: botão i da página atual (.z: o mesmo RGB565 em deflate bruto; sem ganho, vai o RGB565 cru: tamanho == w*h*2 diz qual veio)
           if (!boardOk(req, res)) return;
-          const z = p.endsWith('.z'), i = intOf(p.slice(9, z ? -2 : -4)), tiles = board.caps.has('tiles'), src = i === null ? null : store.boardSource(i, tiles);
+          const z = p.endsWith('.z'), i = intOf(p.slice(9, z ? -2 : -4));
+          if (boardShows) { const b = i === null ? undefined : boardShows[i]; return b ? send(res, 200, z ? deflated(b) : b, 'application/octet-stream') : send(res, 404, { erro: '?' }); }
+          const tiles = board.caps.has('tiles'), src = i === null ? null : store.boardSource(i, tiles);
           if (!src) return send(res, 404, { erro: '?' });   // com botões juntados só existem as imagens dos botões visíveis (células cobertas: 404)
           const raw = await renderRaw(store, src.pid, src.slot, tiles);
           const shown = store.getButton(src.pid, src.slot); if (shown) boardSaw(shown);   // carrossel: a placa já tem o item novo
@@ -455,11 +494,14 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
         if (p === '/api/notify/token') { if (!localOnly(req, res)) return; return send(res, 200, { token: notifyToken, port: PORT }); }   // mostrado na página para colar nas opções da extensão
         if (p === '/api/backup') {   // exporta a configuração (botões, páginas, imagens, grade) num arquivo; ?secrets=1 inclui tokens e senhas
-          const body = Buffer.from(JSON.stringify(exportBackup(store, url.searchParams.get('secrets') === '1', { name: profiles.active.name, board: boardKey(store.settings.screen) }))), stamp = new Date().toISOString().slice(0, 10);
+          const body = Buffer.from(JSON.stringify(fullBackup(ws, url.searchParams.get('secrets') === '1'))), stamp = new Date().toISOString().slice(0, 10);
           res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="stream-deck-esp-backup-${stamp}.json"`, 'Cache-Control': 'no-store', Connection: 'close' }); return res.end(body);
         }
         if (p === '/api/commands') return send(res, 200, { allow: commandsAllowed() });   // permissão de "Executar comando" (só deste computador)
         if (p === '/api/lock-policy') return send(res, 200, { available: lockEvents(), ignore: ignoreWhenLocked() });
+        if (p === '/api/screensaver') return send(res, 200, { available: lockEvents(), modes: modesFor(saverKey(ws)), max: SAVER_MAX_IMAGES, ...getSaver(saverKey(ws)) });
+        if (p === '/api/screensaver/preview.png') { const sc = store.settings.screen; return send(res, 200, await saverPreview(saverKind(ws), sc.w, sc.h, getSaver(saverKey(ws)), Number(url.searchParams.get('i')) || 0), 'image/png'); }
+        if (p.startsWith('/api/screensaver/image/')) { const f = saverImagePath(p.slice(23)); return f ? send(res, 200, fs.readFileSync(f), 'image/jpeg') : send(res, 404, { erro: '?' }); }
         if (p === '/api/icones') return send(res, 200, iconIndex());   // pacote local de ícones: índice de busca/categorias (nada vem da internet)
         if (p.startsWith('/api/icone/') && p.endsWith('.svg')) {   // /api/icone/l/house.svg?c=ffffff&w=2 (l = Lucide, s = logo de marca)
           const id = p.slice(11, -4).replace('/', ':'), c = '#' + (url.searchParams.get('c') || 'ffffff'), ic = ICON_ID.test(id) && HEX.test(c) ? iconSvg(id, c, Number(url.searchParams.get('w')) || 2) : null;
@@ -492,6 +534,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p.startsWith('/api/slide/')) {   // placa: dedo arrastando num botão-controle (v = posição 0-1000 ao longo do botão, p = 0 encostou / 1 arrastando / 2 soltou). Token como no toque
           if (!boardOk(req, res)) return;
+          if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, err: 'computador bloqueado' });
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles')), v = Number(url.searchParams.get('v')), ph = Number(url.searchParams.get('p') ?? 1);
           const act = src ? store.getButton(src.pid, src.slot)?.action : null;
@@ -502,12 +545,14 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/swipe/next' || p === '/api/swipe/prev') {   // placa: deslizar o dedo na grade troca de página (como os botões Próxima/Anterior)
           if (!boardOk(req, res)) return;
+          if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
           const [ok, msg] = await ACTIONS.page!({ type: 'page', op: p.endsWith('next') ? 'next' : 'prev' }, { store, btn: [store.cfg.current, 0] });
           return send(res, ok ? 200 : 500, { ok, msg, quiet: true });
         }
         if (p.startsWith('/api/press/')) {   // placa (token no X-Deck: também impede disparo por páginas web de outros sites)
           if (!boardOk(req, res)) return;
+          if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
           if (bi === null || !src) return send(res, 404, { erro: '?' });
@@ -530,6 +575,17 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           if (typeof d?.ignore !== 'boolean') return send(res, 400, { erro: 'pedido inválido' });
           setIgnoreWhenLocked(d.ignore); return send(res, 200, { ok: true, ignore: ignoreWhenLocked() });
+        }
+        if (p === '/api/screensaver') {   // o que este aparelho mostra com o computador bloqueado
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 4000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const next = setSaver(saverKey(ws), d);
+          return next ? send(res, 200, { ok: true, ...next }) : send(res, 400, { erro: 'pedido inválido' });
+        }
+        if (p === '/api/screensaver/image') {   // corpo = a imagem (mesmas conferências do fundo)
+          if (!needType(req, res, /^application\/octet-stream/i)) return;
+          let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
+          try { return send(res, 200, { ok: true, name: await addSaverImage(saverKey(ws), body) }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
         }
         if (p === '/api/commands') {   // liga/desliga "Executar comando". Só localhost e da nossa página (localOnly), e só JSON
           if (!needType(req, res, /^application\/json/i)) return;
@@ -660,22 +716,22 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/backup') {   // importa um backup (?mode=new: como perfil novo; senão substitui o perfil em uso). O backup é encaixado na grade da placa conectada; se não couber, recusa sem mudar nada
           if (!needType(req, res, /application\/json/i)) return;
-          let parsed: ReturnType<typeof parseBackup>;
-          try { parsed = parseBackup(await readJson(req, 300 * 1024 * 1024), store.slots, store.layout); rebaseIds(parsed.cfg, parsed.files, store.idBase); } catch (e) { return send(res, 400, { erro: e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'arquivo de backup inválido' }); }
+          let parsed: ReturnType<typeof parseBackup>, saved: unknown;
+          try { const raw = await readJson(req, 300 * 1024 * 1024); saved = raw.screensaver; parsed = parseBackup(raw, store.slots, store.layout); rebaseIds(parsed.cfg, parsed.files, store.idBase); } catch (e) { return send(res, 400, { erro: e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'arquivo de backup inválido' }); }
           const removed = url.searchParams.get('commands') === 'keep' ? 0 : stripCommands(parsed.cfg);   // comandos só entram com a confirmação de quem importa
           const asNew = url.searchParams.get('mode') === 'new', sc = store.settings.screen, bs = parsed.settings as Record<string, unknown>;
           const okFields = parseSettings({ font: bs.font, status: bs.status, ...(bs.lang !== undefined && !store.layout ? { lang: bs.lang } : {}) }, store.settings), grid = (v: unknown, cur: number) => (Number.isInteger(v) && (v as number) >= 2 && (v as number) <= 12 ? (v as number) : cur);
           const base = { ...(typeof okFields === 'string' ? store.settings : okFields), cols: grid(bs.cols, store.settings.cols), rows: grid(bs.rows, store.settings.rows) };
           const fitted = profiles.fit(parsed.cfg, base, sc);
           if ('nofit' in fitted) return send(res, 400, { erro: store.knobs ? 'o backup não cabe na grade do N4 (5x2)' : store.layout ? 'o backup não cabe na grade do D200 (5x3 com a janela larga)' : 'o backup não cabe na grade desta placa: importe com a placa do tamanho original conectada, ou apague botões do backup', nofit: fitted.nofit, from: parsed.profile });
-          saveSafetyCopy(path.join(DATA, 'backups'), exportBackup(store, true, { name: profiles.active.name, board: boardKey(sc) }));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
+          saveSafetyCopy(path.join(DATA, 'backups'), fullBackup(ws, true));   // rede de segurança do perfil em uso (com segredos, só no disco do usuário como o config.json)
           fs.mkdirSync(UPLOADS, { recursive: true });
           for (const [n, buf] of Object.entries(parsed.files)) fs.writeFileSync(path.join(UPLOADS, n), buf);
           let name = profiles.active.name;
           if (asNew) {
             if (profiles.reg.profiles.length >= 12) return send(res, 400, { erro: 'máximo de 12 perfis' });
             name = parsed.profile.name ?? tr('Importado'); profiles.addImported(name, fitted, sc);
-          } else { store.replaceConfig(fitted.cfg); store.setSettings({ ...fitted.settings, screen: sc }); }
+          } else { store.replaceConfig(fitted.cfg); store.setSettings({ ...fitted.settings, screen: sc }); if (saved) await importSaver(saverKey(ws), saved); }   // o screensaver é do aparelho: só ao substituir
           const used = profiles.usedImages();   // imagens de TODOS os perfis (a limpeza de sobras não apaga as dos outros)
           // com algum perfil ilegível ou corrompido guardado, não apaga nada
           if (profiles.safeToSweep()) try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }

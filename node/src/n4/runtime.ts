@@ -32,6 +32,8 @@ import { encodeBackground } from './protocol.ts';
 import { renderSurface, showsKnob, drawToast, drawLabel, drawStateDot, toCanvas, rgbOf, displays, ACCENT, ALERT, BG } from './surface.ts';
 import type { KnobInfo, Toast } from './surface.ts';
 import type { Workspace } from '../workspaces.ts';
+import { getSaver, saverFrame, composeSaver, cut, n4SaverRect, N4_VIEW } from '../screensaver.ts';
+import type { SaverFrame, SaverPrefs } from '../screensaver.ts';
 import type { DeckDevice, DeviceEvent, PluginApi, Rgba, Surface, Timers } from './types.ts';
 
 export type RuntimeOpts = { host: PluginApi | null; now?: () => number; timers?: Timers };
@@ -84,6 +86,10 @@ export class Runtime {
   private lastInput = 0;
   private asleep = false;
   private gestureUntil = 0;
+  private locked = false;
+  private lockedAt = 0;
+  private saverKey = '';
+  private saverLight = -1;
 
   constructor(ws: Workspace, device: DeckDevice, opts: RuntimeOpts) {
     this.ws = ws; this.device = device; this.opts = opts;
@@ -130,6 +136,49 @@ export class Runtime {
     }
   }
 
+  /** Computador bloqueado: nada é executado. Com o screensaver escolhido, mostra ele (no modo "apagar" quem apaga é o manager, fechando o aparelho). */
+  setLocked(on: boolean): void {
+    if (on === this.locked) return;
+    this.locked = on; this.saverKey = ''; this.saverLight = -1; this.lastLeds = '';
+    if (on) {
+      this.lockedAt = this.now(); this.releaseAll(); this.toasts.clear(); this.levels.clear();
+      for (const t of this.turnTimers.values()) this.clear(t);
+      this.turns.clear(); this.turnTimers.clear(); this.anims.clear();
+      this.tick(); return;
+    }
+    this.lastInput = this.now(); this.gestureUntil = this.now() + WAKE_GESTURE_MS;
+    this.hashes.clear(); this.lastDisplay = ''; this.back = null; this.dirty = true;   // tudo é redesenhado e reenviado (brilho, LEDs e fundo também)
+    if (this.asleep) this.wake(); else this.tick();
+  }
+
+  private lockedTick(): void {
+    const p = getSaver('n4'), f = saverFrame(p, this.lockedAt, this.now());
+    if (p.mode !== 'screensaver') return;
+    if (f.expired) { if (!this.asleep) this.sleep(); return; }
+    if (this.job || (f.key === this.saverKey && p.brightness === this.saverLight && !this.asleep)) return;
+    this.run(() => this.saverPaint(p, f).catch((e) => { this.saverKey = ''; throw e; })
+      .finally(() => { if (!this.locked) { this.hashes.clear(); this.lastDisplay = ''; this.lastLeds = ''; this.dirty = true; } }));   // desbloqueou no meio: redesenha por cima
+  }
+
+  private async saverPaint(p: SaverPrefs, f: SaverFrame): Promise<void> {
+    this.saverKey = f.key; this.back = null; this.bgClock();
+    const scene = await composeSaver('n4', N4_VIEW.w, N4_VIEW.h, p, f), out: { s: Surface; rgba: Rgba; hash: string }[] = [];
+    for (const s of SURFACES) {
+      const cv = cut(scene, n4SaverRect(s)), rgba: Rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data };
+      const hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
+      if (this.hashes.get(keyOf(s)) !== hash) out.push({ s, rgba, hash });
+    }
+    if (!this.running || !this.locked) return;
+    for (const x of out) { if (!this.locked) return; await this.device.setImage(x.s, x.rgba); this.hashes.set(keyOf(x.s), x.hash); }
+    if (p.brightness !== this.saverLight) { this.saverLight = p.brightness; await this.device.setBrightness(p.brightness); }
+    if (!this.locked) return;
+    const woke = this.asleep;
+    if (woke) { this.asleep = false; await this.device.wake(); }   // as imagens já trocadas: o driver as envia ao acordar
+    await this.device.setBackground(null);
+    if (this.lastLeds !== 'off') { await this.device.setLeds([null, null, null, null], 0); this.lastLeds = 'off'; }
+    if (out.length && !woke) await this.device.commit();
+  }
+
   // ---------- entradas ----------
   private get store() { return this.ws.store; }
   private clear(t: Timer | undefined): void { if (t !== undefined) this.timers.clearTimeout(t); }
@@ -139,6 +188,7 @@ export class Runtime {
   }
 
   private input(e: DeviceEvent): void {
+    if (this.locked) return;
     const now = this.now(); this.lastInput = now;
     if (this.asleep) {   // qualquer entrada só acorda; o resto do gesto é engolido
       if (e.t === 'dialPress' && (e.down ? e.release : !e.synthetic)) this.releaseSeen = true;
@@ -286,7 +336,7 @@ export class Runtime {
     this.turning.add(i);
     this.track((async () => {
       try {
-        for (let t = this.turns.get(i)?.shift(); t && this.running; t = this.turns.get(i)?.shift()) {
+        for (let t = this.turns.get(i)?.shift(); t && this.running && !this.locked; t = this.turns.get(i)?.shift()) {
           if (t.delta) await this.applyTurn(i, t);
           this.dirty = true; this.tick();
         }
@@ -315,6 +365,7 @@ export class Runtime {
   // ---------- saída ----------
   private tick(): void {
     if (!this.running) return;
+    if (this.locked) { this.lockedTick(); return; }
     const now = this.now(), disp = this.ws.display!.get(), dkey = JSON.stringify(disp);
     if (dkey !== this.lastDisplay) {
       const first = !this.lastDisplay; this.lastDisplay = dkey; this.dirty = true;
@@ -403,7 +454,7 @@ export class Runtime {
     }
     for (const k of [...this.anims.keys()]) if (!animated.has(k)) this.anims.delete(k);
     this.bgClock();
-    if (!this.running || this.asleep) return;
+    if (!this.running || this.asleep || this.locked) return;
     if (changed && !this.back) await this.device.setBackground(null);
     for (const x of out) { await this.device.setImage(x.s, x.rgba); this.hashes.set(keyOf(x.s), x.hash); }
     await this.paintLeds();
@@ -502,7 +553,7 @@ export class Runtime {
     const start = this.animTurn % due.length, pick = [...due.slice(start), ...due.slice(0, start)].slice(0, ANIM_PER_TICK);
     this.animTurn += pick.length;
     for (const a of pick) {
-      if (!this.running || this.asleep || this.dirty) break;
+      if (!this.running || this.asleep || this.locked || this.dirty) break;
       a.frame = (a.frame + 1) % a.idx.length; a.next = Math.max(a.next + a.delay[a.frame]!, now);   // o laço anda em passos de TICK_MS: compensa para manter o ritmo do GIF
       await this.device.setImage(a.s, this.frameOf(a)); this.hashes.delete(keyOf(a.s));
     }
