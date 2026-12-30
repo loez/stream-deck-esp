@@ -1,0 +1,90 @@
+{
+  "id": "io.github.loez.androidtv",
+  "name": "Projetor JMGO (Android TV)",
+  "version": "1.0.0",
+  "author": "Luiz Mello",
+  "description": "Liga/desliga, volume e mudo de projetor JMGO (Android TV) pela rede local. Projeto não oficial.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.androidtv.jmgopower",
+      "name": "Projetor: liga/desliga",
+      "tooltip": "Desliga ou liga (Wake-on-LAN quando fora da rede)",
+      "icon": "resources/jmgopower.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/jmgopower.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.androidtv.jmgovolup",
+      "name": "Projetor: volume +",
+      "tooltip": "Aumenta o volume",
+      "icon": "resources/jmgovolup.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/jmgovolup.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.androidtv.jmgovoldown",
+      "name": "Projetor: volume -",
+      "tooltip": "Diminui o volume",
+      "icon": "resources/jmgovoldown.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/jmgovoldown.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.androidtv.jmgomute",
+      "name": "Projetor: mudo / volume",
+      "tooltip": "Tocar silencia; no knob, gire para o volume",
+      "icon": "resources/jmgomute.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/jmgomute.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Projetor: liga/desliga": "Projector: power",
+      "Desliga ou liga (Wake-on-LAN quando fora da rede)": "Turns off or on (Wake-on-LAN when unreachable)",
+      "Projetor: volume +": "Projector: volume up",
+      "Aumenta o volume": "Raises the volume",
+      "Projetor: volume -": "Projector: volume down",
+      "Diminui o volume": "Lowers the volume",
+      "Projetor: mudo / volume": "Projector: mute / volume",
+      "Tocar silencia; no knob, gire para o volume": "Tap to mute; on a knob, turn for volume",
+      "Projetor JMGO (Android TV)": "JMGO Projector (Android TV)",
+      "Liga/desliga, volume e mudo de projetor JMGO (Android TV) pela rede local. Projeto não oficial.": "Power, volume and mute for a JMGO (Android TV) projector over the local network. Unofficial project."
+    }
+  }
+}
