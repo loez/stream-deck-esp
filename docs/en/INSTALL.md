@@ -32,7 +32,7 @@ To start automatically at login (hidden in the tray via `--hidden`), enable **Op
 Support ships in the Releases packages from v1.4.0 on: install as above, **quit the official software (Stream Dock)** and plug the N4 in; it shows up on the configuration page by itself. No firmware flashing or pairing is needed. Details: [N4PRO.md](N4PRO.md).
 
 ## Ulanzi D200 / D200H
-Support ships in the Releases packages from v1.6.0 on (experimental; D200H tested on macOS and D200 on v1.6.0): install as above, **quit Ulanzi Studio** (and disable its autostart) and plug the device in; it appears on the configuration page, where you pick it at the top. No firmware flashing, pairing or Ulanzi Studio needed. Details: [D200.md](D200.md).
+Support ships in the Releases packages from v1.6.0 on (experimental; D200H tested on macOS and D200 tested on Linux — Manjaro / KDE Plasma Wayland): install as above, **quit Ulanzi Studio** (and disable its autostart) and plug the device in; it appears on the configuration page, where you pick it at the top. No firmware flashing, pairing or Ulanzi Studio needed. Details: [D200.md](D200.md).
 
 ## Linux: USB permission for the N4 Pro and the D200
 By default Linux only lets the administrator (root) open this kind of USB device directly. The udev rule grants that one device to the logged-in user. Without it the app sees the device but cannot open it. It is a one-time step; then unplug and replug the cable. macOS and Windows do not need it. Run only the block for your device.
