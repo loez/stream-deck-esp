@@ -29,4 +29,5 @@ export interface D200Device {
 // mock.ts exporta:    class VirtualD200 implements D200Device { emit(e: D200Event): void; images: Map<number, Rgba>; brightness: number; commits: number }
 
 export type D200State = 'off' | 'searching' | 'connected' | 'unavailable' | 'busy';
-export type D200Status = { enabled: boolean; state: D200State; model: string | null; serial: string | null; firmware: string | null; error: string | null };
+/** `plugged`: a última busca achou o aparelho no USB (mesmo que ele não tenha aberto). */
+export type D200Status = { plugged?: boolean; enabled: boolean; state: D200State; model: string | null; serial: string | null; firmware: string | null; error: string | null };

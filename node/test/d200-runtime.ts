@@ -147,6 +147,11 @@ m.setSuspended('lock', false); await wait(300); check(!last().asleep, '...e acen
 m.setEnabled(false); await wait();
 check(m.status().state === 'off' && last().closed && !last().closedDark && JSON.parse(fs.readFileSync(path.join(workspaces.d200Dir, 'hid.json'), 'utf8')).enabled === false, 'desligar é lembrado e devolve o brilho');
 await m.stop();
+const mf = createD200Manager({ workspaces, host: null, dir: path.join(workspaces.d200Dir, 'falha'), allowHid: true, mock: false, scanMs: 10, open: async () => { throw new Error('falhou ao abrir'); },
+  backend: async () => ({ list: async () => [info], open: async () => ({ close: async () => {} }) as any }) });
+await wait(150);
+check(mf.status().state === 'unavailable' && mf.status().plugged === true && mf.status().error === 'falhou ao abrir', 'plugado e não abriu: indisponível, com o erro e o aparelho à vista');
+await mf.stop(); check(!mf.status().plugged, 'parado: nada à vista');
 const mm = createD200Manager({ workspaces, host: null, dir: workspaces.d200Dir, allowHid: false, mock: true });
 mm.setEnabled(true); await wait();
 check(mm.status().state === 'connected' && mm.status().model === 'D200H', 'manager com o aparelho virtual');

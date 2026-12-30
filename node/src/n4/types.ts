@@ -40,7 +40,8 @@ export interface DeckDevice {
   close(): Promise<void>;              // limpa tela e LEDs se der
 }
 export type N4State = 'off' | 'searching' | 'connected' | 'unavailable' | 'busy';
-export type N4Status = { enabled: boolean; state: N4State; serial: string | null; firmware: string | null; error: string | null };
+/** `plugged`: a última busca achou o aparelho no USB (mesmo que ele não tenha aberto). */
+export type N4Status = { plugged?: boolean; enabled: boolean; state: N4State; serial: string | null; firmware: string | null; error: string | null };
 export interface N4Manager {
   status(): N4Status;
   setEnabled(on: boolean): void;

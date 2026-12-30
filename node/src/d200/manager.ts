@@ -37,6 +37,7 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
   const savePrefs = () => { try { fs.mkdirSync(o.dir, { recursive: true }); fs.writeFileSync(prefFile, JSON.stringify({ enabled, ...(model ? { model } : {}) })); } catch { /* vale só até reiniciar */ } };
   let device: D200Device | null = null, runtime: Runtime | null = null, serial: string | undefined;
   const off = { sleep: false, lock: false };   // bloqueado: apagado, mas com o aparelho aberto; dormindo: aparelho fechado sem acender
+  let plugged = false;
   let state: D200State = 'off', error: string | null = null, stopped = false;
   let timer: NodeJS.Timeout | undefined, scanning: Promise<void> | null = null, lastScan = 0, misses = 0;
   const set = (s: D200State, e: string | null = null) => {
@@ -67,8 +68,9 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
     const t = Date.now(), slept = lastScan > 0 && t - lastScan > scanMs + 10_000; lastScan = t;
     if (slept && device) { await detach(); set('searching'); return; }   // o computador dormiu: reabre e repinta tudo
     const backend = await (o.backend ?? loadHidBackend)();
-    if (!backend) { set('unavailable', tr('suporte a USB indisponível (node-hid)')); return; }
+    if (!backend) { plugged = false; set('unavailable', tr('suporte a USB indisponível (node-hid)')); return; }
     const found = findD200(await backend.list());
+    plugged = found.length > 0;
     if (stopped || !enabled || off.sleep) return;
     if (device) {
       if (found.length && (!serial || found.some((f) => f.serial === serial))) { misses = 0; return; }
@@ -100,7 +102,7 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
     if (!timer) { set('searching'); timer = setInterval(scan, scanMs); timer.unref(); scan(); }
   };
   const turnOff = async () => {
-    clearInterval(timer); timer = undefined; lastScan = 0;
+    clearInterval(timer); timer = undefined; lastScan = 0; plugged = false;
     set('off');
     await scanning; await detach();
   };
@@ -110,7 +112,7 @@ export function createD200Manager(o: ManagerOpts): D200Manager {
   return {
     status: (): D200Status => {
       if (device) model = device.info.model;   // o aparelho pode informar o modelo depois de abrir
-      return { enabled, state, model, serial: device?.info.serial || null, firmware: device?.info.firmware || null, error };
+      return { enabled, state, model, serial: device?.info.serial || null, firmware: device?.info.firmware || null, error, plugged };
     },
     setEnabled: (on) => {
       enabled = on; savePrefs();

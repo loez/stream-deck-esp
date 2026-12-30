@@ -413,11 +413,16 @@ async function setDevice(id, remember) {   // remember: escolha do usuário (a t
 /** O aparelho a abrir quando o aberto não está no seletor: um ligado, senão um visível. */
 const fallback = () => devices.find((d) => d.connected) || devices.find(visible);
 async function followDevices() {
+  const before = devices.find((d) => d.id === DEV);
   await fetchDevices();
   const esp = devices.find((d) => d.id === 'esp'), pairing = !!(esp && esp.pairing);
-  const asked = pairing && !pairingSeen; pairingSeen = pairing;   // pareamento aberto por fora (menu do ícone do app): mostra a placa
-  const cur = devices.find((d) => d.id === DEV), other = cur && visible(cur) ? null : fallback();
-  if (asked && DEV !== 'esp' && !editing()) await setDevice('esp');
+  const cur = devices.find((d) => d.id === DEV);
+  if (cur && before && before.id === cur.id && before.configured && !cur.configured) pinned = DEV;   // apagou o que tinha montado no aparelho aberto: não sai dele no meio do trabalho
+  // pareamento aberto por fora (menu do ícone do app): mostra a placa. Com algo sendo editado, espera e tenta de novo
+  if (!pairing || DEV === 'esp') pairingSeen = pairing;
+  const asked = pairing && !pairingSeen;
+  const other = cur && visible(cur) ? null : fallback();
+  if (asked && !editing()) { pairingSeen = true; await setDevice('esp'); }
   else if (!cur && devices.length) await setDevice('esp');
   else if (other && !editing()) await setDevice(other.id);
   drawSwitch(); document.querySelector('.device .brand').textContent = brandName();
@@ -425,9 +430,10 @@ async function followDevices() {
 async function pairEsp() { pinned = 'esp'; await setDevice('esp'); await api('/api/pairing/start', j('POST')); pairingSeen = true; await fetchDevices(); drawSwitch(); $('statusmenu').hidden = false; status(); }
 initDevices = async () => {
   await fetchDevices();
-  const want = localStorage.getItem('deck-dev'), first = devices.find((d) => d.id === want && visible(d)) || fallback();
+  const want = localStorage.getItem('deck-dev'), asking = devices.find((d) => d.id === 'esp' && d.pairing);   // janela aberta pelo "Parear a placa" do menu do app: já abre na placa
+  const first = asking || devices.find((d) => d.id === want && visible(d)) || fallback();
   if (first) DEV = first.id;
-  pairingSeen = !!devices.find((d) => d.id === 'esp' && d.pairing);
+  pairingSeen = !!asking;
   $('nodev_pair').onclick = (e) => { e.stopPropagation(); pairEsp(); }; $('espadd_b').onclick = (e) => { e.stopPropagation(); pairEsp(); };
   chrome(); drawSwitch();
   setInterval(followDevices, 3000);

@@ -320,7 +320,11 @@ const until = async (f: () => boolean) => { for (let k = 0; k < 300 && !f(); k++
   const m = createN4Manager({ workspaces, host: null, dir: path.join(dir, 'm2'), allowHid: false, mock: false, backend: async () => { asked++; return null; } });
   ok(m.status().state === 'off' && asked === 0 && !m.inject({ t: 'swipe', dir: 'left' }), 'allowHid false: nunca toca no USB'); await m.stop();
   const u = createN4Manager({ workspaces, host: null, dir: path.join(dir, 'm3'), allowHid: true, mock: false, scanMs: 10, backend: async () => null });
-  ok(await until(() => u.status().state === 'unavailable'), 'sem node-hid: indisponível'); await u.stop();
+  ok(await until(() => u.status().state === 'unavailable') && !u.status().plugged, 'sem node-hid: indisponível, sem aparelho à vista'); await u.stop();
+  const w = createN4Manager({ workspaces, host: null, dir: path.join(dir, 'm5'), allowHid: true, mock: false, scanMs: 10, open: async () => { throw new Error('falhou ao abrir'); },
+    backend: async () => ({ list: async () => [{ path: 'p', vendorId: 0x5548, productId: 0x1021, usagePage: 0xffa0, usage: 1, serial: 'S1' }], open: async () => new MockTransport() }) });
+  ok(await until(() => w.status().state === 'unavailable') && w.status().plugged === true && w.status().error === 'falhou ao abrir', 'plugado e não abriu: indisponível, com o erro e o aparelho à vista'); await w.stop();
+  ok(!w.status().plugged, 'parado: nada à vista');
   const v = createN4Manager({ workspaces, host: null, dir: path.join(dir, 'm4'), allowHid: false, mock: true });
   ok(v.status().state === 'connected' && v.status().serial === 'VIRTUAL', 'mock conecta na hora');
   ok(v.inject({ t: 'swipe', dir: 'left' }), 'mock aceita evento'); await sleep(50);
