@@ -209,7 +209,7 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 - **ES3C28P:** tela, toque e Wi-Fi conferidos em versões anteriores; as correções da 1.7.1 em diante compilam, mas **não foram testadas** nela.
 - **JC1060P470C:** testada; bateria não identificada (o monitor de bateria da placa não funciona).
 - **N4 Pro:** testado só no macOS.
-- **D200H / D200:** D200H testado no macOS; D200 testado no Linux (Manjaro / KDE Plasma Wayland): regra udev, 13 teclas, janela larga (458×196), barra fixa (embaixo — linha inteira e só as 3 teclas), carrossel, plugins nativos, bloqueio de tela via D-Bus e ações no Wayland (`ydotool`, `kdotool`). Suspensão, uso prolongado, Windows e outros ambientes Linux **não testados** no aparelho.
-- Disco, rede e proporção de ícones de plugin (posteriores à 1.7.2): conferidos no D200 no Linux (bateria não testada por ser desktop; ajustes finais de `f315503` e demais aparelhos conferidos só por testes automáticos).
+- **D200H / D200:** D200H testado no macOS; D200 testado por um colaborador no Linux (Manjaro / KDE Plasma Wayland): regra udev, 13 teclas, janela larga (458×196), barra fixa (embaixo — linha inteira e só as 3 teclas), carrossel, plugins nativos, bloqueio de tela via D-Bus e ações no Wayland (`ydotool`, `kdotool`). Suspensão, uso prolongado, Windows e outros ambientes Linux **não testados** no aparelho.
+- Disco, rede e proporção de ícones de plugin (posteriores à 1.7.2, ainda sem Release): testados por um colaborador no D200 no Linux, antes dos ajustes finais. A bateria no monitor (o teste foi num PC desktop), esses ajustes e os demais aparelhos: conferidos só por testes automáticos.
 
 Mais detalhes: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CRIAR-PLUGIN.md](CRIAR-PLUGIN.md) · [ADAPTAR-PLACA.md](ADAPTAR-PLACA.md)
