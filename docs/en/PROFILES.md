@@ -21,7 +21,7 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 ## Backup and import
 - The background (image, GIF or video) belongs to the profile: "All pages" means the pages of the profile in use. Backups include the backgrounds.
 - [Per-button background](LARGE-SCREEN.md#button-background) images are included in backups too.
-- The text of [Run command](COMMANDS.md) actions is included in backups, **even without secrets**. On import, the page lists the commands and removes them unless you confirm.
+- The text of [Run command](COMMANDS.md) actions and the path of "Open file or folder" actions are included in backups, **even without secrets**. On import, the page lists these actions and removes them unless you confirm.
 - **Export** saves only the profile in use (buttons, pages, images and grid) and records which profile and which screen it came from. Other profiles, plugins and standalone mode are not included.
 - **Import** fits the backup to the connected board's grid with the same rule as profiles: what fits stays where it is, the rest is repositioned in order. If it **does not fit**, the import is **refused** (nothing changes) and the page lists which pages did not fit and how many buttons they have; import again with the original-size board connected.
 - A backup with a [carousel](CAROUSEL.md) is exported as version 2, which older app versions reject.
@@ -40,3 +40,12 @@ If `config.json` or `profiles.json` cannot be read (truncated file, hand editing
 
 ## MiraBox N4 Pro
 The N4 has pages, profiles and backups **separate** from the ESP boards (in the `n4/` subfolder of the data folder). Pick **N4 Pro** at the top of the configuration page to edit them; the board profile is not affected.
+
+## Copy and duplicate buttons and pages
+- **Button:** the panel header has **Copy**, **Duplicate** (to a free position on the same page) and, after copying, **Paste**; an empty button shows "Paste copied button". Shortcuts: ⌘/Ctrl+C and ⌘/Ctrl+V with the button selected. A non-empty destination asks for confirmation and is replaced entirely.
+- **Page:** the tab menu has **Duplicate** and **Copy**; the **+** menu then offers "Paste page". Pasting works on another page, profile or device (ESP, N4 Pro, D200).
+- Copied along: title, color, image, background, "on hold", carousel, merged size (when it fits) and the subfolder with everything in it. The copy is a snapshot: changing the original later does not change what gets pasted. It lives in memory only (gone when the app closes).
+- On the ESP/P4 board, buttons stored outside the current grid (reduced grid) go along and stay stored. When pasting on another device, those that do not exist there are left out, with a notice.
+- What the destination does not support is refused or dropped, with a notice: sliders on the D200 or on an N4 key, a tap action on a knob turn, per-button background on N4/D200, "on hold" on turn/swipe. On the N4, copying a knob copies only the selected control (turn **or** press).
+- Plugin actions get a new identity, with their settings copied (a plugin that keeps data outside them, by identity, starts without it). A "go to page" pointing to a page that does not exist at the destination is left without one. Apps bound to the page are not copied.
+- Pasted "Run command" and "Open file or folder" actions still require the same permission.

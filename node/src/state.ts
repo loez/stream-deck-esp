@@ -1,5 +1,5 @@
 // Botões com ESTADO: o botão mostra se a coisa está ligada ou desligada. Vale para "Home Assistant" com entidade (luz, tomada, fechadura...) e para o "Mudo" do volume.
-// O servidor relê o estado a cada poucos segundos (só da página que está na placa) e, quando muda, o botão é redesenhado: bolinha verde = ligado; cinza + escurecido = desligado; vermelha = mudo.
+// O servidor relê o estado a cada poucos segundos (só da página que está na placa) e, quando muda, o botão é redesenhado: bolinha verde = ligado; cinza + escurecido = desligado; vermelha = mudo (no microfone: verde = aberto, vermelha = mudo).
 import { platform } from './platform/index.ts';
 import type { Action } from './config.ts';
 
@@ -13,6 +13,7 @@ export function stateKey(a: Action | null | undefined): string | null {
   if (!a) return null;
   if (a.type === 'homeassistant' && a.entity && a.url && a.token) return `ha|${a.url}|${a.entity}`;
   if (a.type === 'media' && a.key === 'mute' && platform.muted) return 'mute';
+  if (a.type === 'media' && a.key === 'micmute' && platform.micMuted) return 'mic';
   return null;
 }
 export const stateOf = (a: Action | null | undefined): BState | null => { const k = stateKey(a); return k ? states.get(k) ?? null : null; };
@@ -21,6 +22,7 @@ export const stateTag = (a: Action | null | undefined): string => stateOf(a) ?? 
 
 async function read(key: string, a: Action): Promise<BState | null> {
   if (key === 'mute') { const m = await platform.muted?.().catch(() => null); return m === null || m === undefined ? null : m ? 'alert' : null; }
+  if (key === 'mic') { const m = await platform.micMuted?.().catch(() => null); return m === null || m === undefined ? null : m ? 'alert' : 'on'; }   // ligado = bolinha verde; sem leitura = sem marca
   try {
     const r = await fetch(`${a.url}/api/states/${a.entity}`, { headers: { Authorization: `Bearer ${a.token}` }, signal: AbortSignal.timeout(4000) });
     if (!r.ok) { await r.body?.cancel().catch(() => {}); return null; }

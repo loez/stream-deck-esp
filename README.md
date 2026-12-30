@@ -14,6 +14,8 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 - **Profiles per board:** each screen size uses its own profile (pages and grid). When you swap boards the server builds a copy with the buttons repositioned, and warns if they do not fit ([details](docs/en/PROFILES.md)). Backup import follows the same rule.
 - **Pages and folders**, with next/previous/home/back/go-to buttons; the page can switch **automatically with the focused app**.
 - **Actions:** open/close an app, open a URL, keyboard shortcut, type text, media keys & volume, multi-action sequences (in order, all at once, cycle, random), webhook, Home Assistant, MQTT.
+- **Open file or folder** with the default program (programs and scripts need the same permission as "Run command").
+- **Microphone mute** with the real state on the key, **stopwatch and countdown**, **toggle** buttons with their own icon and title per state ([details](docs/en/COMMANDS.md)), and **copy/duplicate** of buttons and pages ([details](docs/en/PROFILES.md)).
 - **Run command** (off by default, macOS/Windows/Linux): see [docs/en/COMMANDS.md](docs/en/COMMANDS.md).
 - **On the board:** hold a button for an alternate action; swipe sideways to change page; sliders (volume).
 - **Background behind the buttons:** one image per page or for all pages, shown inside the buttons; on the MiraBox N4 Pro, image, GIF or video as a single picture behind keys and strip. Each button on ESP boards and the D200 can also have its own image.

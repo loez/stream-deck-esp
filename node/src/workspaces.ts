@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, DEFAULT_NAMES } from './env.ts';
 import { Store } from './config.ts';
+import type { Button } from './config.ts';
 import { Profiles } from './profiles.ts';
 import { N4, D200 } from './layout.ts';
 import type { DeviceLayout } from './layout.ts';
 import { DisplayPrefs } from './n4/prefs.ts';
+import { walkActions } from './items.ts';
+import type { TimerRef } from './timers.ts';
 import type { AutoSwitch } from './focus.ts';
 
 export type WsId = 'esp' | 'n4' | 'd200';
@@ -32,6 +35,11 @@ export class Workspaces {
   get(id?: string | null): Workspace { return this.list.find((w) => w.id === id) ?? this.list[0]!; }
   has(id: string): boolean { return this.list.some((w) => w.id === id); }
   all(): Workspace[] { return this.list; }
+  /** Algum botão (de qualquer aparelho e perfil) ainda tem esta contagem? Com um perfil ilegível responde que sim: na dúvida, o aviso toca. */
+  hasTimer(t: TimerRef): boolean {
+    const has = (b: Button): boolean => { let found = false; walkActions(b, (a) => { if (a.tid === t.tid && a.kind === t.kind && Number(a.seconds) === t.seconds) found = true; }); return found; };
+    return this.list.some((w) => w.profiles.reg.profiles.some((p) => w.profiles.read(p.id).cfg.pages.some((pg) => pg.buttons.some(has)))) || !this.list.every((w) => w.profiles.ownSafe());
+  }
   /** Avisa quando um workspace é criado (e já para os existentes). */
   onCreate(fn: (ws: Workspace) => void): void { this.listeners.push(fn); for (const w of this.list) fn(w); }
   private wire(ws: Workspace): void {

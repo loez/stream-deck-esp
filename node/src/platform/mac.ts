@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
-import { ASSETS } from '../env.ts';
+import { ASSETS, DATA } from '../env.ts';
+import { macMic } from './mic.ts';
 import { unzipTo, checkZipSize } from './unzip.ts';
 import { axError, runCmd } from '../exec.ts';
 import { killGroup, runShellProcess } from './shell.ts';
@@ -60,6 +61,15 @@ export function parsePmsetBatt(text: string): BatteryInfo | null {
   return null;
 }
 
+/** O arquivo tem um "Abrir com" próprio (ex.: Abrir com o Terminal)? Então não dá para saber que ele só será mostrado. Fora do macOS não existe. */
+export function hasOpenWith(p: string): boolean {
+  if (process.platform !== 'darwin') return false;
+  try { return execFileSync('/usr/bin/xattr', [p], { encoding: 'utf8', timeout: 3000 }).split('\n').includes('com.apple.LaunchServices.OpenWith'); }
+  catch { return true; }   // não deu para conferir: não dá para afirmar que é só um documento
+}
+
+const mic = macMic((c) => runCmd(c, undefined, 5000), path.join(DATA, 'mic-volume.json'), path.join(ASSETS, 'mic.js'));
+
 const mac: Platform = {
   id: 'darwin', osName: 'macOS',
   runShell(command, o) { return runShellProcess(macShell(), ['-lc', command], o, killGroup); },
@@ -74,7 +84,8 @@ const mac: Platform = {
     return [rc === 0, rc === 0 ? strip(o) || 'ok' : slice(strip(err.split('\n').filter(Boolean).pop() ?? 'erro'), 0, 80)];
   },
   async openUrl(u) { const [rc, , err] = await runCmd(['open', '--', u]); return [rc === 0, strip(err) || 'ok']; },
-  async hotkey(mods, key) { const [rc, , err] = await runCmd(['osascript', '-e', keystrokeScript(mods, key)]); return [rc === 0, rc === 0 ? 'ok' : axError(err)]; },
+  async openPath(p) { const [rc, , err] = await runCmd(['open', '--', p]); return [rc === 0, rc === 0 ? 'ok' : slice(strip(err.split('\n').filter(Boolean).pop() ?? 'erro'), 0, 80)]; },
+  async hotkey(mods, key) { if (mods.includes('super')) return [false, 'o macOS não tem a tecla Windows: grave o atalho de novo']; const [rc, , err] = await runCmd(['osascript', '-e', keystrokeScript(mods, key)]); return [rc === 0, rc === 0 ? 'ok' : axError(err)]; },
   async typeText(t, enter) {   // cola o texto (⌘V): funciona com acentos e emojis; a área de transferência (só texto) é restaurada
     const [, old] = await runCmd([...UTF8, 'pbpaste']); await runCmd([...UTF8, 'pbcopy'], t);
     let [rc, , err] = await runCmd(['osascript', '-e', keystrokeScript(['command'], ['char', 'v'])]);
@@ -120,6 +131,9 @@ const mac: Platform = {
     const battery = want?.battery === false ? undefined : parsePmsetBatt(await out('pmset', ['-g', 'batt']));
     return { gpu: g.length ? Math.min(100, Math.max(...g)) : null, ramUsed: page && Number.isFinite(pages) ? pages * page : null, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
+  async alert(message) { await runCmd(['osascript', '-e', 'on run argv\ndisplay notification (item 1 of argv) with title "Stream Deck" sound name "Glass"\nend run', '--', message], undefined, 5000); },
+  micMuted: () => mic.micMuted(),
+  micSetMuted: (m) => mic.micSetMuted(m),
   async muted() { const [rc, o] = await runCmd(['osascript', '-e', 'output muted of (get volume settings)']); return rc === 0 ? strip(o) === 'true' : null; },
   async nowPlaying() {   // Spotify e Music, só se já estiverem abertos (nunca abre); prefere o que está tocando
     let paused: NowPlaying | null = null;
@@ -183,9 +197,10 @@ const mac: Platform = {
     return fs.existsSync(f);
   },
   async pickPath(kind) {
-    const script = kind === 'zip' ? 'POSIX path of (choose file with prompt "Escolha o plugin (.zip)" of type {"public.zip-archive"})' : 'POSIX path of (choose folder with prompt "Escolha a pasta do plugin")';
-    const [rc, o] = await runCmd(['osascript', '-e', script], undefined, 300_000);
-    return rc === 0 ? o.trim().replace(/\/$/, '') : '';
+    const script = { zip: 'choose file with prompt "Escolha o plugin (.zip)" of type {"public.zip-archive"}', folder: 'choose folder with prompt "Escolha a pasta do plugin"',
+      dir: 'choose folder with prompt "Escolha a pasta a abrir"', file: 'choose file with prompt "Escolha o arquivo a abrir"' }[kind];
+    const [rc, o] = await runCmd(['osascript', '-e', `POSIX path of (${script})`], undefined, 300_000);
+    return rc === 0 ? o.trim().replace(/(?<=.)\/$/, '') : '';
   },
   unzip(zip, dest) { checkZipSize(zip); try { execFileSync('/usr/bin/ditto', ['-x', '-k', zip, dest], { timeout: 120_000, stdio: 'ignore' }); } catch { unzipTo(zip, dest); } },   // ditto preserva os atributos do Mac; sem ele (ou se falhar), o extrator em JS
   transient: new Set(['com.apple.dock', 'com.apple.loginwindow', 'com.apple.spotlight', 'com.apple.notificationcenterui', 'com.apple.controlcenter', 'com.apple.systemuiserver', 'com.apple.screencaptureui', 'com.apple.universalcontrol']),

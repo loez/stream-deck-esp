@@ -22,9 +22,12 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 | mDNS announcement for the board | `dns-sd` (in the app) | `bonjour-service` (JS, in the server) | `bonjour-service` (JS, in the server) |
 | Resource monitor: computer GPU, network and battery (CPU, RAM and disk come from Node) | `ioreg`, `netstat`, `pmset` | Windows performance counters, `Get-NetAdapterStatistics`, `Win32_Battery` (PowerShell) | `nvidia-smi` or `/sys/class/drm` (AMD), `/proc/net/dev`, `/sys/class/power_supply` |
 | Battery, brightness and screen-off **of the board** | same | same | same |
+| [Open file or folder](COMMANDS.md#open-file-or-folder-action) | `open` | `ShellExecute` (PowerShell) | `xdg-open` |
 | [Run command](COMMANDS.md) | login shell (`-lc`) | `cmd.exe` (`.ps1` through PowerShell) | login shell (`-lc`) |
 
 **"Cmd" becomes Ctrl** outside the Mac (`cmd+c` copies on all three). `option` becomes Alt.
+
+**Windows / Super key** (Windows and Linux): the `win` (or `super`) modifier, distinct from `cmd`; `win+d` sends Win+D. Because the system often takes these shortcuts before they reach the page, press only the other key and tick "with the Windows key" (or "Super"). Shortcuts recorded with that key in earlier versions were saved as `cmd` and still send Ctrl (they cannot be told apart from shortcuts made on a Mac): record them again. macOS has no such key and refuses the shortcut with a message. Windows ignores Win+L and Ctrl+Alt+Del sent by programs. Earlier app versions do not understand `win` in a backup.
 
 ## What to install
 - **Windows:** nothing (PowerShell 5.1 ships with the system). The firewall asks once whether the app may use private networks: allow it (the board needs it).
@@ -76,6 +79,7 @@ With the desktop app on macOS, Windows or Linux (on Linux, through `dbus-monitor
 | Brightness + / - | key codes 144/145 — built-in/Apple displays only; **an external monitor (e.g. on a Mac mini) does not respond** | `brightnessctl` — built-in screen only | WMI — built-in screen only |
 | Now playing (cover/title) | Spotify/Music — **validated** | `playerctl` — **validated** (cover by http/file URL) | Windows media sessions (SMTC, via PowerShell/WinRT): Spotify, browser, Groove, VLC… — CI checks the API responds and the parser (accents/emoji/embedded cover); **reading a real track has not been proven** (the runner cannot create a media session) |
 | Mute button with state | `output muted` — validated | `pactl get-sink-mute` — validated | `IAudioEndpointVolume.GetMute` — compiles and responds in CI (no sound card: null); real effect not measured |
+| Microphone mute (with state) | uses the device mute; without one, sets the **input volume** to zero and restores it, only when zero is silence; otherwise says it cannot. Checked on a USB headset that still picks up sound at zero (refuses); the other two cases with a simulation only | real mute on the default source (`pactl set-source-mute`, or `wpctl`) — validated in Docker with a real PulseAudio and a virtual microphone (`test/linux-mic.ts`) | Core Audio, default capture device of the console and communications roles — **not validated on a real machine** |
 
 Run the Linux validation on your machine (needs Docker): `cd node && bash test/linux/rodar-docker.sh`.
 

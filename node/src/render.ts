@@ -7,6 +7,9 @@ import { tr } from './i18n.ts';
 import { notifCanvas } from './notify.ts';
 import { isAbsolute, levelOf, sliderAxis, sliderColor } from './slider.ts';
 import { widgetCanvas } from './widgets.ts';
+import { isTimer, timerCanvas, timerKey } from './timers.ts';
+import { cycleTag, faceOf } from './cycle.ts';
+import { renderIcon } from './icones.ts';
 import { stateOf, stateTag } from './state.ts';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -63,7 +66,7 @@ function dominant(icon: Raster): RGB {
 
 // ---------- símbolos (RGBA branco 176x176) ----------
 const PAGE_COLORS: Record<string, RGB> = { up: [112, 104, 160], next: [62, 99, 176], prev: [62, 99, 176], home: [52, 140, 104], back: [112, 104, 160], goto: [196, 128, 40] };
-const NEW_COLORS: Record<string, RGB> = { folder: [38, 132, 148], quitapp: [196, 64, 72], url: [45, 120, 190], text: [150, 90, 170], hotkey: [88, 98, 112], media: [200, 64, 96], multi: [224, 150, 40], webhook: [112, 84, 200], homeassistant: [24, 150, 205], mqtt: [96, 70, 150], command: [52, 72, 88] };
+const NEW_COLORS: Record<string, RGB> = { folder: [38, 132, 148], quitapp: [196, 64, 72], url: [45, 120, 190], text: [150, 90, 170], hotkey: [88, 98, 112], media: [200, 64, 96], multi: [224, 150, 40], webhook: [112, 84, 200], homeassistant: [24, 150, 205], mqtt: [96, 70, 150], command: [52, 72, 88], open: [122, 128, 58] };
 const KEYCAP: Record<string, string> = { return: 'Ret', enter: 'Ret', space: 'Spc', delete: 'Del', backspace: 'Del', forwarddelete: 'Fwd', escape: 'Esc', left: '<', right: '>', up: '^', down: 'v', pageup: 'PgU', pagedown: 'PgD' };
 
 type Pt = [number, number];
@@ -122,6 +125,10 @@ function actionGlyph(act: Action): [Canvas, RGB] {
     else if (t === 'url') { ellipse(c, 18, 18, 158, 158, 13); ellipse(c, 62, 18, 114, 158, 11); line(c, [[18, 88], [158, 88]], 11); }
     else if (t === 'text') centerText(c, 'Aa', 96);
     else if (t === 'command') { rrect(c, 12, 26, 164, 150, 18, 12); line(c, [[42, 62], [72, 88], [42, 114]], 14); line(c, [[88, 118], [134, 118]], 14); }   // janela de terminal: >_
+    else if (t === 'open') {   // pasta aberta com uma folha saindo
+      line(c, [[18, 140], [18, 46], [62, 46], [80, 64], [132, 64], [132, 84]], 13, true); poly(c, [[14, 156], [46, 92], [170, 92], [138, 156]]);
+      poly(c, [[98, 8], [134, 8], [152, 26], [152, 50], [98, 50]]);
+    }
     else if (t === 'hotkey') {
       const key = String(act.keys || '').split('+').pop()!.trim().toLowerCase(); rrect(c, 16, 16, 160, 160, 30, 12);
       const cap = KEYCAP[key] ?? key.toUpperCase(); centerText(c, cap, cap.length === 1 ? 84 : cap.length === 2 ? 56 : 44);
@@ -142,6 +149,10 @@ function actionGlyph(act: Action): [Canvas, RGB] {
       if (k === 'playpause') { poly(c, [[12, 28], [12, 148], [84, 88]]); rect(c, 102, 28, 126, 148); rect(c, 140, 28, 164, 148); }
       else if (k === 'next') { poly(c, [[28, 28], [28, 148], [116, 88]]); rect(c, 128, 28, 152, 148); }
       else if (k === 'prev') { poly(c, [[148, 28], [148, 148], [60, 88]]); rect(c, 24, 28, 48, 148); }
+      else if (k === 'micmute') {   // microfone: cápsula, arco, haste e base; mudo = cortado por um traço
+        rrect(c, 62, 14, 114, 106, 26); arc(c, 40, 38, 136, 134, 0, 180, 13); line(c, [[88, 134], [88, 158]], 13); line(c, [[58, 158], [118, 158]], 13);
+        if (stateOf(act) === 'alert') { c.globalCompositeOperation = 'destination-out'; line(c, [[30, 22], [150, 148]], 34, true); c.globalCompositeOperation = 'source-over'; line(c, [[36, 28], [144, 142]], 15, true); }
+      }
       else if (k === 'volup' || k === 'voldown' || k === 'mute') {
         poly(c, spk);
         if (k === 'mute') { line(c, [[112, 66], [160, 110]], 14); line(c, [[160, 66], [112, 110]], 14); }
@@ -153,6 +164,7 @@ function actionGlyph(act: Action): [Canvas, RGB] {
       }
     }
   });
+  if (t === 'media' && act.key === 'micmute') { const st = stateOf(act); return [cv, st === 'alert' ? [184, 44, 52] : st === 'on' ? [34, 112, 82] : [72, 76, 92]]; }   // mudo = vermelho, aberto = verde, sem leitura = cinza
   return [cv, NEW_COLORS[t]!];
 }
 
@@ -398,6 +410,12 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
   const avail = named ? H - bar : H;   // altura livre fora da faixa do nome (onde ficam ícone e símbolo)
   const avail1 = named ? store.geom.h - store.tileBox(1, 1).bar : store.geom.h, fitK = (sp.c > 1 || sp.r > 1) ? Math.min(W, avail) / Math.min(store.geom.w, avail1) : kk;   // botão juntado: o ícone cresce com o MENOR espaço livre (largura ou altura): tile largo ou alto também aproveita o espaço
   const big = Math.round((named ? 44 : 56) * Math.max(kk, fitK)), isz = Math.max(1, Math.min(big, avail - 8)), iy = isz === 44 ? Math.max(6, Math.floor((avail - 44) / 2)) : Math.floor((avail - isz) / 2);   // ícone: 44 px com nome (56 sem), menor em botões baixos
+  const face = faceOf(live);
+  if (face?.color) b.color = face.color;
+  if (face?.icon) {   // ícone do estado atual do "Alternar" (pacote local): vale mais que a imagem do botão
+    const png = await renderIcon(face.icon, face.fg ?? '#ffffff', face.color ?? b.color ?? '#2b2f3f', 2.5, W, H - oy, named && !top ? bar : 0);
+    if (png) { const out = createCanvas(W, H), o = out.getContext('2d'); o.fillStyle = face.color ?? b.color ?? '#2b2f3f'; o.fillRect(0, 0, W, H); o.drawImage(await loadImage(png), 0, oy, W, H - oy); return out; }
+  }
   if (b.image && fs.existsSync(path.join(UPLOADS, b.image))) {
     const up = await load(path.join(UPLOADS, b.image));
     if (up && under) {   // com fundo: a transparência vale
@@ -426,6 +444,7 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
     if (see) o.clearRect(0, bar, W, H - bar);   // o desenho traz o fundo da área dele
     o.drawImage(draw(H - bar, sub), 0, bar); return out;
   };
+  if (isTimer(act)) return below((h, u) => timerCanvas(act, W, h, u));
   if (act.type === 'widget') return below((h, u) => widgetCanvas(String(act.kind), W, h, u));
   if (act.type === 'notif') return below((h, u) => {
     if (store.layout?.model !== 'd200') return notifCanvas(act, W, h, store, u);
@@ -436,7 +455,7 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
   if (act.type === 'resources') return below((h, u) => resourcesCanvas(String(act.res ?? 'all'), W, h, String(act.layout ?? 'auto'), u));
   const appFor = act.type === 'plugin' ? null : await iconAppPath(act, store);   // ícone do app ligado à ação (o próprio, o da sequência ou o da página de destino)
   if (act.type === 'app' || act.type === 'quitapp' || appFor) { const p = appFor; if (p) { const f = await appIconFile(p); icon = f ? await load(f) : null; } }
-  if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt', 'rotate', 'command'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
+  if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt', 'rotate', 'command', 'open'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
   const col: RGB = hexRgb(b.color) ?? base ?? (icon ? dominant(icon) : [52, 56, 72]);
 
   const grad = createCanvas(W, H), g = grad.getContext('2d');
@@ -491,7 +510,7 @@ function iconDeps(act: Action | null | undefined, store: Store, depth = 0): stri
   return '';
 }
 export async function renderRaw(store: Store, pid: number, i: number, useSpan = true): Promise<Buffer> {
-  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
+  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${cycleTag(bt.action)}${isTimer(bt.action) ? `:tm:${timerKey(bt.action!)}` : ''}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
   if (hit) return hit;
   const cv = await renderButton(store, pid, i, useSpan, false, under ? await under.canvas() : null);
   if (baked) drawBakedTitle(cv, store, pid, i, baked, g);

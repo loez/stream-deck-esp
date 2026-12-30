@@ -48,6 +48,8 @@ async function main() {
   for (const m of n4.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) n4keys.add(m[1]!.replace(/\\'/g, "'"));
   for (const block of n4.matchAll(/(?:const (?:N4_STATE|N4_WORDS|SIDES|TYPES_DIAL|KNOB_GROUP)\b[^\n]*?=|opts\()\s*([\s\S]*?)(?:;\n|, mode\))/g)) for (const m of block[1]!.matchAll(/(?:name:|:|\['\w+',) ?'([A-ZÀ-Ú][^'\n]*)'/g)) n4keys.add(m[1]!);
   const n4missing = [...n4keys].filter((k) => !(k in EN));
+  const cp = fs.readFileSync(path.join(ROOT, 'web', 'copy.js'), 'utf8'), cpmissing = [...cp.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!).filter((k) => !(k in EN));
+  check(!cpmissing.length, 'copiar/colar: todas as chaves traduzidas', cpmissing.join(' | '));
   const car = fs.readFileSync(path.join(ROOT, 'web', 'car.js'), 'utf8'), carmissing = [...car.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!).filter((k) => !(k in EN));
   check(!carmissing.length, 'o carrossel tem tradução', carmissing.join(' | '));
   const bg = fs.readFileSync(path.join(ROOT, 'web', 'bg.js'), 'utf8'), bgmissing = [...bg.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!).filter((k) => !(k in EN));

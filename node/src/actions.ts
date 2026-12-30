@@ -12,12 +12,16 @@ import { SLIDER_MODES, cleanApp } from './slider.ts';
 import { DIAL_TYPES, ROTATE_MODES } from './dial.ts';
 import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts';
 import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
+import { cleanTimer, isTimer, reset as timerReset, tap as timerTap, tapNoHold } from './timers.ts';
+import { controlOf } from './layout.ts';
+import { cleanFace, cycleIndex, hasFaces, setCycleIndex } from './cycle.ts';
 import { notifPress, openHistory } from './notify.ts';
 import { pyBool, pyInt, pyStr, slice, sleep, strip } from './util.ts';
 import { runCommandAction, commandsAllowed, DISABLED, COMMAND_MAX, FILE_MAX } from './command.ts';
+import { openSaved, needsPermission, OPEN_DISABLED, PATH_MAX } from './openpath.ts';
 
 export type Result = [boolean, string];
-export type Ctx = { store: Store; btn?: [number, number]; onRelease?: (up: () => void) => void; wait?: boolean };   // onRelease: a tecla tem soltar de verdade; wait: passo de sequência
+export type Ctx = { store: Store; hold?: boolean; btn?: [number, number]; onRelease?: (up: () => void) => void; wait?: boolean };   // onRelease: a tecla tem soltar de verdade; wait: passo de sequência
 type ActionFn = (a: Action, ctx: Ctx) => Promise<Result>;
 
 /** Erro de validação com mensagem para o usuário (ValueError do Python). */
@@ -27,7 +31,8 @@ export class ValueError extends Error {}
 export { cleanEnv, runCmd, axError } from './exec.ts';
 
 // ---------- atalhos ----------
-export const MODS: Record<string, string> = { cmd: 'command', command: 'command', ctrl: 'control', control: 'control', alt: 'option', opt: 'option', option: 'option', shift: 'shift' };
+// "win"/"super" = a tecla Windows/Super de verdade. "cmd" continua como sempre: Cmd no macOS e Ctrl no Windows/Linux (atalhos já salvos não mudam de significado).
+export const MODS: Record<string, string> = { cmd: 'command', command: 'command', ctrl: 'control', control: 'control', alt: 'option', opt: 'option', option: 'option', shift: 'shift', win: 'super', super: 'super' };
 export const KEYCODES: Record<string, number> = { return: 36, enter: 36, tab: 48, space: 49, delete: 51, backspace: 51, esc: 53, escape: 53, forwarddelete: 117, left: 123, right: 124, down: 125, up: 126,
   home: 115, end: 119, pageup: 116, pagedown: 121, f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111 };
 type Key = ['code', number] | ['char', string];
@@ -51,7 +56,17 @@ export { keystrokeScript } from './platform/mac.ts';   // script do macOS (compa
 
 export const MULTI_MODES: Record<string, string> = { seq: 'Em sequência', par: 'Todas ao mesmo tempo', cycle: 'Alternar (cada toque executa o próximo passo)', random: 'Sorteio (um passo aleatório por toque)' };
 export const PAGE_OPS = ['next', 'prev', 'home', 'back', 'goto'];
-const cycleState = new Map<string, number>();   // "pagina:botao" -> índice do próximo passo (modo "alternar"); só em memória
+let micQueue: Promise<unknown> = Promise.resolve();   // dois toques seguidos não podem ler o mesmo estado
+/** Alterna o mudo do microfone: lê o estado real, pede o contrário e a camada de sistema confere lendo de volta. */
+function toggleMic(): Promise<Result> {
+  const run = micQueue.then(async (): Promise<Result> => {
+    if (!platform.micMuted || !platform.micSetMuted) return [false, 'microfone: sem suporte neste sistema'];
+    const now = await platform.micMuted();
+    return now === null ? [false, 'não consegui ler o estado do microfone'] : platform.micSetMuted(!now);
+  });
+  micQueue = run.catch(() => {});
+  return run;
+}
 
 export const ACTIONS: Record<string, ActionFn> = {
   async app(a) {
@@ -72,6 +87,8 @@ export const ACTIONS: Record<string, ActionFn> = {
   },
   /** Comando do usuário no interpretador do sistema (command.ts). Só roda com a permissão ligada nas configurações. */
   async command(a, ctx) { return runCommandAction(a, ctx); },
+  /** Abre um arquivo ou pasta com o programa padrão (openpath.ts). Programas e scripts só com a permissão de "Executar comando". */
+  async open(a) { return openSaved(String(a.path ?? '')); },
   async url(a) {
     let u = strip(String(a.url ?? ''));
     if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) { if (u.includes('.') && !u.includes(' ')) u = 'https://' + u; else return [false, 'endereço inválido']; }
@@ -93,6 +110,7 @@ export const ACTIONS: Record<string, ActionFn> = {
   async media(a) {
     const k = a.key as string;
     if (!(k in MEDIA_KEYS)) return [false, 'tecla de mídia inválida'];
+    if (k === 'micmute') return toggleMic();
     return platform.media(k);
   },
   /** Várias ações num botão: seq (em sequência, segundo plano), par (todas juntas), cycle (próximo passo a cada toque), random (um sorteado). */
@@ -100,6 +118,7 @@ export const ACTIONS: Record<string, ActionFn> = {
     const steps: Action[] = a.steps || [], mode = a.mode ?? 'seq', n = steps.length;
     if (!n) return [false, 'sequência vazia'];
     if (!commandsAllowed() && steps.some((s) => s.type === 'command')) return [false, DISABLED];   // nada da sequência roda pela metade
+    if (!commandsAllowed() && steps.some((s) => s.type === 'open' && needsPermission(String(s.path ?? '')))) return [false, OPEN_DISABLED];
     if (mode === 'par') {
       const results: (Result | null)[] = Array(n).fill(null);
       const all = Promise.all(steps.map(async (s, k) => { results[k] = await execStep(s, ctx); }));
@@ -109,10 +128,12 @@ export const ACTIONS: Record<string, ActionFn> = {
       return [true, tr('{n} ações ao mesmo tempo', { n })];
     }
     if (mode === 'cycle' || mode === 'random') {
-      const key = ctx.btn ? ctx.btn.join(':') : '?';
-      const k = mode === 'random' ? Math.floor(Math.random() * n) : (cycleState.get(key) ?? 0) % n;
-      if (mode === 'cycle') cycleState.set(key, (k + 1) % n);
+      const k = mode === 'random' ? Math.floor(Math.random() * n) : cycleIndex(a);
+      // o estado avança antes (dois toques seguidos não repetem o passo) e volta se o passo falhar: o botão não mostra um estado que não aconteceu
+      const show = (i: number) => { setCycleIndex(a, i); if (hasFaces(a) && ctx.btn) ctx.store.bumpSlot(ctx.btn[0], ctx.btn[1]); };
+      if (mode === 'cycle') show((k + 1) % n);
       const [ok, msg] = await execStep(steps[k]!, ctx);
+      if (!ok && mode === 'cycle') show(k);
       return [ok, ok ? tr('passo {k}/{n}', { k: k + 1, n }) : msg];
     }
     const keep = pyBool(a.keep);
@@ -145,6 +166,13 @@ export const ACTIONS: Record<string, ActionFn> = {
   async mqtt(a) { return runMqtt(a); },
   /** Relógio / Clima: botões que só mostram informação (desenhados em widgets.ts); tocar atualiza o clima na hora. */
   async widget(a, ctx) {
+    if (isTimer(a)) {   // tocar = começar/pausar; segurar = zerar (sem segurar livre — carrossel, faixa do N4 ou botão com "ao segurar" —: tocar de novo logo depois de pausar)
+      const [pid, slot] = ctx.btn ?? [0, -1], b = ctx.store.getButton(pid, slot), noHold = !!b?.car || !!b?.alt || (ctx.store.knobs && slot >= 0 && controlOf(slot).kind === 'zone');
+      let msg = 'zerado';
+      if (ctx.hold) timerReset(a); else msg = noHold ? tapNoHold(a) : timerTap(a);
+      hooks.timerKick?.();
+      return [true, msg];
+    }
     if (a.kind === 'notifications') { openHistory(ctx.store); return [true, 'ok']; }   // abre o histórico (página temporária com rolagem)
     if (a.kind === 'nowplaying') { const r = await platform.media('playpause'); setTimeout(() => { void widgetRefresh('nowplaying'); }, 700); return r; }   // tocar no "Tocando agora" = play/pausa
     await widgetRefresh(String(a.kind), true); return [true, 'ok'];
@@ -223,6 +251,13 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (!out.down) throw new ValueError('digite o comando');
     const file = text(A.file, FILE_MAX); if (file) out.file = file;
     if (!nested) { const up = text(A.up, COMMAND_MAX); if (up) out.up = up; if (pyBool(A.show)) out.show = true; }   // passo de sequência: sem "soltar" nem texto na tecla
+  } else if (t === 'open') {
+    const p = strip(pyStr(A.path ?? '')).replace(/^"(.*)"$/, '$1');   // o "Copiar como caminho" do Windows vem entre aspas
+    if (!p) throw new ValueError('escolha o arquivo ou a pasta');
+    if (p.length > PATH_MAX) throw new ValueError('caminho longo demais');
+    if (/[\x00-\x1f]/.test(p)) throw new ValueError('o caminho precisa estar numa linha só');
+    if (!/^([\\/]|[a-zA-Z]:[\\/]|~($|[\\/]))/.test(p)) throw new ValueError('use o caminho completo do arquivo ou da pasta');   // aceita o formato dos 3 sistemas: o backup viaja
+    out.path = p;
   } else if (t === 'url') {
     out.url = slice(strip(pyStr('url' in A ? A.url : '')), 0, 500);
     if (!out.url) throw new ValueError('digite o endereço do site');
@@ -241,8 +276,9 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     try { Object.assign(out, cleanNet(t, A)); } catch (e) { throw new ValueError(e instanceof Error ? e.message : String(e)); }
   } else if (t === 'widget') {
     if (nested) throw new ValueError('este tipo de ação não pode ser um passo de sequência');
-    if (!(WIDGET_KINDS as readonly string[]).includes(A.kind)) throw new ValueError('escolha Relógio ou Clima');
+    if (!(WIDGET_KINDS as readonly string[]).includes(A.kind) && !isTimer(A)) throw new ValueError('escolha Relógio ou Clima');
     out.kind = A.kind;
+    if (isTimer(A)) try { Object.assign(out, cleanTimer(A)); } catch (e) { throw new ValueError(e instanceof Error ? e.message : String(e)); }
   } else if (t === 'slider') {
     if (nested) throw new ValueError('o controle deslizante não pode ser um passo de sequência');
     if (!SLIDER_MODES.includes(A.mode)) throw new ValueError('escolha o que o controle deslizante controla');
@@ -276,7 +312,7 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (typeof mode !== 'string' || !(mode in MULTI_MODES)) throw new ValueError('modo inválido');
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) throw new ValueError('a lista precisa de 1 a 12 passos');
     out.mode = mode; out.keep = pyBool(A.keep) && mode === 'seq';
-    out.steps = steps.map((x) => cleanAction(x, true));
+    out.steps = steps.map((x) => { const c = cleanAction(x, true), face = mode === 'cycle' ? cleanFace((x as Record<string, unknown> | null)?.face) : null; return c && face ? { ...c, face } : c; });
     if ((out.steps as (Action | null)[]).some((x) => x === null)) throw new ValueError('passo vazio');
     if (mode !== 'seq' && (out.steps as Action[]).some((x) => x.type === 'delay')) throw new ValueError('"esperar" só faz sentido no modo em sequência');
     if ((mode === 'cycle' || mode === 'random') && (out.steps as Action[]).length < 2) throw new ValueError('este modo precisa de pelo menos 2 passos');
@@ -292,16 +328,17 @@ export async function runAction(store: Store, pid: number, i: number, hold = fal
   if (!b) return [false, 'botão inexistente'];
   const act = hold && b.alt ? b.alt : b.action;
   if (!act) return [false, 'botão sem ação'];
-  const r = await execStep(act, { store, btn: [pid, i], ...(onRelease ? { onRelease } : {}) }); hooks.stateKick?.(); return r;
+  const r = await execStep(act, { store, btn: [pid, i], ...(hold ? { hold } : {}), ...(onRelease ? { onRelease } : {}) }); hooks.stateKick?.(); return r;
 }
 
-const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
+const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', open: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
 /** Texto curto que a placa mostra na faixa de baixo depois do toque. */
 export function toastFor(store: Store, pid: number, i: number, ok: boolean, msg: string): string {
   const b = store.view(pid, i), name = slice(effectiveLabel(b!, (id) => store.getPage(id)?.name).split(/\s+/).filter(Boolean).join(' '), 0, 22), t = b?.action?.type ?? '';
   msg = tr(msg);
   if (t === 'slider') return ok ? `${name}: ${msg}` : slice(`${name}: ${msg}`, 0, 70);
   if (t === 'command' && ok) return slice(`${name}: ${msg}`, 0, 70);   // "ok" ou "executando…"
+  if (isTimer(b?.action) && ok) return `${name}: ${msg}`;
   if (t === 'resources') return ok ? slice(msg, 0, 90) : slice(`${name}: ${msg}`, 0, 70);   // os números lidos valem por si
   if (t === 'plugin') return ok ? (msg && msg !== 'ok' ? slice(sanitizeGlyphs(msg), 0, 90) : `${name}: ok`) : slice(`${name}: ${msg}`, 0, 70);   // o toast do plugin vale por si (sem o nome na frente)
   if (ok && t === 'multi') return slice(`${name}: ${msg}`, 0, 70);   // o modo informa o que aconteceu ("passo 2/3", "4 ações ao mesmo tempo"...)

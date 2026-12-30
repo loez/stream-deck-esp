@@ -3,11 +3,12 @@
 //
 // Medição: o servidor Python mede com o Pillow, que soma os avanços dos glifos ARREDONDADOS para pixels inteiros (hinting do FreeType).
 // Aqui isso é reproduzido com a mesma aritmética de ponto fixo do FreeType (26.6 / 16.16): idêntico ao Pillow em 100% dos textos testados.
+import { faceOf } from './cycle.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import opentype from 'opentype.js';
 import { commandText } from './command-output.ts';
-import { ASSETS } from './env.ts';
+import { ASSETS, OS } from './env.ts';
 import { tr } from './i18n.ts';
 import { cps, slice, strip } from './util.ts';
 import type { Action, Button } from './config.ts';
@@ -129,9 +130,9 @@ export function fitLabel(text0: string, keepBreaks = false, box: FitBox = DEFAUL
   return { text: lines.join('\n'), fs: px, truncated: true };
 }
 
-export const HOTKEY_NAMES: Record<string, string> = { cmd: 'Cmd', command: 'Cmd', ctrl: 'Ctrl', control: 'Ctrl', alt: 'Alt', opt: 'Alt', option: 'Alt', shift: 'Shift' };
+export const HOTKEY_NAMES: Record<string, string> = { cmd: 'Cmd', command: 'Cmd', ctrl: 'Ctrl', control: 'Ctrl', alt: 'Alt', opt: 'Alt', option: 'Alt', shift: 'Shift', win: OS === 'linux' ? 'Super' : 'Win', super: OS === 'linux' ? 'Super' : 'Win' };
 export const PAGE_OP_NAMES: Record<string, string> = { up: 'Voltar', next: 'Próxima', prev: 'Anterior', home: 'Início', back: 'Voltar' };
-export const MEDIA_KEYS: Record<string, string> = { playpause: 'Play/Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
+export const MEDIA_KEYS: Record<string, string> = { playpause: 'Play/Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', micmute: 'Mudo do microfone', brightup: 'Brilho +', brightdown: 'Brilho -' };
 const MULTI_NAMES: Record<string, string> = { seq: 'Sequência', par: 'Várias ações', cycle: 'Alternar', random: 'Sorteio' };
 
 /** str.title() para as palavras simples usadas em teclas ("pageup" -> "Pageup", "f5" -> "F5"). */
@@ -139,6 +140,7 @@ const title = (p: string) => p.replace(/[A-Za-zÀ-ÿ]+/g, (w) => w[0]!.toUpperCa
 
 /** Nome padrão do botão (o texto efetivo) quando o usuário não digitou um. `pageName` resolve o destino de "ir para". */
 export function effectiveLabel(b: Button, pageName: (id: number) => string | undefined): string {
+  const state = faceOf(b)?.title; if (state) return state;   // "Alternar": o título do estado atual vale mais
   if (b.label) return b.label;
   const a: Action = b.action || ({} as Action);
   if (a.type === 'plugin') return hooks.pluginLabel?.(b) ?? tr('Plugin');
@@ -155,6 +157,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
   }
   if (t === 'text') return tr('Texto');
   if (t === 'command') return tr('Comando');
+  if (t === 'open') return String(a.path ?? '').split(/[\\/]/).filter(Boolean).pop() || tr('Abrir');
   if (t === 'folder') return tr('Pasta');
   if (t === 'quitapp') return tr('Fechar {app}', { app: (a.app as string) || 'app' });
   if (t === 'hotkey') return String(a.keys).split('+').map((p) => HOTKEY_NAMES[p] || (cps(p).length === 1 ? p.toUpperCase() : title(p))).join(' ');
@@ -162,7 +165,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
   if (t === 'webhook') return tr('Webhook');
   if (t === 'homeassistant') return tr('Home Assistant');
   if (t === 'mqtt') return 'MQTT';
-  if (t === 'widget') return tr(a.kind === 'weather' ? 'Clima' : a.kind === 'nowplaying' ? 'Tocando agora' : a.kind === 'notifications' ? 'Notificações' : 'Relógio');
+  if (t === 'widget') return tr(a.kind === 'stopwatch' ? 'Cronômetro' : a.kind === 'countdown' ? 'Contagem regressiva' : a.kind === 'weather' ? 'Clima' : a.kind === 'nowplaying' ? 'Tocando agora' : a.kind === 'notifications' ? 'Notificações' : 'Relógio');
   if (t === 'slider') return tr(({ volume: 'Volume', appvolume: 'Volume do app', brightness: 'Brilho', scrub: 'Linha do tempo' } as Record<string, string>)[String(a.mode)] ?? 'Controle');
   if (t === 'rotate') return tr(a.mode === 'pages' ? 'Páginas' : a.mode === 'deckBrightness' ? 'Brilho' : 'Girar');
   if (t === 'resources') return a.res === 'cpu' || a.res === 'gpu' || a.res === 'ram' ? String(a.res).toUpperCase() : tr(a.res === 'disk' ? 'Disco' : a.res === 'net' ? 'Rede' : a.res === 'battery' ? 'Bateria' : 'Recursos');
@@ -174,6 +177,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
 export function displayLabel(b: Button, pageName: (id: number) => string | undefined): string {
   if (DEFAULT_NAMES) return effectiveLabel(b, pageName);
   const out = commandText(b); if (out) return out;   // "Executar comando" com "mostrar na tecla": a saída vale mais que o título
+  const state = faceOf(b)?.title; if (state) return state;
   if (b.label) return b.label;
   return b.action?.type === 'plugin' && b.action.showText === true ? hooks.pluginText?.(b) ?? '' : '';   // texto de plugin: só se o usuário marcou "mostrar texto" na configuração do botão
 }

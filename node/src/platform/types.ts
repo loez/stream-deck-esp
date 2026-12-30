@@ -24,7 +24,7 @@ export interface Platform {
   openApp(name: string, p: string): Promise<Result>;
   quitApp(target: string): Promise<Result>;
   openUrl(u: string): Promise<Result>;
-  /** mods: control | option | shift | command (já validados); command vira Ctrl fora do Mac. */
+  /** mods: control | option | shift | command | super (já validados); command vira Ctrl fora do Mac; super = tecla Windows/Super (não existe no Mac). */
   hotkey(mods: string[], key: Key): Promise<Result>;
   typeText(text: string, enter: boolean): Promise<Result>;
   media(k: string): Promise<Result>;
@@ -39,8 +39,10 @@ export interface Platform {
   extractIcon(appPath: string, out: string): Promise<boolean>;
   /** Parte opcional da chave do cache de ícones (ex.: tema de ícones ativo no Linux, para trocar de tema invalidar o cache). */
   iconCacheKey?(): Promise<string>;
-  /** Abre o seletor nativo de pasta/arquivo; devolve o caminho ou ''. */
-  pickPath(kind: 'folder' | 'zip'): Promise<string>;
+  /** Abre o seletor nativo; devolve o caminho ou ''. folder/zip: plugins; dir/file: ação "Abrir arquivo ou pasta". */
+  pickPath(kind: 'folder' | 'zip' | 'dir' | 'file'): Promise<string>;
+  /** Abre um arquivo ou pasta com o programa padrão, como um duplo clique. O caminho é absoluto, já conferido e autorizado (openpath.ts). */
+  openPath(p: string): Promise<Result>;
   /** Extrai um .zip em dest (lança se falhar). */
   unzip(zip: string, dest: string): void;
   /** Leituras do sistema para o Monitor de Recursos: GPU (0-100), RAM em uso (bytes), contadores acumulados de rede (rx/tx) e bateria do computador. `want` evita consultar rede/bateria quando nenhum botão usa. */
@@ -58,6 +60,12 @@ export interface Platform {
   nowPlaying?(): Promise<NowPlaying | null>;
   /** Som do sistema mudo? null = não deu para ler (ou sem suporte). */
   muted?(): Promise<boolean | null>;
+  /** Aviso no computador (notificação com som) de que uma contagem terminou. */
+  alert?(message: string): Promise<void>;
+  /** Microfone padrão mudo? null = não deu para ler (sem microfone, ou dispositivo sem controle). */
+  micMuted?(): Promise<boolean | null>;
+  /** Silencia/reativa o microfone e confere lendo de volta. */
+  micSetMuted?(muted: boolean): Promise<Result>;
   /** Janelas/overlays do sistema que roubam o foco por instantes (não contam como "app em foco"). */
   transient: Set<string>;
 }

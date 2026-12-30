@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { dbusMonitorArgs, createLockParser, watchLinuxLock } = require('../../app/linux-lock.cjs');
 const { autostartFile, desktopEntry, targetExec, isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('../../app/linux-autostart.cjs');
-const { default: win, sendKeysString, psCmd, psStr, parseWinResources } = await import('../src/platform/win.ts');
+const { default: win, sendKeysString, winKeyScript, openPathScript, psCmd, psStr, parseWinResources } = await import('../src/platform/win.ts');
 const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName, iconBases, detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch, parseProcNetDev, readLinuxBattery } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript, parseMacNetstat, parsePmsetBatt } = await import('../src/platform/mac.ts');
 const { parseHotkey, cleanAction, ACTIONS } = await import('../src/actions.ts');
@@ -39,6 +39,28 @@ eq(sendKeysString(...(hk('alt+f4').slice(0, 2) as [string[], any])), '%{F4}', 'a
 eq(sendKeysString(...(hk('enter').slice(0, 2) as [string[], any])), '{ENTER}', 'enter -> {ENTER}');
 eq(sendKeysString(...(hk('ctrl+left').slice(0, 2) as [string[], any])), '^{LEFT}', 'ctrl+left -> ^{LEFT}');
 eq(sendKeysString([], ['char', '['] as any), '{[}', 'caractere especial entre chaves');
+
+console.log('\n== Tecla Windows/Super ("cmd" continua igual)');
+const sup = (t: string) => hk(t).slice(0, 2) as [string[], any];
+eq(hk('win+d')[0], ['super'], 'win -> super'); eq(hk('super+d')[0], ['super'], 'super -> super');
+eq(sendKeysString(...sup('cmd+d')), '^d', 'cmd+d segue Ctrl+D no Windows');
+const wd = winKeyScript(...sup('win+d'));
+check(/keybd_event\(91, 0, 1, 0\).*keybd_event\(68, 0, 0, 0\).*keybd_event\(68, 0, 2, 0\).*keybd_event\(91, 0, 3, 0\)/s.test(wd) && !wd.includes('SendKeys') && !wd.includes('(17,'), 'Win+D: aperta Win, D e solta na ordem inversa', wd);
+check(/\(91, 0, 1, 0\).*\(16, 0, 0, 0\).*\(37, 0, 1, 0\).*\(37, 0, 3, 0\).*\(16, 0, 2, 0\).*\(91, 0, 3, 0\)/s.test(winKeyScript(...sup('win+shift+left'))), 'Win+Shift+←: setas como teclas estendidas');
+check(winKeyScript(...sup('win+f4')).includes('(115, 0, 0, 0)') && winKeyScript(...sup('win+.')).includes('VkKeyScanW([char]46)'), 'F4 pelo código; pontuação pelo layout');
+let w = await capture(() => win.hotkey(...sup('win+d'))); check(w.length === 1 && w[0]!.includes('powershell'), 'Windows: hotkey com Win chama o PowerShell', w.join());
+eq(xdotoolKey(...sup('win+d')), 'super+d', 'xdotool: super+d');
+eq(xdotoolKey(...sup('cmd+d')), 'ctrl+d', 'xdotool: cmd+d segue ctrl+d');
+eq(wtypeKeyArgs(...sup('win+d')), ['-M', 'logo', '-k', 'd', '-m', 'logo'], 'wtype: logo');
+eq(ydotoolKeyArgs(...sup('win+d')), ['125:1', '32:1', '32:0', '125:0'], 'ydotool: KEY_LEFTMETA');
+const refused = await mac.hotkey(...sup('win+d')); check(!refused[0] && /Windows/.test(refused[1]), 'macOS: recusa em vez de virar outro atalho', refused.join());
+
+console.log('\n== Abrir arquivo ou pasta: comando de cada sistema');
+eq(await capture(() => linux.openPath('/tmp/a b.pdf')), ["[dryrun] ['xdg-open', '/tmp/a b.pdf'] "], 'Linux: xdg-open com o caminho como argumento');
+w = await capture(() => mac.openPath('/tmp/a.pdf')); check(w.length === 1 && w[0]!.startsWith("[dryrun] ['open', '--', '/tmp/a.pdf']"), 'macOS: open -- caminho', w.join());
+const hostile = "C:\\x\\a'; calc; [1].pdf", ops = openPathScript(hostile);
+check(!ops.includes('calc') && ops.includes(psStr(hostile)) && ops.includes('UseShellExecute'), 'Windows: caminho por base64, sem interpolar', ops);
+check(ops.includes("[IO.Directory]::Exists($i.FileName)) { $i.FileName = $i.FileName.TrimEnd('\\') + '\\' }") && ops.includes('elseif (-not [IO.File]::Exists($i.FileName)) { throw') && ops.indexOf('TrimEnd') < ops.indexOf('Process]::Start'), 'Windows: pasta vai com barra no fim (não executa a "pasta.bat" vizinha)', ops);
 
 console.log('\n== Linux: atalhos (xdotool, wtype e ydotool)');
 eq(xdotoolKey(...(hk('cmd+c').slice(0, 2) as [string[], any])), 'ctrl+c', 'cmd+c -> ctrl+c');

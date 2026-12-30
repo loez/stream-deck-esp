@@ -16,6 +16,10 @@ import { renderSurfacePreview as renderD200Preview } from './d200/surface.ts';
 import type { D200Event, D200Status } from './d200/types.ts';
 import type { D200Manager } from './d200/manager.ts';
 import { turn } from './dial.ts';
+import { cycleIndex, hasFaces } from './cycle.ts';
+import { finished, isTimer, timerKey, active as timersActive } from './timers.ts';
+import { copyButton, copyPage, pasteButton, pastePage, clipSummary } from './copy.ts';
+import type { Clip } from './copy.ts';
 import { press, lastPressOf } from './press.ts';
 import { renderSurfacePreview } from './n4/surface.ts';
 import type { DeviceEvent, N4Manager, N4Status } from './n4/types.ts';
@@ -145,6 +149,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
   const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
   const sweeps = new WeakMap<http.ServerResponse, () => void>();
+  let clip: Clip | null = null;   // "copiar" botão/página (copy.ts): só na memória
   /** Fundos que um pedido deixou de citar (botão limpo, trocado, página apagada, backup importado...) e que ninguém mais usa, em nenhum perfil ou aparelho: apaga. */
   const bgSweeper = (): (() => void) => {
     const cited = () => new Set(workspaces.all().flatMap((w) => bgFiles(w.store.cfg))), before = cited();
@@ -193,6 +198,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   const pluginVers = (store: Store): Record<string, number> => {
     const o: Record<string, number> = {};
     for (const pg of store.cfg.pages) pg.buttons.forEach((raw, slot) => { const b = viewOf(raw); if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0;
+      if (hasFaces(b.action)) o[`${pg.id}:${slot}`] = cycleIndex(b.action!) + 1;   // "Alternar" com aparência por estado
       if (raw.car) o[`${pg.id}:${slot}`] = (visibleIndex(raw) + 1) * 10_000_000 + (o[`${pg.id}:${slot}`] ?? 0); });   // girar também muda a versão
     return o;
   };
@@ -226,7 +232,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Relógio e Clima (widgets.ts): a cada 15 s confere o que cada botão mostra (relógio: o minuto; clima: leitura nova, com cache de 10 min) e sobe a versão dele se mudou. */
   const wdSeen = new Map<string, string>();
   const widgetTick = async (fast = false) => {   // fast: só o "Tocando agora" (a cada 3 s); o normal cuida do relógio e do clima
-    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [], kinds = new Set<string>(), mine = (a: any) => a?.type === 'widget' && (String(a.kind) === 'nowplaying') === fast;
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = [], kinds = new Set<string>(), mine = (a: any) => a?.type === 'widget' && !isTimer(a) && (String(a.kind) === 'nowplaying') === fast;
     for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { for (const x of itemsOf(b)) if (mine(x.action)) kinds.add(String(x.action!.kind)); const a = viewOf(b).action; if (mine(a)) slots.push({ store, pid: pg.id, slot, kind: String(a!.kind) }); });
     if (!kinds.size) { if (!fast) wdSeen.clear(); return; }
     for (const kind of kinds) await widgetRefresh(kind).catch(() => {});
@@ -240,6 +246,22 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     for (const store of changed) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void widgetTick(); }, 15_000).unref(); setTimeout(() => { void widgetTick(); }, 1500).unref(); setInterval(() => { void widgetTick(true); }, 3000).unref(); }
+  /** Cronômetro/contagem (timers.ts): redesenha, no máximo uma vez por segundo, só os botões de tempo que o aparelho mostra e que mudaram; avisa quando uma contagem termina
+   *  (mesmo fora da tela). Não sobe cfg.rev: a placa, o N4, o D200 e a prévia acompanham a versão de cada botão. */
+  const tmSeen = new Map<string, string>(); let tmBusy = false;
+  const timerTick = (force = false) => {
+    for (const x of finished(Date.now(), (t) => workspaces.hasTimer(t))) if (x.sound) void platform.alert?.(tr('A contagem regressiva terminou')).catch(() => {});
+    if (!force && !timersActive() && !tmBusy) return;
+    tmBusy = timersActive();
+    for (const { store } of workspaces.all()) for (const pg of [store.getPage(store.cfg.current), store.dockPage()]) pg?.buttons.forEach((b, slot) => {
+      const a = viewOf(b).action; if (!isTimer(a)) return;
+      const k = `${store.file}:${pg.id}:${slot}`, key = timerKey(a!);
+      if (tmSeen.get(k) === key) return;
+      tmSeen.set(k, key); resVer.set(`${pg.id}:${slot}`, (resVer.get(`${pg.id}:${slot}`) ?? 0) + 1); store.bumpSlot(pg.id, slot);
+    });
+  };
+  if (!process.env.DECK_NORES) { setInterval(() => timerTick(), 200).unref(); hooks.timerKick = () => timerTick(true); }
+  else hooks.timerKick = () => timerTick(true);
   /** Notificações do navegador (notify.ts): a cada novidade, o botão "Notificações" e a página de histórico (se for a atual) redesenham na hora. */
   setNotifListener(() => {
     for (const { store } of workspaces.all()) {
@@ -256,9 +278,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Botões com estado (luz do Home Assistant, mudo): a cada 4 s relê o estado dos botões da página atual e, se mudou, redesenha só esses botões. Também roda ~1 s depois de qualquer toque. */
   const stateTick = async () => {
     const shown = workspaces.all().flatMap(({ store }) => [store.getPage(store.cfg.current), store.dockPage()].flatMap((pg) => (pg ? [{ store, pg }] : [])));   // a página atual e a barra fixa de cada aparelho
-    const changed = await stateRefresh(shown.flatMap(({ pg }) => pg.buttons.map((b) => b.action)).filter((x): x is NonNullable<typeof x> => !!x));
+    const changed = await stateRefresh(shown.flatMap(({ pg }) => pg.buttons.map((b) => viewOf(b).action)).filter((x): x is NonNullable<typeof x> => !!x));
     if (!changed.size) return;
-    for (const { store, pg } of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(b.action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
+    for (const { store, pg } of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(viewOf(b).action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
     for (const store of new Set(shown.map((x) => x.store))) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void stateTick(); }, 4000).unref(); setTimeout(() => { void stateTick(); }, 2000).unref(); hooks.stateKick = () => { setTimeout(() => { void stateTick(); }, 900).unref(); }; }
@@ -372,10 +394,12 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (!localOnly(req, res)) return;
         if (p === '/' || p === '/index.html') return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), 'text/html');
         if (p === '/api/i18n') return send(res, 200, { lang: getLang(), auto: espStore.settings.lang === undefined, langs: LANG_NAMES, dict: dictFor() });   // dicionário da página (auto: idioma ainda não escolhido)
+        if (p === '/api/copy') { if (!localOnly(req, res)) return; return send(res, 200, { clip: clipSummary(clip) }); }
         if (p === '/api/config') return send(res, 200, { ...store.cfg, ops: PAGE_OPS, modes: MULTI_MODES });
         if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
         if (p === '/bg.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'bg.js')), 'text/javascript');
         if (p === '/d200.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'd200.js')), 'text/javascript');
+        if (p === '/copy.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'copy.js')), 'text/javascript');
         if (p === '/car.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'car.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
         if (p === '/api/devices') {
@@ -452,7 +476,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           return send(res, 200, await (store.knobs ? renderSurfacePreview : store.layout ? renderD200Preview : renderPreview)(from, k[0], k[1]), 'image/png');
         }
         if (p === '/api/profiles') return send(res, 200, { active: profiles.active.id, board: boardKey(store.settings.screen), profiles: profiles.list(), notice: profiles.notice });
-        if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
+        if (p === '/api/settings') return send(res, 200, { ...store.settings, os: platform.id, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
           ...(store.layout ? { lang: espStore.settings.lang, model: store.layout.model, layout: store.layout, ...(store.knobs ? { ctl: CTL } : {}), ...ws.display!.get() } : {}) });   // grade e fonte atuais + geometria resultante
         if (p === '/api/fit') return send(res, 200, fitLabel(slice(url.searchParams.get('text') ?? '', 0, 200), false, store.geom));   // como o texto ficará na placa
         return send(res, 404, { erro: 'não encontrado' });
@@ -755,6 +779,30 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           store.cfg.pages.push(page); store.cfg.rev++; store.save(); if (apps) focus?.refresh();
           return send(res, 200, { ok: true, id: page.id, placed, bound: !!apps, unbound });
         }
+        if (p === '/api/copy') {   // copia um botão ({pid, slot}) ou uma página ({pid}) para a área de transferência do servidor
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const r = d?.slot === undefined ? copyPage(store, Number(d?.pid)) : copyButton(store, Number(d.pid), Number(d.slot));
+          if ('erro' in r) return send(res, r.code, { erro: r.erro });
+          clip = r; return send(res, 200, { ok: true, clip: clipSummary(clip) });
+        }
+        if (p === '/api/paste') {   // cola o botão em {pid, slot} (destino ocupado: só com replace) ou a página copiada como página nova
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const src = d?.from ? copyButton(store, Number(d.from.pid), Number(d.from.slot)) : clip;   // from: duplicar um botão sem mexer no que foi copiado
+          if (!src) return send(res, 400, { erro: 'nada foi copiado ainda' });
+          if ('erro' in src) return send(res, src.code, { erro: src.erro });
+          const r = d.slot === undefined ? pastePage(store, src) : pasteButton(store, src, Number(d.pid), Number(d.slot), d.replace === true);
+          if ('erro' in r) return send(res, r.code, { erro: r.erro, ...(r.cheio ? { cheio: true } : {}) });
+          return send(res, 200, r);
+        }
+        if (p === '/api/page/duplicate') {   // duplica uma página das abas (sem mexer na área de transferência)
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const c = copyPage(store, Number(d?.pid)); if ('erro' in c) return send(res, c.code, { erro: c.erro });
+          const r = pastePage(store, c, Number(d.pid)); if ('erro' in r) return send(res, r.code, { erro: r.erro });
+          return send(res, 200, r);
+        }
         if (p === '/api/page') {   // nova página; o último botão já vem como "Início" para nunca ficar preso nela
           let name: string;
           try { const d = await readJson(req, 10_000); name = slice(strip(pyStr('name' in d ? d.name : '')), 0, PAGE_NAME_MAX); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
@@ -808,6 +856,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             if (d.uuid && d.reload) host.reloadPlugin(String(d.uuid), 'recarregado (manual)');
             return send(res, 200, { ok: true, ...host.devInfo() });
           } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
+        }
+        if (p === '/api/pick') {   // "Abrir arquivo ou pasta": seletor nativo (ação explícita do usuário); devolve o caminho, não abre nada
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (d?.kind !== 'file' && d?.kind !== 'folder') return send(res, 400, { erro: 'pedido inválido' });
+          if (process.env.DECK_DRYRUN) return send(res, 200, { path: '' });
+          return send(res, 200, { path: await platform.pickPath(d.kind === 'file' ? 'file' : 'dir') });
         }
         if (p === '/api/plugins/pick') {   // abre o seletor nativo de pasta/arquivo (ação explícita do usuário) e devolve o caminho escolhido
           let kind = 'folder'; try { kind = String((await readJson(req, 1000)).kind ?? 'folder'); } catch { /* padrão */ }
@@ -957,6 +1012,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         const pos = 'labelPos' in d ? (d.labelPos === 'top' ? 'top' as const : undefined) : b.labelPos;   // título em cima; ausente = embaixo
         let lbl = strip(slice(pyStr('label' in d ? d.label : b.label), 0, LABEL_MAX));
         let incoming = 'action' in d ? d.action : b.action;
+        if (isTimer(incoming) && isTimer(was) && incoming.kind === was!.kind && !incoming.tid) incoming = { ...incoming, tid: was!.tid };   // editar o botão não perde o que está contando
         // plugin já atribuído: a página não é dona das configurações dele (a tela do plugin as grava): mantém o que está salvo
         if (incoming?.type === 'plugin' && was?.type === 'plugin' && incoming.actionid === was.actionid) { const { showText: _drop, ...keep } = was; incoming = { ...keep, ...(incoming.showText === true ? { showText: true } : {}) }; }   // só "mostrar texto" vem da página
         const kind = store.knobs ? controlOf(i).kind : store.layout ? 'key' as const : undefined, actx = kind ? { kind } : undefined;   // knob, faixa etc. aceitam ações diferentes
@@ -976,6 +1032,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           }
           fp.name = name; act.page = fp.id;
         }
+        if (b.action && isDeepStrictEqual(act, b.action)) act = b.action;   // ação igual: o mesmo objeto (o "Alternar" não volta ao 1º passo ao salvar título ou cor)
         if (store.knobs && lbl === b.label && staleDefaultName(i, b, act)) lbl = '';   // "Volume" não fica num knob que virou outra coisa
         let alt = 'alt' in d ? d.alt : (b.alt ?? null);   // ação ao segurar (opcional)
         try { alt = cleanAction(alt, false, actx); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }

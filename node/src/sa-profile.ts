@@ -1,6 +1,7 @@
 // Perfil autônomo: o que a placa guarda na flash para funcionar sem o PC (docs/MODO-AUTONOMO.md).
 // Montado a partir da página escolhida em standalone.ts: geometria, botões (imagem pronta + descritor de execução `ex` só para o que a placa consegue fazer sozinha) e ícones do clima.
 // ATENÇÃO: o perfil leva segredos (tokens, senhas de MQTT): só sai em GET /api/sa (token da placa ou cabo), nunca em /api/deck.
+import { isTimer } from './timers.ts';
 import crypto from 'node:crypto';
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
@@ -71,7 +72,7 @@ export function buildProfile(store: Store): SaProfile | null {
     const o: SaTile = { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.text, fs: f.fs, img: bt.imgrev };
     const bw = boardWidget(a);
     if (bw) o.wd = bw;
-    else if (a?.type === 'widget' && a.kind !== 'nowplaying' && a.kind !== 'notifications') o.wd = String(a.kind);   // "Tocando agora" precisa do computador: na placa sozinha o botão fica sem imagem própria
+    else if (a?.type === 'widget' && a.kind !== 'nowplaying' && a.kind !== 'notifications' && !isTimer(a)) o.wd = String(a.kind);   // "Tocando agora" precisa do computador: na placa sozinha o botão fica sem imagem própria
     else if (a && OFFLINE_TYPES.includes(a.type)) { const ex: Record<string, unknown> = { k: a.type }; for (const k of EX_FIELDS[a.type]!) if (a[k] !== undefined && a[k] !== '' && a[k] !== false) ex[k] = a[k]; o.ex = ex; }
     const baked = o.wd ? null : bakedTitle(itemStore(store, pg.id, t.slot, 0), pg.id, t.slot, tb);   // título em cima: já vem na imagem. Botões que a própria placa desenha (wd) continuam com o nome embaixo
     if (baked) { o.label = ''; o.img = (crypto.createHash('sha1').update(`${bt.imgrev}|${baked.fs}|${baked.text}`).digest().readUInt32BE(0) & 0x7fffffff) || 1; }   // texto novo = imagem nova
@@ -103,5 +104,5 @@ export function offlineReport(store: Store): { slot: number; label: string; ok: 
   const s = getStandalone(), pg = s.page === null ? null : store.getPage(s.page); if (!pg) return [];
   const pageName = (id: number) => store.getPage(id)?.name;
   return store.tiles(pg.id).map((t) => { const bt = pg.buttons[t.slot]!, a = bt.action as Record<string, any> | null, f = labelFit(bt, pageName, store.tileBox(t.c, t.r));
-    return { slot: t.slot, label: f.text.replace(/\n/g, ' ') || (a?.type ?? ''), kind: String(a?.type ?? ''), ok: !!a && (boardWidget(a) !== null || (a.type === 'widget' && a.kind !== 'nowplaying' && a.kind !== 'notifications') || OFFLINE_TYPES.includes(a.type)) }; }).filter((x) => x.kind);
+    return { slot: t.slot, label: f.text.replace(/\n/g, ' ') || (a?.type ?? ''), kind: String(a?.type ?? ''), ok: !!a && (boardWidget(a) !== null || (a.type === 'widget' && a.kind !== 'nowplaying' && a.kind !== 'notifications' && !isTimer(a)) || OFFLINE_TYPES.includes(a.type)) }; }).filter((x) => x.kind);
 }

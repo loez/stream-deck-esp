@@ -22,9 +22,12 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 | Anúncio mDNS para a placa | `dns-sd` (no app) | `bonjour-service` (JS, no servidor) | `bonjour-service` (JS, no servidor) |
 | Monitor de recursos: GPU, rede e bateria do computador (CPU, RAM e disco vêm do Node) | `ioreg`, `netstat`, `pmset` | contadores do Windows, `Get-NetAdapterStatistics`, `Win32_Battery` (PowerShell) | `nvidia-smi` ou `/sys/class/drm` (AMD), `/proc/net/dev`, `/sys/class/power_supply` |
 | Bateria, brilho e apagar a tela **da placa** | igual | igual | igual |
+| [Abrir arquivo ou pasta](COMANDOS.md#ação-abrir-arquivo-ou-pasta) | `open` | `ShellExecute` (PowerShell) | `xdg-open` |
 | [Executar comando](COMANDOS.md) | shell de login (`-lc`) | `cmd.exe` (`.ps1` pelo PowerShell) | shell de login (`-lc`) |
 
 **"Cmd" vira Ctrl** fora do Mac (`cmd+c` copia nos três). `option` vira Alt.
+
+**Tecla Windows / Super** (Windows e Linux): é o modificador `win` (ou `super`), diferente de `cmd`; `win+d` envia Win+D. Como o sistema costuma tomar esses atalhos antes de chegarem à página, aperte só a outra tecla e marque "com a tecla Windows" (ou "Super"). Atalhos gravados com essa tecla em versões anteriores ficaram salvos como `cmd` e continuam enviando Ctrl (não dá para distingui-los dos atalhos vindos de um Mac): grave-os de novo. O macOS não tem essa tecla e recusa o atalho com um aviso. O Windows ignora Win+L e Ctrl+Alt+Del enviados por programas. Versões anteriores do app não entendem `win` num backup.
 
 ## O que instalar
 - **Windows:** nada (PowerShell 5.1 já vem no sistema). O firewall pergunta uma vez se o app pode usar a rede privada: permita (a placa precisa).
@@ -77,6 +80,7 @@ Com o app de desktop no macOS, no Windows ou no Linux (no Linux, via `dbus-monit
 | Brilho + / - | códigos de tecla 144/145 — só telas internas/Apple; **monitor externo (ex.: Mac mini) não responde** | `brightnessctl` — só com tela interna | WMI — só tela interna |
 | Tocando agora (capa/título) | Spotify/Music — **validado** | `playerctl` — **validado** (capa por URL http/file) | sessões de mídia do Windows (SMTC, via PowerShell/WinRT): Spotify, navegador, Groove, VLC… — o CI confere que a API responde e o parser (acentos/emoji/capa embutida); **a leitura de uma faixa real não foi provada** (o runner não cria sessão de mídia) |
 | Botão Mudo com estado | `output muted` — validado | `pactl get-sink-mute` — validado | `IAudioEndpointVolume.GetMute` — compila e responde no CI (sem placa de som: null); efeito real não medido |
+| Mudo do microfone (com estado) | usa o mudo do aparelho; sem ele, zera o **volume de entrada** e restaura o anterior, só quando o zero é silêncio; senão avisa que não dá. Conferido num headset USB que ainda capta no zero (recusa); os outros dois casos só com simulação | mudo de verdade na fonte padrão (`pactl set-source-mute`, ou `wpctl`) — validado no Docker com PulseAudio real e microfone virtual (`test/linux-mic.ts`) | Core Audio, captura padrão dos papéis console e comunicação — **não validado em máquina real** |
 
 Rodar a validação do Linux na sua máquina (precisa do Docker): `cd node && bash test/linux/rodar-docker.sh`.
 
