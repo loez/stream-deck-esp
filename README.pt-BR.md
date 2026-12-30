@@ -32,7 +32,7 @@ Além das placas ESP32, o mesmo app controla o **MiraBox N4 Pro**, um deck USB c
 - **Faixa touch** com 4 trechos (mostram o estado dos knobs ou viram botões) e deslizar para trocar de página.
 - **4 knobs** com LED: volume do sistema ou do Spotify/Apple Music (macOS), brilho, linha do tempo, ações por sentido, troca de página, plugins.
 - **Fundo** com imagem, GIF ou vídeo (MP4 H.264 ou WebM, até 20 s) como uma imagem só atrás das teclas e da faixa, com recorte na própria página ([detalhes](docs/N4PRO.md#fundo-imagem-gif-ou-vídeo)).
-- Apaga quando o computador dorme ou a tela é bloqueada.
+- Apaga quando o computador dorme ou a tela é bloqueada; no bloqueio, pode mostrar um [screensaver](docs/PLATAFORMAS.md#com-o-computador-bloqueado-apagar-ou-screensaver) (porta-retrato com relógio).
 
 Testado só no macOS. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.4.0 ([como usar](docs/INSTALAR.md#mirabox-n4-pro)). Uso completo e referências: [docs/N4PRO.md](docs/N4PRO.md).
 
@@ -40,7 +40,7 @@ Testado só no macOS. Vem nos pacotes das [Releases](https://github.com/loez/str
 O mesmo app também controla o **Ulanzi D200H** (e, em princípio, o D200) pelo cabo USB, sem o Ulanzi Studio. Pode funcionar junto com a placa ESP e o N4, cada um com as suas páginas e perfis.
 - **13 teclas e uma janela larga**, todas com imagem, ação ao tocar e ação ao segurar.
 - Páginas, pastas, widgets, perfis por app e backup, como nos outros aparelhos. Botões de plugin são aceitos; ações que só funcionam em knob ficam escondidas, porque o aparelho não tem knobs.
-- Brilho e repouso ajustados na página de configuração; tela apagada quando o computador dorme ou é bloqueado.
+- Brilho e repouso ajustados na página de configuração; tela apagada quando o computador dorme ou é bloqueado (ou screensaver no bloqueio, também nas placas ESP).
 
 **Testado até aqui:** no **macOS**, teclas, imagens, barra fixa, carrossel e uso básico num único D200H (firmware 5.3.6), com o app empacotado abrindo e conectando; no **Linux (Manjaro / KDE Plasma Wayland)**, testado por um colaborador num **D200**: regra udev, app empacotado (incluindo início automático minimizado), 13 teclas, janela larga (458×196), barra fixa (linha inteira e só as 3 teclas), carrossel, monitor de recursos (CPU, GPU, RAM, disco e rede), plugins nativos (inclusive imagem larga mantendo proporção). Disco, rede e a proporção dos ícones ainda não saíram numa Release (estão só no código da `main`). Também testados: atalhos/app em foco no Wayland (`ydotool` e `kdotool`), temas de ícones e bloqueio de tela via D-Bus. **Ainda não testado no aparelho:** suspensão do computador, uso prolongado, Windows, bateria no monitor de recursos (testado em desktop) e outros ambientes Linux além de KDE Plasma Wayland. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.6.0. Com o nosso app fechado, o aparelho volta à tela dele. Como usar e referências: [docs/D200.md](docs/D200.md).
 

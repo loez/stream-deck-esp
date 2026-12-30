@@ -32,7 +32,7 @@ Besides the ESP32 boards, the same app drives the **MiraBox N4 Pro**, a commerci
 - **Touch strip** with 4 zones (they show the knobs' state or act as buttons) and swipe to change page.
 - **4 knobs** with LEDs: system or Spotify/Apple Music volume (macOS), brightness, timeline, per-direction actions, page switching, plugins.
 - **Background** with an image, GIF or video (MP4 H.264 or WebM, up to 20 s) as a single picture behind keys and strip, cropped on the page itself ([details](docs/en/N4PRO.md#background-image-gif-or-video)).
-- Turns off when the computer sleeps or the screen is locked.
+- Turns off when the computer sleeps or the screen is locked; on lock it can show a [screensaver](docs/en/PLATFORMS.md#while-the-computer-is-locked-turn-off-or-screensaver) instead (photo frame with clock).
 
 Tested on macOS only. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.4.0 on ([how to use](docs/en/INSTALL.md#mirabox-n4-pro)). Full usage and references: [docs/en/N4PRO.md](docs/en/N4PRO.md).
 
@@ -40,7 +40,7 @@ Tested on macOS only. It ships in the [Releases](https://github.com/loez/stream-
 The same app also drives the **Ulanzi D200H** (and, in principle, the D200) over the USB cable, without Ulanzi Studio. It can run together with the ESP board and the N4, each with its own pages and profiles.
 - **13 keys and one wide window**, all with image, tap action and hold action.
 - Pages, folders, widgets, per-app profiles and backup, like the other devices. Plugin buttons are supported; actions that only work on knobs are hidden, since the device has none.
-- Brightness and sleep set on the configuration page; screen off when the computer sleeps or is locked.
+- Brightness and sleep set on the configuration page; screen off when the computer sleeps or is locked (or a screensaver on lock, on ESP boards too).
 
 **Tested so far:** on **macOS**, keys, images, fixed bar, carousel and basic use on a single D200H (firmware 5.3.6), with the packaged app opening and connecting; on **Linux (Manjaro / KDE Plasma Wayland)**, tested by a contributor on a **D200**: the udev rule, packaged app (including minimized XDG autostart), 13 keys, wide window (458×196), fixed bar (full row and 3 keys only), carousel, resource monitor (CPU, GPU, RAM, disk and network), native plugins (including wide images preserving aspect ratio). Disk, network and the icon proportions are not in a Release yet (only in the `main` source). Also tested: Wayland shortcuts/focused-app switching (`ydotool` and `kdotool`), active icon themes and D-Bus screen lock. **Not yet tested on the device:** computer sleep/resume, long-running use, Windows, battery in the resource monitor (tested on a desktop PC) and Linux desktops other than KDE Plasma Wayland. It ships in the [Releases](https://github.com/loez/stream-deck-esp/releases) packages from v1.6.0 on. With our app closed, the device goes back to its own screen. How to use it and references: [docs/en/D200.md](docs/en/D200.md).
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Runtime } from './runtime.ts';
 import { VirtualDevice } from './mock.ts';
 import { openN4 } from './driver.ts';
+import { getSaver } from '../screensaver.ts';
 import { loadHidBackend, findN4, BusyError } from './hid.ts';
 import { tr } from '../i18n.ts';
 import type { Workspaces } from '../workspaces.ts';
@@ -25,7 +26,7 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
   let enabled = true;
   try { enabled = (JSON.parse(fs.readFileSync(prefFile, 'utf8')) as { enabled?: unknown }).enabled !== false; } catch { /* padrão: ligado */ }
   let device: DeckDevice | null = null, runtime: Runtime | null = null, serial: string | undefined;
-  let suspended = false;   // dormindo ou com a tela bloqueada: aparelho apagado e solto
+  let suspended = false;   // dormindo, ou bloqueado no modo "apagar": aparelho apagado e solto
   const off = { sleep: false, lock: false };   // cada motivo liga e desliga o seu: acordar ainda bloqueado continua apagado
   let plugged = false;
   let state: N4State = 'off', error: string | null = null, stopped = false;
@@ -43,6 +44,7 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
       device = null; runtime = null; void r.stop(); set(enabled && !stopped ? 'searching' : 'off');
       console.log('[n4] aparelho desconectado');
     });
+    if (off.lock) r.setLocked(true);   // screensaver: não pisca o conteúdo normal
     r.start();
     console.log(`[n4] conectado: ${d.info.model} ${d.info.serial}`);
   };
@@ -109,7 +111,8 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
     stop: async () => { stopped = true; await turnOff(); await closing; },
     setSuspended: (why, value) => {
       off[why] = value;
-      const on = off.sleep || off.lock;
+      const on = off.sleep || (off.lock && getSaver('n4').mode !== 'screensaver');
+      if (why === 'lock') runtime?.setLocked(value);
       if (on === suspended) return;
       suspended = on; lastScan = 0;
       if (on) closing = Promise.resolve(scanning).then(detach).then(() => { if (state === 'connected') set('searching'); });   // fechar apaga LEDs e telas

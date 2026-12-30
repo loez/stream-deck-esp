@@ -902,7 +902,6 @@ export const EN: Record<string, string> = {
   "A chave de acesso foi entregue a {ip}. Se não é a sua placa, clique em Revogar acesso.": "The access key was delivered to {ip}. If that is not your board, click Revoke access.",
   "Incluir tokens e senhas (Home Assistant, MQTT, cabeçalhos, plugins)": "Include tokens and passwords (Home Assistant, MQTT, headers, plugins)",
   "Sem esta opção os tokens e senhas ficam de fora: depois de importar, é preciso digitá-los de novo. O endereço e o corpo do webhook e o texto de \"Digitar texto\" vão no arquivo mesmo assim (o endereço de um webhook do Home Assistant funciona como senha): confira antes de compartilhar. Guarde o arquivo com cuidado se incluir os segredos.": "Without this option tokens and passwords are left out: after importing you have to type them again. The webhook address and body and the \"Type text\" text are saved in the file anyway (a Home Assistant webhook address works like a password): check before sharing. Keep the file safe if you include the secrets.",
-  "Ligado (padrão), os toques não fazem nada enquanto a tela está bloqueada, como no N4 Pro e no D200. A tela da placa continua acesa. Desligue se você usa a placa com o computador bloqueado.": "On (default), taps do nothing while the screen is locked, as on the N4 Pro and the D200. The board screen stays on. Turn it off if you use the board while the computer is locked.",
   "Atualize o firmware da placa: a versão instalada não baixa o modo autônomo quando a imagem de um botão passa de 64 KB (botões juntados grandes).": "Update the board firmware: the installed version does not download standalone mode when a button image is over 64 KB (large merged buttons).",
   // carrossel
   "Carrossel": "Carousel",
@@ -955,6 +954,25 @@ export const EN: Record<string, string> = {
   "item do carrossel inexistente": "no such carousel item",
   "este botão não aceita carrossel": "this button does not take a carousel",
   "não deu para guardar as configurações dos plugins: o perfil não foi apagado": "could not save the plugin settings: the profile was not deleted",
+  "Adicionar imagens…": "Add images…",
+  "Trocar de imagem a cada": "Change image every",
+  "Apagar depois de": "Turn off after",
+  "Ao bloquear o computador": "When the computer is locked",
+  "Brilho bloqueado": "Brightness while locked",
+  "Tirar esta imagem": "Remove this image",
+  "{n} min": "{n} min",
+  "(padrão)": "(default)",
+  "data": "date",
+  "Imagens em rodízio, com relógio e o aviso \"Bloqueado\". Nenhuma tecla, toque ou knob executa nada, e nomes e avisos dos botões não aparecem. Sem imagem, vale o desenho padrão.": "Images in rotation, with a clock and a \"Locked\" notice. No key, touch or knob does anything, and button names and alerts are not shown. With no image, the default design is used.",
+  "relógio": "clock",
+  "Ligado (padrão), os toques não fazem nada enquanto a tela está bloqueada, como no N4 Pro e no D200. Desligue se você usa a placa com o computador bloqueado.": "On (default), touches do nothing while the screen is locked, as on the N4 Pro and D200. Turn it off if you use the board with the computer locked.",
+  "{n} s": "{n} s",
+  "Prévia do screensaver": "Screensaver preview",
+  "Manter a tela como está": "Keep the screen as it is",
+  "Apagar a tela": "Turn the screen off",
+  "Screensaver (porta-retrato)": "Screensaver (photo frame)",
+  "Bloqueado": "Locked",
+  "máximo de 12 imagens": "at most 12 images",
 };
 
 export const EN_PATTERNS: [string, string][] = [

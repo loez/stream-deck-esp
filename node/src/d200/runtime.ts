@@ -13,6 +13,8 @@ import { d200Slot } from '../layout.ts';
 import { holdButton } from '../items.ts';
 import type { Button } from '../config.ts';
 import { renderSurface } from './surface.ts';
+import { getSaver, saverFrame, composeSaver, cut, d200Rect, D200_VIEW } from '../screensaver.ts';
+import type { SaverFrame, SaverPrefs } from '../screensaver.ts';
 import type { Toast } from './surface.ts';
 import type { Workspace } from '../workspaces.ts';
 import type { PluginApi, Timers } from '../n4/types.ts';
@@ -46,6 +48,9 @@ export class Runtime {
   private lastInput = 0;
   private asleep = false;
   private locked = false;
+  private lockedAt = 0;
+  private saverKey = '';
+  private saverLight = -1;
 
   constructor(ws: Workspace, device: D200Device, opts: RuntimeOpts) {
     this.ws = ws; this.device = device; this.opts = opts;
@@ -82,12 +87,44 @@ export class Runtime {
     }
   }
 
-  /** Computador bloqueado: apaga SEM soltar o aparelho (solto, ele acende a tela dele com o teclado próprio) e ignora as teclas, sem acordar. */
+  /** Computador bloqueado: apaga SEM soltar o aparelho (solto, ele acende a tela dele com o teclado próprio), ou mostra o screensaver; as teclas são ignoradas, sem acordar. */
   setLocked(on: boolean): void {
     if (on === this.locked) return;
     this.locked = on;
-    if (on) { this.releaseAll(); this.sleep(); }
-    else { this.lastInput = this.now(); this.wake(); }
+    this.saverKey = ''; this.saverLight = -1;
+    if (on) { this.lockedAt = this.now(); this.releaseAll(); this.toasts.clear(); this.lockedTick(); }
+    else { this.lastInput = this.now(); this.hashes.clear(); this.wake(); }   // tudo é reenviado: nenhuma tecla fica com a imagem do screensaver
+  }
+
+  private lockedTick(): void {
+    const p = getSaver('d200'), f = saverFrame(p, this.lockedAt, this.now());
+    if (p.mode !== 'screensaver' || f.expired) { if (!this.asleep) this.sleep(); return; }
+    if (!this.running || this.job || this.now() < this.retryAt) return;
+    if (f.key === this.saverKey && p.brightness === this.saverLight && !this.asleep) return;
+    const job: Promise<void> = this.saverPaint(p, f).catch((e) => {
+      this.hashes.clear(); this.saverKey = ''; this.retryAt = this.now() + RETRY_MS; console.error('[d200] screensaver', e instanceof Error ? e.message : e);
+    }).finally(() => {
+      if (this.job === job) this.job = null;
+      if (!this.locked && this.running) { this.hashes.clear(); this.dirty = true; this.track(this.device.setBrightness(this.ws.display!.get().brightness)); }   // desbloqueou no meio: redesenha por cima
+    });
+    this.job = job;
+  }
+
+  private async saverPaint(p: SaverPrefs, f: SaverFrame): Promise<void> {
+    this.saverKey = f.key;
+    const scene = await composeSaver('d200', D200_VIEW.w, D200_VIEW.h, p, f), out: { i: number; rgba: Rgba; hash: string }[] = [];
+    for (let i = 0; i < D200_TILES; i++) {
+      const cv = cut(scene, d200Rect(i)), rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data };
+      const hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
+      if (this.hashes.get(i) !== hash) out.push({ i, rgba, hash });
+    }
+    if (!this.running || !this.locked) return;
+    for (const x of out) { if (!this.locked) return; await this.device.setImage(x.i, x.rgba); }
+    if (!this.locked) return;
+    if (p.brightness !== this.saverLight) { this.saverLight = p.brightness; await this.device.setBrightness(p.brightness); }
+    if (this.asleep) { this.asleep = false; await this.device.wake(); }   // as imagens já trocadas: o driver as envia antes de acender
+    else if (out.length) await this.device.commit();
+    for (const x of out) this.hashes.set(x.i, x.hash);
   }
 
   // ---------- entradas ----------
@@ -159,7 +196,8 @@ export class Runtime {
 
   // ---------- saída ----------
   private tick(): void {
-    if (!this.running || this.locked) return;
+    if (!this.running) return;
+    if (this.locked) { this.lockedTick(); return; }
     const now = this.now(), disp = this.ws.display!.get(), dkey = `${disp.brightness}:${disp.sleepMin}`;
     if (dkey !== this.lastDisplay) {
       const first = !this.lastDisplay; this.lastDisplay = dkey;
@@ -218,7 +256,7 @@ export class Runtime {
       const hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
       if (this.hashes.get(v.i) !== hash) out.push({ i: v.i, rgba, hash });
     }
-    if (!this.running || this.asleep || !out.length) { if (this.asleep) this.dirty = true; return; }
+    if (!this.running || this.asleep || this.locked || !out.length) { if (this.asleep) this.dirty = true; return; }
     for (const x of out) await this.device.setImage(x.i, x.rgba);
     await this.device.commit();
     for (const x of out) this.hashes.set(x.i, x.hash);
