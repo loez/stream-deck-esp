@@ -7,11 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomInt, randomUUID } from 'node:crypto';
 import { UPLOADS } from './env.ts';
-import { MAX_PAGES, PAGE_NAME_MAX, STRIDE, emptyButton } from './config.ts';
+import { MAX_PAGES, MAX_SLOTS, PAGE_NAME_MAX, STRIDE, emptyButton } from './config.ts';
 import type { Action, Button, Page, Store } from './config.ts';
 import { cleanAction, ValueError } from './actions.ts';
 import { isTimer, newTid } from './timers.ts';
-import { CAR_TYPES, carAllowed, itemsOf } from './items.ts';
+import { CAR_TYPES, carAllowed, itemsOf, walkActions } from './items.ts';
 import { applyDefaultControls, controlOf } from './layout.ts';
 import type { ControlKind } from './layout.ts';
 import { invalidateRaw } from './render.ts';
@@ -31,16 +31,6 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const kindOf = (store: Store, slot: number): ControlKind => (store.knobs ? controlOf(slot).kind : 'key');
 const face = (k: ControlKind): string => (k === 'zone' || k === 'dialPress' ? 'key' : k);
 export const filled = (b: Button): boolean => !!(b.action || b.alt || b.image || (b.label && b.label.trim()) || b.color || b.bg);
-
-/** Todas as ações de um botão, inclusive as de dentro de sequências, giro, carrossel e "ao segurar". */
-function walkActions(b: Button, fn: (a: Action) => void): void {
-  const walk = (v: unknown): void => {
-    if (!v || typeof v !== 'object') return;
-    if (typeof (v as Action).type === 'string') fn(v as Action);
-    if ((v as Action).type !== 'plugin') for (const x of Object.values(v)) walk(x);   // dentro das configurações de plugin não se mexe
-  };
-  walk(b.action); walk(b.alt); for (const x of b.car?.extra ?? []) walk(x.action);
-}
 
 // ---------- copiar ----------
 function folderPages(store: Store, buttons: Button[], seen: Set<number> = new Set()): Page[] {
@@ -128,23 +118,26 @@ function installPages(store: Store, clip: Clip, roots: Page[], loose: { b: Butto
       else if (!sameStore || !store.getPage(Number(a.page))) { a.page = 0; notes.add('um botão “ir para página” apontava para uma página que não existe aqui: escolha o destino'); }
     }
   });
-  const max = store.pageLen;
   pages.forEach((pg, k) => {
+    // placa ESP: a página guarda mais botões do que a grade mostra (grade reduzida); eles vão junto
+    const max = store.layout ? store.pageLen : Math.max(store.pageLen, Math.min(pg.buttons.length, MAX_SLOTS));
     const old = pg.id; pg.id = map.get(old)!;
     if (k >= roots.length) pg.parent = map.get(pg.parent!) ?? loose[0]?.pid ?? pg.parent;
     delete pg.apps; if (pg.bg?.file && !keepFile(pg.bg.file, clip.files)) delete pg.bg;
     const next: Button[] = Array.from({ length: max }, emptyButton);
-    let hidden = 0;
+    let hidden = 0, lost = 0;
     pg.buttons.forEach((src, slot) => {
       if (!filled(src)) return;
-      if (slot >= max || (store.layout && !store.validSlot(slot))) { hidden++; return; }
+      if (slot >= max || (store.layout && !store.validSlot(slot))) { lost++; return; }
       const b = adapt(src, kindFrom(slot), store, slot, notes);
       if ('why' in b) { notes.add(b.why); return; }
-      if (b.span) { if (store.layout || (slot % STRIDE) + b.span.c > store.geom.cols || Math.floor(slot / STRIDE) + b.span.r > store.geom.rows) delete b.span; }
+      const col = slot % STRIDE, row = Math.floor(slot / STRIDE), off = !store.layout && (col >= store.geom.cols || row >= store.geom.rows);   // fora da grade atual: guardado como está
+      if (b.span) { if (store.layout || (!off && (col + b.span.c > store.geom.cols || row + b.span.r > store.geom.rows))) delete b.span; }
       retarget(b); freshIds(b); writeImages(b, clip.files, pg.id, slot); touch(b); next[slot] = b;
-      if (!store.layout && slot >= store.slots) hidden++;
+      if (off) hidden++;
     });
     if (hidden) notes.add('alguns botões não aparecem na grade deste aparelho (ficam guardados)');
+    if (lost) notes.add('alguns botões não existem neste aparelho e não foram colados');
     pg.buttons = next;
     if (store.knobs) applyDefaultControls(pg.buttons);
   });
@@ -192,6 +185,7 @@ export function pastePage(store: Store, clip: Clip, after?: number): Done | Fail
   let name = clip.page.name;
   for (let n = 1; names.has(name); n++) { const suf = n === 1 ? ` (${tr('cópia')})` : ` (${tr('cópia')} ${n})`; name = slice(clip.page.name, 0, PAGE_NAME_MAX - suf.length) + suf; }
   const map = installPages(store, clip, [clip.page], [], notes), id = map.get(clip.page.id)!, pg = store.getPage(id)!;
+  store.gcFolders();   // a subpasta de um botão que não foi colado não fica órfã
   pg.name = name; delete pg.parent;
   if (at >= 0) { store.cfg.pages.splice(store.cfg.pages.indexOf(pg), 1); store.cfg.pages.splice(at + 1, 0, pg); }
   if (clip.page.apps?.length) notes.add('os apps vinculados à página não foram copiados');

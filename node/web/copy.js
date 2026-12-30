@@ -19,7 +19,7 @@ async function pasteButtonUi(replace = false) {
 function freeSlot() {
   const p = page(), kind = isN4() ? n4Ctl(sel).kind : 'key';
   if (isN4() && kind !== 'key') { const base = st.ctl[kind]; return [0, 1, 2, 3].map((i) => base + i).find((s) => s !== sel && p.buttons[s] && !cpFilled(p.buttons[s])); }
-  const found = [...document.querySelectorAll('#grid [data-i]')].map((el) => +el.dataset.i).find((s) => s !== sel && s < 48 && p.buttons[s] && !cpFilled(p.buttons[s]));
+  const found = [...document.querySelectorAll('#grid [data-i]:not([data-dock])')].map((el) => +el.dataset.i).find((s) => s !== sel && s < 48 && p.buttons[s] && !cpFilled(p.buttons[s]));
   return found;
 }
 async function duplicateButtonUi() {

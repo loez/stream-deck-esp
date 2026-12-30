@@ -33,6 +33,8 @@ export const EN: Record<string, string> = {
   "este controle não aceita carrossel: ficou só o primeiro item": "this control takes no carousel: only the first item was kept",
   "o botão juntado não cabe ali: ficou em 1x1": "the merged button does not fit there: pasted as 1x1",
   "um botão “ir para página” apontava para uma página que não existe aqui: escolha o destino": "a “go to page” button pointed to a page that does not exist here: pick the destination",
+  "Este botão tem uma ação ao segurar, então segurar não zera o tempo: toque de novo até 2 s depois de pausar, ou escolha “Nada” aqui.": "This button has a hold action, so holding does not reset the time: tap again within 2 s of pausing, or pick “Nothing” here.",
+  "alguns botões não existem neste aparelho e não foram colados": "some buttons do not exist on this device and were not pasted",
   "alguns botões não aparecem na grade deste aparelho (ficam guardados)": "some buttons do not show on this device's grid (they are kept)",
   "os apps vinculados à página não foram copiados": "the apps bound to the page were not copied",
   "cópia": "copy",

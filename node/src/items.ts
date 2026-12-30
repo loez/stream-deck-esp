@@ -13,6 +13,16 @@ export const CAR_TYPES: readonly string[] = ['widget', 'resources', 'plugin'];
 export const CAR_SWITCH = ['tap', 'hold', 'none'] as const;
 
 export const itemsOf = (b: Button): Item[] => [{ action: b.action, label: b.label }, ...(b.car?.extra ?? [])];
+/** Todas as ações de um botão, inclusive as de dentro de sequências, giro, carrossel e "ao segurar". */
+export function walkActions(b: Button, fn: (a: Action) => void): void {
+  const walk = (v: unknown): void => {
+    if (!v || typeof v !== 'object') return;
+    if (typeof (v as Action).type === 'string') fn(v as Action);
+    if ((v as Action).type !== 'plugin') for (const x of Object.values(v)) walk(x);   // dentro das configurações de plugin não se mexe
+  };
+  walk(b.action); walk(b.alt); for (const x of b.car?.extra ?? []) walk(x.action);
+}
+
 /** Carrossel vale em teclas, trechos da faixa do N4, janela do D200 e barra fixa; nunca em knob nem deslizar. */
 export const carAllowed = (store: Pick<Store, 'knobs'>, slot: number): boolean => !store.knobs || ['key', 'zone'].includes(controlOf(slot).kind);
 

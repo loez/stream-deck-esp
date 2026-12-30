@@ -125,6 +125,32 @@ async function main() {
   pasteButton(st, clip, 1, 1, false); const got = st.getButton(1, 1)!.action!;
   check(got.actionid !== aid && /^[0-9a-f-]{36}$/.test(got.actionid) && got.settings.token === 'abc' && st.getButton(1, 0)!.action!.actionid === aid, 'ação de plugin: actionid novo, configurações copiadas, original intacto', got);
 
+  console.log('\n== botões fora da grade (direto no módulo)');
+  const { copyPage, pastePage } = await import('../src/copy.ts'), { MAX_SLOTS, STRIDE, emptyButton } = await import('../src/config.ts'), { N4 } = await import('../src/layout.ts');
+  const small = new Store(path.join(TMP, 'unit', 'h.json'), path.join(TMP, 'unit', 'hs.json')), origin = small.getPage(1)!;
+  while (origin.buttons.length < MAX_SLOTS) origin.buttons.push(emptyButton());
+  const beyond = (small.geom.rows + 1) * STRIDE, right = small.geom.cols;   // linha e coluna que a grade não mostra
+  origin.buttons[beyond] = { ...emptyButton(), label: 'Abaixo' };
+  origin.buttons[right] = { ...emptyButton(), label: 'Direita', span: { c: 2, r: 1 } };
+  const inner = small.cfg.next_id++; small.cfg.pages.push({ id: inner, name: 'Dentro', parent: 1, buttons: [{ ...emptyButton(), label: 'Fundo' }] });
+  origin.buttons[beyond + 1] = { ...emptyButton(), label: 'Pasta', action: { type: 'folder', page: inner } };
+  const whole = copyPage(small, 1); if ('erro' in whole) throw new Error(whole.erro);
+  const here = pastePage(small, whole, 1); if ('erro' in here) throw new Error(here.erro);
+  const got2 = small.getPage(here.id!)!, child = got2.buttons[beyond + 1]?.action?.page;
+  check(got2.buttons[beyond]?.label === 'Abaixo' && got2.buttons[right]?.label === 'Direita' && got2.buttons[right]!.span?.c === 2, 'mesmo aparelho: os botões fora da grade vão junto', [got2.buttons.length, beyond, right]);
+  check(child !== inner && small.getPage(Number(child))?.buttons[0]!.label === 'Fundo' && /ficam guardados/.test(here.aviso ?? '') && !/não foram colados/.test(here.aviso ?? ''), 'com a subpasta, e o aviso diz que ficam guardados', here.aviso);
+  const big = new Store(path.join(TMP, 'unit', 'n4.json'), path.join(TMP, 'unit', 'n4s.json'), { layout: N4, idBase: 10_000 });
+  const there = pastePage(big, whole); if ('erro' in there) throw new Error(there.erro);
+  check(/não foram colados/.test(there.aviso ?? '') && !/ficam guardados/.test(there.aviso ?? ''), 'outro aparelho: avisa que não foram colados', there.aviso);
+  check(!big.cfg.pages.some((p) => p.name === 'Dentro'), 'e a subpasta do botão que não foi não fica órfã', big.cfg.pages.map((p) => p.name));
+
+  console.log('\n== "Duplicar" não escolhe posição coberta pela barra fixa');
+  const src2 = fs.readFileSync(path.join(ROOT, 'web', 'copy.js'), 'utf8'), fn = /function freeSlot\(\) \{[\s\S]*?\n\}/.exec(src2)![0];
+  const cell = (i: number, dock = false) => ({ dataset: { i: String(i) }, dock });
+  const cells = [cell(0), cell(1, true), cell(2)], doc = { querySelectorAll: (q: string) => cells.filter((c) => !(q.includes(':not([data-dock])') && c.dock)) };
+  const pick = new Function('document', 'page', 'isN4', 'sel', 'cpFilled', `${fn}; return freeSlot();`)(doc, () => ({ buttons: [{ label: 'x' }, {}, {}] }), () => false, 0, (b: any) => !!b.label);
+  check(pick === 2, 'pula a célula da barra fixa', pick);
+
   srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\n${checks - fails.length}/${checks} ok`); process.exit(fails.length ? 1 : 0);
 }
