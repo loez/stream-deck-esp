@@ -42,7 +42,8 @@ int usbRequest(uint8_t method, const char *path, uint8_t *hdr, size_t hdrLen, ui
     if (xSemaphoreTake(g_doneSem, pdMS_TO_TICKS(100)) == pdTRUE) { done = true; break; }
     // o HELLO chega a cada 1 s e não conta: se o pedido ou a resposta se perder no cabo, só ele continua chegando
     const uint32_t at = g_resAt;
-    const bool late = at ? millis() - at > timeoutMs : millis() - t0 > (method == 2 ? (uint32_t)16000 : timeoutMs + 3000);   // antes de começar: um toque (POST) pode demorar (a ação roda antes da resposta, até 15 s)
+    // com sinal: "| 1" (0 = não começou) pode deixar at 1 ms à frente de millis(), e sem sinal isso virava "parado há 49 dias" e cortava respostas grandes
+    const bool late = at ? (int32_t)(millis() - at) > (int32_t)timeoutMs : millis() - t0 > (method == 2 ? (uint32_t)16000 : timeoutMs + 3000);   // antes de começar: um toque (POST) pode demorar (a ação roda antes da resposta, até 15 s)
     if (late || !usbActive()) break;   // a resposta não veio/parou, ou o servidor sumiu
   }
   g_pend.active = false;
