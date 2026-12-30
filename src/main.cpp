@@ -47,6 +47,8 @@ static volatile int g_injX = -1, g_injY = -1; static volatile uint32_t g_injUnti
 static volatile int g_blTarget = 255;                       // brilho pedido pelo servidor (Core 0 grava, Core 1 aplica)
 static volatile bool g_powerOff = false;   // servidor pediu para desligar a placa (só o RESET volta)
 static volatile int g_saPct = 100, g_batPct = -1;   // modo autônomo: brilho escolhido (10-100, passos de 10) e bateria (% ; -1 sem leitura)
+static volatile bool g_ss = false;                          // o servidor está mostrando a tela de computador bloqueado ("ss" em /api/deck)
+static volatile int g_blUser = 255;                          // ...e o brilho normal ("blu"), que o modo autônomo herda no lugar do brilho do screensaver
 static volatile bool g_scrOff = false, g_wokePend = false;  // tela apagada (pelo servidor ou por nós); acordou por toque e o servidor ainda não sabe
 static volatile bool g_appsReq = false;   // gesto de voltar ao lançador (tratado na loop: grava a otadata)
 static AppsGesto g_appsGesto;
@@ -500,6 +502,7 @@ static void poll() {
     if (deserializeJson(doc, body) || !doc["buttons"].is<JsonArray>()) { netFail(); return; }
   }
   g_blTarget = constrain((int)(doc["bl"] | 255), 10, 255);   // brilho e "apagar" vêm do servidor (servidor antigo: 255, ligada)
+  g_ss = doc["ss"] | false; g_blUser = constrain((int)(doc["blu"] | 255), 10, 255);
   if (wokeSent) g_wokePend = false; else if (!g_wokePend) g_scrOff = doc["off"] | false;   // acordou por toque: o servidor já foi avisado nesta chamada; a resposta antiga de "apagar" é ignorada
   if (doc["pwr"] | false) g_powerOff = true;   // desligar: o servidor manda uma única vez
   g_fail = 0; if (g_status != ST_OK) { g_status = ST_OK; Serial.printf("[rede] servidor ok (%s)\n", g_host.c_str()); }
@@ -641,7 +644,7 @@ static void saApplyGrid() {
 }
 static void saEnter() {
   if (!saHave() || g_saMode) return;
-  g_saPct = constrain(((int)lroundf(g_blTarget / 2.55f) + 5) / 10 * 10, 10, 100); g_batAt = 0;   // continua do brilho que o servidor tinha
+  g_saPct = constrain(((int)lroundf((g_ss ? g_blUser : g_blTarget) / 2.55f) + 5) / 10 * 10, 10, 100); g_batAt = 0;   // continua do brilho que o servidor tinha
   saApplyGrid(); g_saMode = true; g_saUiReq = 1; Serial.println("[sa] servidor ausente: modo autonomo");
 }
 static void saLeave() {
@@ -682,7 +685,9 @@ static void netTask(void *) {
     // e com perfil guardado. Sai quando o cabo volta ou o servidor responde.
     { const bool alive = usbActive() || (g_lastReply && millis() - g_lastReply < 8000 && WiFi.status() == WL_CONNECTED);
       if (alive) { g_offSince = 0; if (g_saMode) saLeave(); }
-      else { if (!g_offSince) g_offSince = millis(); if (!g_saMode && saHave() && millis() > 20000 && millis() - g_offSince > 4000) saEnter(); } }   // (nos primeiros 20 s de boot o Wi-Fi e a busca do servidor ainda estão acontecendo)
+      else { if (!g_offSince) g_offSince = millis(); if (!g_saMode && saHave() && millis() > 20000 && millis() - g_offSince > 4000) saEnter();
+        // o computador sumiu (dormiu, app fechado, cabo ou rede) com a tela de bloqueio aberta e não há modo autônomo: apaga em vez de deixar um relógio parado (um toque acende)
+        if (g_ss && !saHave() && millis() - g_offSince > 4000) { g_ss = false; g_scrOff = true; Serial.println("[tela] servidor ausente com o computador bloqueado: apagando"); } } }   // (nos primeiros 20 s de boot o Wi-Fi e a busca do servidor ainda estão acontecendo)
     if (usbActive()) {
       if (g_saMode) saLeave();   // servidor presente pelo cabo: ele manda; sem Wi-Fi, mDNS nem pareamento. Consulta mais rápida (o cabo é barato)
       if (!g_usbMode) { g_usbMode = true; g_fail = 0; g_status = ST_SEARCH; g_host = "usb"; lastPoll = 0; Serial.println("[usb] servidor conectado pelo cabo"); }
