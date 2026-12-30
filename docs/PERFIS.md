@@ -40,3 +40,11 @@ Se `config.json` ou `profiles.json` não puder ser lido (arquivo truncado, ediç
 
 ## MiraBox N4 Pro
 O N4 tem páginas, perfis e backup **separados** dos das placas ESP (na subpasta `n4/` da pasta de dados). Escolha **N4 Pro** no alto da página de configuração para mexer neles; nada muda no perfil da placa.
+
+## Copiar e duplicar botões e páginas
+- **Botão:** no cabeçalho do painel há **Copiar**, **Duplicar** (numa posição livre da mesma página) e, depois de copiar, **Colar**; num botão vazio aparece "Colar botão copiado". Atalhos: ⌘/Ctrl+C e ⌘/Ctrl+V com o botão selecionado. Destino ocupado pede confirmação e é substituído por inteiro.
+- **Página:** no menu da aba, **Duplicar** e **Copiar**; o menu **+** passa a ter "Colar página". Colar vale em outra página, outro perfil e outro aparelho (ESP, N4 Pro, D200).
+- Vão junto: título, cor, imagem, fundo, "ao segurar", carrossel, tamanho juntado (quando cabe) e a subpasta com tudo dentro. A cópia é uma fotografia: mudar o original depois não muda o que será colado. Ela fica só na memória (some ao fechar o app).
+- O que o destino não suporta é recusado ou retirado, com aviso: controle deslizante no D200 ou numa tecla do N4, ação de toque num giro de knob, fundo por botão no N4/D200, "ao segurar" em giro/deslize. No N4, copiar um knob copia só o controle selecionado (girar **ou** apertar).
+- Ações de plugin ganham uma identificação nova, com as configurações copiadas (um plugin que guarda dados fora delas, por identificação, começa sem eles). "Ir para página" que apontava para uma página que não existe no destino fica sem destino. Apps vinculados à página não são copiados.
+- "Executar comando" e "Abrir arquivo ou pasta" colados continuam exigindo a mesma permissão.

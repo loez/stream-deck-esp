@@ -66,6 +66,7 @@
   .cfg-body { display:grid; grid-template-columns:auto minmax(0,1fr); gap:30px; padding-top:18px; max-width:980px; }
   .cfg-left { max-width:380px; }
   .tile { border-radius:16px; overflow:hidden; border:2px solid var(--line); background:#0c0c0e; position:relative; } .tile img { width:100%; height:100%; display:block; }
+  .cpbtns { display:flex; align-items:center; gap:2px; } button.icon.cp:hover { color:var(--acc); }
   button.icon { border:0; background:transparent; color:var(--dim); padding:6px; } button.icon:hover { color:var(--bad); background:transparent; }
   .titlerow { display:flex; align-items:center; gap:12px; } .titlerow select { width:auto; flex:none; } .titlerow label { margin:0; font-size:15px; text-transform:none; letter-spacing:0; color:var(--txt); }
   .empty { color:var(--dim); padding:34px 0; text-align:center; }
@@ -1374,6 +1375,7 @@ $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? E
 <script src="/d200.js"></script>
 <script src="/car.js"></script>
 <script src="/bg.js"></script>
+<script src="/copy.js"></script>
 <script>
 (async () => {
   await loadI18n();

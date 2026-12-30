@@ -16,6 +16,8 @@ import { renderSurfacePreview as renderD200Preview } from './d200/surface.ts';
 import type { D200Event, D200Status } from './d200/types.ts';
 import type { D200Manager } from './d200/manager.ts';
 import { turn } from './dial.ts';
+import { copyButton, copyPage, pasteButton, pastePage, clipSummary } from './copy.ts';
+import type { Clip } from './copy.ts';
 import { press, lastPressOf } from './press.ts';
 import { renderSurfacePreview } from './n4/surface.ts';
 import type { DeviceEvent, N4Manager, N4Status } from './n4/types.ts';
@@ -145,6 +147,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
   const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
   const sweeps = new WeakMap<http.ServerResponse, () => void>();
+  let clip: Clip | null = null;   // "copiar" botão/página (copy.ts): só na memória
   /** Fundos que um pedido deixou de citar (botão limpo, trocado, página apagada, backup importado...) e que ninguém mais usa, em nenhum perfil ou aparelho: apaga. */
   const bgSweeper = (): (() => void) => {
     const cited = () => new Set(workspaces.all().flatMap((w) => bgFiles(w.store.cfg))), before = cited();
@@ -372,10 +375,12 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (!localOnly(req, res)) return;
         if (p === '/' || p === '/index.html') return send(res, 200, fs.readFileSync(path.join(WEB, 'index.html')), 'text/html');
         if (p === '/api/i18n') return send(res, 200, { lang: getLang(), auto: espStore.settings.lang === undefined, langs: LANG_NAMES, dict: dictFor() });   // dicionário da página (auto: idioma ainda não escolhido)
+        if (p === '/api/copy') { if (!localOnly(req, res)) return; return send(res, 200, { clip: clipSummary(clip) }); }
         if (p === '/api/config') return send(res, 200, { ...store.cfg, ops: PAGE_OPS, modes: MULTI_MODES });
         if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
         if (p === '/bg.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'bg.js')), 'text/javascript');
         if (p === '/d200.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'd200.js')), 'text/javascript');
+        if (p === '/copy.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'copy.js')), 'text/javascript');
         if (p === '/car.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'car.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
         if (p === '/api/devices') {
@@ -754,6 +759,30 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (apps) page.apps = apps;
           store.cfg.pages.push(page); store.cfg.rev++; store.save(); if (apps) focus?.refresh();
           return send(res, 200, { ok: true, id: page.id, placed, bound: !!apps, unbound });
+        }
+        if (p === '/api/copy') {   // copia um botão ({pid, slot}) ou uma página ({pid}) para a área de transferência do servidor
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const r = d?.slot === undefined ? copyPage(store, Number(d?.pid)) : copyButton(store, Number(d.pid), Number(d.slot));
+          if ('erro' in r) return send(res, r.code, { erro: r.erro });
+          clip = r; return send(res, 200, { ok: true, clip: clipSummary(clip) });
+        }
+        if (p === '/api/paste') {   // cola o botão em {pid, slot} (destino ocupado: só com replace) ou a página copiada como página nova
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const src = d?.from ? copyButton(store, Number(d.from.pid), Number(d.from.slot)) : clip;   // from: duplicar um botão sem mexer no que foi copiado
+          if (!src) return send(res, 400, { erro: 'nada foi copiado ainda' });
+          if ('erro' in src) return send(res, src.code, { erro: src.erro });
+          const r = d.slot === undefined ? pastePage(store, src) : pasteButton(store, src, Number(d.pid), Number(d.slot), d.replace === true);
+          if ('erro' in r) return send(res, r.code, { erro: r.erro, ...(r.cheio ? { cheio: true } : {}) });
+          return send(res, 200, r);
+        }
+        if (p === '/api/page/duplicate') {   // duplica uma página das abas (sem mexer na área de transferência)
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          const c = copyPage(store, Number(d?.pid)); if ('erro' in c) return send(res, c.code, { erro: c.erro });
+          const r = pastePage(store, c, Number(d.pid)); if ('erro' in r) return send(res, r.code, { erro: r.erro });
+          return send(res, 200, r);
         }
         if (p === '/api/page') {   // nova página; o último botão já vem como "Início" para nunca ficar preso nela
           let name: string;
