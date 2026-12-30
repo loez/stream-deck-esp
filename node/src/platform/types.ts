@@ -60,6 +60,10 @@ export interface Platform {
   nowPlaying?(): Promise<NowPlaying | null>;
   /** Som do sistema mudo? null = não deu para ler (ou sem suporte). */
   muted?(): Promise<boolean | null>;
+  /** Microfone padrão mudo? null = não deu para ler (sem microfone, ou dispositivo sem controle). */
+  micMuted?(): Promise<boolean | null>;
+  /** Silencia/reativa o microfone e confere lendo de volta. */
+  micSetMuted?(muted: boolean): Promise<Result>;
   /** Janelas/overlays do sistema que roubam o foco por instantes (não contam como "app em foco"). */
   transient: Set<string>;
 }

@@ -53,6 +53,17 @@ export { keystrokeScript } from './platform/mac.ts';   // script do macOS (compa
 
 export const MULTI_MODES: Record<string, string> = { seq: 'Em sequência', par: 'Todas ao mesmo tempo', cycle: 'Alternar (cada toque executa o próximo passo)', random: 'Sorteio (um passo aleatório por toque)' };
 export const PAGE_OPS = ['next', 'prev', 'home', 'back', 'goto'];
+let micQueue: Promise<unknown> = Promise.resolve();   // dois toques seguidos não podem ler o mesmo estado
+/** Alterna o mudo do microfone: lê o estado real, pede o contrário e a camada de sistema confere lendo de volta. */
+function toggleMic(): Promise<Result> {
+  const run = micQueue.then(async (): Promise<Result> => {
+    if (!platform.micMuted || !platform.micSetMuted) return [false, 'microfone: sem suporte neste sistema'];
+    const now = await platform.micMuted();
+    return now === null ? [false, 'não consegui ler o estado do microfone'] : platform.micSetMuted(!now);
+  });
+  micQueue = run.catch(() => {});
+  return run;
+}
 const cycleState = new Map<string, number>();   // "pagina:botao" -> índice do próximo passo (modo "alternar"); só em memória
 
 export const ACTIONS: Record<string, ActionFn> = {
@@ -97,6 +108,7 @@ export const ACTIONS: Record<string, ActionFn> = {
   async media(a) {
     const k = a.key as string;
     if (!(k in MEDIA_KEYS)) return [false, 'tecla de mídia inválida'];
+    if (k === 'micmute') return toggleMic();
     return platform.media(k);
   },
   /** Várias ações num botão: seq (em sequência, segundo plano), par (todas juntas), cycle (próximo passo a cada toque), random (um sorteado). */

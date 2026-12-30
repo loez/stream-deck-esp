@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roda a validação de mídia, de "Abrir arquivo ou pasta" e da tecla Super do Linux num contêiner (Docker): PulseAudio virtual + D-Bus de sessão + player MPRIS falso. Uso: bash test/linux/rodar-docker.sh   (dentro de node)
+# Roda a validação de mídia, do microfone, de "Abrir arquivo ou pasta" e da tecla Super do Linux num contêiner (Docker): PulseAudio virtual + D-Bus de sessão + player MPRIS falso. Uso: bash test/linux/rodar-docker.sh   (dentro de node)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 docker run --rm -v "$PWD":/src:ro node:24-bookworm bash -c '

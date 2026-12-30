@@ -62,6 +62,10 @@ namespace W {
     public static float Get() { float f; V().GetMasterVolumeLevelScalar(out f); return f; }
     public static bool Muted() { bool m; V().GetMute(out m); return m; }
     public static void Set(float x) { Guid g = Guid.Empty; V().SetMasterVolumeLevelScalar(x, ref g); }
+    // microfone: dispositivo de captura padrão dos papéis "console" (0) e "comunicação" (2), que podem ser aparelhos diferentes
+    static IAudioEndpointVolume M(int role) { IMMDevice d; ((IMMDeviceEnumerator)(new Enumerator())).GetDefaultAudioEndpoint(1, role, out d); Guid g = typeof(IAudioEndpointVolume).GUID; IAudioEndpointVolume v; d.Activate(ref g, 23, IntPtr.Zero, out v); return v; }
+    public static bool MicMuted() { bool a, b; M(0).GetMute(out a); M(2).GetMute(out b); return a && b; }
+    public static void MicSet(bool m) { Guid g = Guid.Empty; M(0).SetMute(m, ref g); M(2).SetMute(m, ref g); }
   }
 }
 '@;`;
@@ -244,6 +248,12 @@ const win: Platform = {
   },
   async volumeGet() { const [rc, o] = await ps(`${AUDIO} [Math]::Round([W.Vol]::Get() * 100)`, false, 8000); const v = Number(o.trim()); return rc === 0 && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null; },   // Core Audio (IAudioEndpointVolume), sem programas extras
   async volumeSet(pct) { const [rc] = await ps(`${AUDIO} [W.Vol]::Set(${(Math.max(0, Math.min(100, pct)) / 100).toFixed(2)})`, false, 8000); return rc === 0; },
+  async micMuted() { const [rc, o] = await ps(`${AUDIO} [W.Vol]::MicMuted()`, false, 8000); return rc === 0 ? /true/i.test(o) : null; },
+  async micSetMuted(m) {
+    const [rc, o] = await ps(`${AUDIO} [W.Vol]::MicSet($${m}); [W.Vol]::MicMuted()`, false, 8000);
+    if (rc !== 0) return [false, 'nenhum microfone encontrado'];
+    return /true/i.test(o) === m ? [true, 'ok'] : [false, 'o microfone não mudou de estado'];
+  },
   async muted() { const [rc, o] = await ps(`${AUDIO} [W.Vol]::Muted()`, false, 8000); return rc === 0 ? /true/i.test(o) : null; },
   async nowPlaying() {
     const np = parseNowPlaying((await ps(`$want = 0; ${SMTC}`, false, 10_000))[1]); if (!np) return null;

@@ -131,7 +131,7 @@ export function fitLabel(text0: string, keepBreaks = false, box: FitBox = DEFAUL
 
 export const HOTKEY_NAMES: Record<string, string> = { cmd: 'Cmd', command: 'Cmd', ctrl: 'Ctrl', control: 'Ctrl', alt: 'Alt', opt: 'Alt', option: 'Alt', shift: 'Shift', win: OS === 'linux' ? 'Super' : 'Win', super: OS === 'linux' ? 'Super' : 'Win' };
 export const PAGE_OP_NAMES: Record<string, string> = { up: 'Voltar', next: 'Próxima', prev: 'Anterior', home: 'Início', back: 'Voltar' };
-export const MEDIA_KEYS: Record<string, string> = { playpause: 'Play/Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
+export const MEDIA_KEYS: Record<string, string> = { playpause: 'Play/Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', micmute: 'Mudo do microfone', brightup: 'Brilho +', brightdown: 'Brilho -' };
 const MULTI_NAMES: Record<string, string> = { seq: 'Sequência', par: 'Várias ações', cycle: 'Alternar', random: 'Sorteio' };
 
 /** str.title() para as palavras simples usadas em teclas ("pageup" -> "Pageup", "f5" -> "F5"). */

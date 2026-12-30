@@ -80,6 +80,7 @@ Com o app de desktop no macOS, no Windows ou no Linux (no Linux, via `dbus-monit
 | Brilho + / - | códigos de tecla 144/145 — só telas internas/Apple; **monitor externo (ex.: Mac mini) não responde** | `brightnessctl` — só com tela interna | WMI — só tela interna |
 | Tocando agora (capa/título) | Spotify/Music — **validado** | `playerctl` — **validado** (capa por URL http/file) | sessões de mídia do Windows (SMTC, via PowerShell/WinRT): Spotify, navegador, Groove, VLC… — o CI confere que a API responde e o parser (acentos/emoji/capa embutida); **a leitura de uma faixa real não foi provada** (o runner não cria sessão de mídia) |
 | Botão Mudo com estado | `output muted` — validado | `pactl get-sink-mute` — validado | `IAudioEndpointVolume.GetMute` — compila e responde no CI (sem placa de som: null); efeito real não medido |
+| Mudo do microfone (com estado) | zera o **volume de entrada** do dispositivo padrão (o macOS não tem mudo de entrada) e restaura o anterior; testado só com simulação | mudo de verdade na fonte padrão (`pactl set-source-mute`, ou `wpctl`) — validado no Docker com PulseAudio real e microfone virtual (`test/linux-mic.ts`) | Core Audio, captura padrão dos papéis console e comunicação — **não validado em máquina real** |
 
 Rodar a validação do Linux na sua máquina (precisa do Docker): `cd node && bash test/linux/rodar-docker.sh`.
 

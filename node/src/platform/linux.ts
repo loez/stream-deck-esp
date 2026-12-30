@@ -12,6 +12,7 @@ import { DRY } from '../env.ts';
 import { killGroup, runShellProcess } from './shell.ts';
 import { pyRepr, sleep, strip } from '../util.ts';
 import { keyName } from './types.ts';
+import { linuxMic } from './mic.ts';
 import type { AppInfo, BatteryInfo, Key, NetCounters, NowPlaying, Platform, Result } from './types.ts';
 
 const out = (cmd: string, args: string[]) => new Promise<string>((r) => execFile(cmd, args, { timeout: 3000 }, (e, o) => r(e ? '' : String(o))));
@@ -535,6 +536,8 @@ const linux: Platform = {
     const battery = want?.battery === false ? undefined : readLinuxBattery();
     return { gpu, ramUsed, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
+  micMuted: () => linuxMic((c) => runCmd(c, undefined, 3000)).micMuted(),
+  micSetMuted: (m) => linuxMic((c) => runCmd(c, undefined, 3000)).micSetMuted(m),
   async muted() {   // PulseAudio/PipeWire; senão ALSA
     let [rc, o] = await runCmd(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'], undefined, 3000);
     if (rc === 0) return /yes|sim/i.test(o);

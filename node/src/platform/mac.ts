@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
-import { ASSETS } from '../env.ts';
+import { ASSETS, DATA } from '../env.ts';
+import { macMic } from './mic.ts';
 import { unzipTo, checkZipSize } from './unzip.ts';
 import { axError, runCmd } from '../exec.ts';
 import { killGroup, runShellProcess } from './shell.ts';
@@ -59,6 +60,8 @@ export function parsePmsetBatt(text: string): BatteryInfo | null {
   }
   return null;
 }
+
+const mic = macMic((c) => runCmd(c, undefined, 5000), path.join(DATA, 'mic-volume.json'));
 
 const mac: Platform = {
   id: 'darwin', osName: 'macOS',
@@ -121,6 +124,8 @@ const mac: Platform = {
     const battery = want?.battery === false ? undefined : parsePmsetBatt(await out('pmset', ['-g', 'batt']));
     return { gpu: g.length ? Math.min(100, Math.max(...g)) : null, ramUsed: page && Number.isFinite(pages) ? pages * page : null, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
+  micMuted: () => mic.micMuted(),
+  micSetMuted: (m) => mic.micSetMuted(m),
   async muted() { const [rc, o] = await runCmd(['osascript', '-e', 'output muted of (get volume settings)']); return rc === 0 ? strip(o) === 'true' : null; },
   async nowPlaying() {   // Spotify e Music, só se já estiverem abertos (nunca abre); prefere o que está tocando
     let paused: NowPlaying | null = null;

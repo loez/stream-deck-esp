@@ -9,6 +9,15 @@ import { OPEN_EN } from './open.ts';
 
 export const EN: Record<string, string> = {
   ...N4_CORE, ...N4_UI, ...N4_PLUGINS, ...D200_EN, ...COMMAND_EN, ...OPEN_EN,
+  "Mudo do microfone": "Mute microphone",
+  "microfone: sem suporte neste sistema": "microphone: not supported on this system",
+  "não consegui ler o estado do microfone": "could not read the microphone state",
+  "este microfone não deixa o macOS ajustar o volume de entrada": "this microphone does not let macOS adjust its input volume",
+  "não consegui guardar o volume do microfone": "could not save the microphone volume",
+  "microfone reativado em 75% (o volume anterior não era conhecido)": "microphone back on at 75% (the previous volume was unknown)",
+  "nenhum microfone encontrado": "no microphone found",
+  "instale pulseaudio-utils (pactl) ou wireplumber (wpctl)": "install pulseaudio-utils (pactl) or wireplumber (wpctl)",
+  "o microfone não mudou de estado": "the microphone did not change state",
   "Página {n}": "Page {n}",
   "{k} de {n} falharam: {m}": "{k} of {n} failed: {m}",
   "{n} ações ao mesmo tempo": "{n} actions at once",

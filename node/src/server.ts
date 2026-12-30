@@ -256,9 +256,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Botões com estado (luz do Home Assistant, mudo): a cada 4 s relê o estado dos botões da página atual e, se mudou, redesenha só esses botões. Também roda ~1 s depois de qualquer toque. */
   const stateTick = async () => {
     const shown = workspaces.all().flatMap(({ store }) => [store.getPage(store.cfg.current), store.dockPage()].flatMap((pg) => (pg ? [{ store, pg }] : [])));   // a página atual e a barra fixa de cada aparelho
-    const changed = await stateRefresh(shown.flatMap(({ pg }) => pg.buttons.map((b) => b.action)).filter((x): x is NonNullable<typeof x> => !!x));
+    const changed = await stateRefresh(shown.flatMap(({ pg }) => pg.buttons.map((b) => viewOf(b).action)).filter((x): x is NonNullable<typeof x> => !!x));
     if (!changed.size) return;
-    for (const { store, pg } of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(b.action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
+    for (const { store, pg } of shown) pg.buttons.forEach((b, slot) => { const k = stateKey(viewOf(b).action); if (k && changed.has(k)) store.bumpSlot(pg.id, slot); });
     for (const store of new Set(shown.map((x) => x.store))) store.cfg.rev++;
   };
   if (!process.env.DECK_NORES) { setInterval(() => { void stateTick(); }, 4000).unref(); setTimeout(() => { void stateTick(); }, 2000).unref(); hooks.stateKick = () => { setTimeout(() => { void stateTick(); }, 900).unref(); }; }

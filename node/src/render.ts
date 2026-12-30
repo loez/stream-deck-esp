@@ -146,6 +146,10 @@ function actionGlyph(act: Action): [Canvas, RGB] {
       if (k === 'playpause') { poly(c, [[12, 28], [12, 148], [84, 88]]); rect(c, 102, 28, 126, 148); rect(c, 140, 28, 164, 148); }
       else if (k === 'next') { poly(c, [[28, 28], [28, 148], [116, 88]]); rect(c, 128, 28, 152, 148); }
       else if (k === 'prev') { poly(c, [[148, 28], [148, 148], [60, 88]]); rect(c, 24, 28, 48, 148); }
+      else if (k === 'micmute') {   // microfone: cápsula, arco, haste e base; mudo = cortado por um traço
+        rrect(c, 62, 14, 114, 106, 26); arc(c, 40, 38, 136, 134, 0, 180, 13); line(c, [[88, 134], [88, 158]], 13); line(c, [[58, 158], [118, 158]], 13);
+        if (stateOf(act) === 'alert') { c.globalCompositeOperation = 'destination-out'; line(c, [[30, 22], [150, 148]], 34, true); c.globalCompositeOperation = 'source-over'; line(c, [[36, 28], [144, 142]], 15, true); }
+      }
       else if (k === 'volup' || k === 'voldown' || k === 'mute') {
         poly(c, spk);
         if (k === 'mute') { line(c, [[112, 66], [160, 110]], 14); line(c, [[160, 66], [112, 110]], 14); }
@@ -157,6 +161,7 @@ function actionGlyph(act: Action): [Canvas, RGB] {
       }
     }
   });
+  if (t === 'media' && act.key === 'micmute') { const st = stateOf(act); return [cv, st === 'alert' ? [184, 44, 52] : st === 'on' ? [34, 112, 82] : [72, 76, 92]]; }   // mudo = vermelho, aberto = verde, sem leitura = cinza
   return [cv, NEW_COLORS[t]!];
 }
 

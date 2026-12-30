@@ -39,3 +39,12 @@ Tudo o mais pede a permissão: programas, scripts, atalhos (`.lnk`, `.url`, `.de
 
 ---
 A ideia segue o "Run Command" do [OpenDeck](https://github.com/nekename/OpenDeck) (GPL-3.0). Nenhum código dele foi copiado.
+
+## Mudo do microfone
+No grupo "Mídia e volume". Um toque silencia, outro reativa; vale em tecla, "ao segurar", sequências, aperto de knob e zona da faixa. A tecla mostra o estado **lido do sistema** (fundo e bolinha verdes = aberto; vermelho com o microfone cortado = mudo; cinza sem bolinha = não deu para ler), relido a cada 4 s e logo depois de um toque.
+
+O que cada sistema realmente silencia:
+
+- **macOS:** não existe mudo de entrada; o app **zera o volume de entrada** do dispositivo padrão (Ajustes > Som > Entrada) e, ao reativar, volta ao volume anterior (guardado na pasta de dados; se não houver, usa 75% e avisa). Não afeta um app que esteja usando outro microfone. Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo: a bolinha volta a ficar verde quando isso acontece. Alguns dispositivos não deixam o macOS mexer no volume de entrada: o toque dá erro.
+- **Linux:** mudo de verdade na fonte padrão do PulseAudio/PipeWire. Um app que escolheu outro microfone não é afetado.
+- **Windows:** mudo do dispositivo de captura padrão ("console" e "comunicação"). Ainda **não foi validado numa máquina real**.

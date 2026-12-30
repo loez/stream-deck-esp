@@ -247,7 +247,7 @@ const j = (method, body) => ({ method, headers: { 'Content-Type': 'application/j
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const typeKey = (a) => !a ? 'none' : (a.type === 'page' && a.op === 'goto') ? 'goto' : a.type;   // "ir para uma página" tem opção própria (é page + op goto)
 const OPNAME = { up: 'Voltar à página de origem da pasta', next: 'Próxima página', prev: 'Página anterior', home: 'Início (página principal)', back: 'Voltar (página anterior visitada)', goto: 'Ir para uma página (pasta)…' };
-const MEDIA = { playpause: 'Play / Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
+const MEDIA = { playpause: 'Play / Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', micmute: 'Mudo do microfone', brightup: 'Brilho +', brightdown: 'Brilho -' };
 const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', open: 'Abrir arquivo ou pasta', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas', command: 'Executar comando' };
 const SL_MODES = { volume: 'Volume do sistema', appvolume: 'Volume de um app (Spotify, Discord…)', brightness: 'Brilho da tela', scrub: 'Linha do tempo (passos de tecla)' };
 let audioAppsList = [], audioAppsAsked = false;   // apps com som agora (GET /api/audio-apps): sugestões do campo "Aplicativo" do volume por app
@@ -630,6 +630,7 @@ const IC = {
   text: svg('<path d="M5 6h14M12 6v12M9 18h6"/>'),
   media: svg('<path d="M8 5l11 7-11 7z"/>'),
   vol: svg('<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 010 6"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/>'),
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),
   page: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 12h6m-2.5-2.5L15 12l-2.5 2.5"/>'),
   multi: svg('<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>'),
@@ -647,7 +648,7 @@ const LIB = [
   { name: 'Aplicativos e web', ic: IC.app, items: [
     { name: 'Abrir um aplicativo', ic: IC.app, act: () => DEFAULTS.app() }, { name: 'Fechar um aplicativo', ic: IC.quitapp, act: () => DEFAULTS.quitapp() }, { name: 'Abrir um site', ic: IC.url, act: () => DEFAULTS.url() }, { name: 'Abrir arquivo ou pasta', ic: IC.open, act: () => DEFAULTS.open() },
     { name: 'Atalho de teclado', ic: IC.hotkey, act: () => DEFAULTS.hotkey() }, { name: 'Digitar texto', ic: IC.text, act: () => DEFAULTS.text() }, { name: 'Executar comando', ic: IC.command, act: () => DEFAULTS.command() } ] },
-  { name: 'Mídia e volume', ic: IC.media, items: Object.entries(MEDIA).map(([k, v]) => ({ name: v, ic: k.startsWith('vol') || k === 'mute' ? IC.vol : k.startsWith('bright') ? IC.sun : IC.media, act: () => ({ type: 'media', key: k }), ready: true })) },
+  { name: 'Mídia e volume', ic: IC.media, items: Object.entries(MEDIA).map(([k, v]) => ({ name: v, ic: k === 'micmute' ? IC.mic : k.startsWith('vol') || k === 'mute' ? IC.vol : k.startsWith('bright') ? IC.sun : IC.media, act: () => ({ type: 'media', key: k }), ready: true })) },
   { name: 'Monitor de Recursos', ic: IC.res, items: Object.entries(RES).map(([k, v]) => ({ name: v, ic: IC.res, act: () => ({ type: 'resources', res: k }), ready: true })).concat([{ name: 'Resumo em linha (botão largo)', ic: IC.res, act: () => ({ type: 'resources', res: 'all', layout: 'line' }), ready: true }]) },
   { name: 'Casa inteligente', ic: IC.home, items: [
     { name: 'Webhook', ic: IC.home, act: () => DEFAULTS.webhook() }, { name: 'Home Assistant', ic: IC.home, act: () => DEFAULTS.homeassistant() }, { name: 'MQTT (publicar)', ic: IC.home, act: () => DEFAULTS.mqtt() },
