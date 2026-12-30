@@ -234,7 +234,13 @@ let pending = false, pv = {}, pairLeft = 0, st = null, cfg = null, apps = [], se
 const $ = (id) => document.getElementById(id);
 let DEV = 'esp';   // aparelho aberto nesta janela ('n4' = MiraBox N4 Pro, ver n4.js)
 const devUrl = (path) => DEV !== 'esp' && path.startsWith('/api/') ? path + (path.includes('?') ? '&' : '?') + 'dev=' + DEV : path;
-const api = async (path, opt) => { const r = await fetch(devUrl(path), opt); if (!r.ok && ![400, 401, 403, 500].includes(r.status)) throw new Error(path + ' ' + r.status); return r.json(); };
+const api = async (path, opt) => {
+  const r = await fetch(devUrl(path), opt), write = !!(opt && opt.method && opt.method !== 'GET');   // ao gravar, 404/409/413 trazem a explicação (ler algo que sumiu continua sendo exceção)
+  if (!r.ok && ![400, 401, 403, 500].includes(r.status) && !(write && [404, 409, 413].includes(r.status))) throw new Error(path + ' ' + r.status);
+  const d = await r.json(); if (d && d.erro === '?') d.erro = t('Este botão ou página não existe mais: recarregue a página.');
+  return d;
+};
+const gifTooBig = (f) => !!f && (f.type === 'image/gif' || /\.gif$/i.test(f.name || '')) && f.size > 10_000_000;
 const j = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const typeKey = (a) => !a ? 'none' : (a.type === 'page' && a.op === 'goto') ? 'goto' : a.type;   // "ir para uma página" tem opção própria (é page + op goto)
@@ -603,6 +609,7 @@ async function openIconPicker(slot, onDone) {
 // Envia uma imagem ou GIF para um botão (pelo painel, pelo botão vazio ou arrastando o arquivo do Finder para a grade)
 async function uploadImage(slot, file) {
   if (!file || !/^image\//.test(file.type || 'image/')) return toast(t('Escolha um arquivo de imagem (PNG, JPG, GIF...).'));
+  if (gifTooBig(file)) return toast(t('GIF grande demais (máximo 10 MB)'));
   const r = await api(`/api/button/${page().id}/${slot}/image`, { method: 'POST', body: file }).catch(() => ({ erro: t('falha ao enviar') }));
   if (r.erro) return toast(r.erro);
   await load(); selectButton(slot); toast(r.gif ? t('GIF enviado: a placa mostra a animação.') : t('Imagem enviada.'));
@@ -864,6 +871,7 @@ function drawPanel() {
   $('b_up').onclick = () => $('f_file').click(); $('b_ic').onclick = () => openIconPicker(sel, async () => { await load(); drawPanel(); msg(t('Ícone aplicado.'), 'ok'); });
   $('f_file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
+    if (gifTooBig(f)) return msg(t('GIF grande demais (máximo 10 MB)'), 'bad');
     try { const r = await api(`/api/button/${p.id}/${sel}/image`, { method: 'POST', body: f }); if (r.erro) return msg(r.erro, 'bad'); await load(); drawPanel(); msg(r.gif ? t('GIF enviado: a placa mostra a animação.') : t('Imagem enviada.'), 'ok'); } catch (err) { msg(t('Falha ao enviar a imagem.'), 'bad'); }
   };
   if ($('b_rmimg')) $('b_rmimg').onclick = async () => { const r = await save({ clearImage: true }); drawPanel(); msg(r.erro || t('Voltou ao ícone.'), r.erro ? 'bad' : 'ok'); };
@@ -1096,7 +1104,7 @@ async function drawBackupPane() {
       const r = await api('/api/backup' + (q ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
       $('bk_file').value = ''; if (r.erro) { m.className = 'msg bad'; m.innerHTML = esc(r.erro) + (r.nofit ? ': ' + noFitText(r.nofit) : ''); return; }
       await load(); await drawBackupPane();   // recria o painel: a mensagem vem depois
-      const done = $('bk_msg'); done.className = 'msg ok'; done.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '') + (r.removedCommands ? ' ' + t('Comandos removidos: {n}.', { n: r.removedCommands }) : '');
+      const done = $('bk_msg'); done.className = 'msg ok'; done.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '') + (r.removedCommands ? ' ' + t('Comandos removidos: {n}.', { n: r.removedCommands }) : '') + (r.large ? ' ' + t('{n} GIF(s) passam dos limites para novos envios (10 MB): foram mantidos, e os pesados demais aparecem parados.', { n: r.large }) : '');
     };
     $('bk_yes').onclick = go('replace'); $('bk_new').onclick = go('new');
   };

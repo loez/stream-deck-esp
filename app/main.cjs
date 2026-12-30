@@ -105,7 +105,9 @@ function startServer() {
     setTimeout(startServer, 1000 * restarts.length);   // volta sozinho, com espera crescente
   });
 }
-function stopServer() { return new Promise((resolve) => { if (!child) return resolve(); const c = child; const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* já saiu */ } resolve(); }, 3000); c.once('exit', () => { clearTimeout(t); resolve(); }); try { c.kill('SIGTERM'); } catch { resolve(); } }); }
+function stopServer() { return new Promise((resolve) => { if (!child) return resolve(); const c = child; const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* já saiu */ } resolve(); }, 3000); c.once('exit', () => { clearTimeout(t); resolve(); }); askQuit(c, resolve); }); }
+// pelo IPC o servidor limpa os aparelhos e os plugins em todos os sistemas (no Windows o kill encerra na hora); sem IPC, SIGTERM
+function askQuit(c, resolve) { const term = () => { try { c.kill('SIGTERM'); } catch { resolve(); } }; try { if (c.connected) c.send({ quit: true }, (e) => { if (e) term(); }); else term(); } catch { term(); } }
 
 async function ensureServer() {
   const existing = await get('/api/status');

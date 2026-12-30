@@ -6,8 +6,8 @@ import { randomInt } from 'node:crypto';
 import { createCanvas, loadImage, ImageData } from '@napi-rs/canvas';
 import type { Canvas, Image } from '@napi-rs/canvas';
 import { UPLOADS } from './env.ts';
-import { Worker } from 'node:worker_threads';
-import { isGif } from './anim.ts';
+import { isGif, gifProblem, gifProblemText, GIF_MAX_BYTES } from './gif-decode.ts';
+import { decodeAside } from './gifs.ts';
 import type { Background, BgArea, Store, Tile } from './config.ts';
 
 export const BG_FILE = /^bg_\d+_\d+\.(jpg|gif|bgv)$/;
@@ -42,6 +42,16 @@ export function bgOf(store: Store, pid: number): Background | null {
 export type BgSource = { file: string; delays: number[]; frame(i: number): Promise<Canvas | Image> };
 const cache = new Map<string, Promise<BgSource | null>>();
 
+/** Largura e altura de um JPEG (marcador SOF), sem decodificar. */
+function jpegSize(b: Buffer): { w: number; h: number } | null {
+  for (let o = 2; o + 8 < b.length && b[o] === 0xff;) {
+    const m = b[o + 1]!;
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: b.readUInt16BE(o + 5), w: b.readUInt16BE(o + 7) };
+    o += m === 0xff ? 1 : 2 + b.readUInt16BE(o + 2);
+  }
+  return null;
+}
+
 export function parseVideo(buf: Buffer): { w: number; h: number; delay: number; frames: Buffer[] } {
   const bad = () => new Error('vídeo de fundo inválido');
   if (buf.length < 12 || buf.toString('latin1', 0, 4) !== 'DKBG') throw bad();
@@ -53,28 +63,25 @@ export function parseVideo(buf: Buffer): { w: number; h: number; delay: number; 
     if (o + 4 > buf.length) throw bad();
     const len = buf.readUInt32BE(o); o += 4;
     if (len < 4 || o + len > buf.length || buf[o] !== 0xff || buf[o + 1] !== 0xd8) throw bad();
-    frames.push(buf.subarray(o, o + len)); o += len;
+    const jpg = buf.subarray(o, o + len), size = jpegSize(jpg);   // o tamanho do cabeçalho do pacote não basta: cada quadro diz o seu
+    if (!size || size.w > MAX_SIDE || size.h > MAX_SIDE) throw bad();
+    frames.push(jpg); o += len;
   }
   if (o !== buf.length) throw bad();
   return { w, h, delay, frames };
 }
 
-type Decoded = { w: number; h: number; delays: number[]; frames: Uint8ClampedArray[] };
-function decodeAside(buf: Buffer): Promise<Decoded> {
-  return new Promise((ok, no) => {
-    const w = new Worker(new URL(import.meta.url.endsWith('.js') ? './gif-worker.js' : './gif-worker.ts', import.meta.url), { workerData: new Uint8Array(buf) });
-    w.once('message', (m: Decoded & { error?: string }) => { if (m.error) no(new Error(m.error)); else ok(m); });
-    w.once('error', no); w.once('exit', () => no(new Error('GIF inválido')));
-  });
-}
+/** Os quadros já no tamanho que o N4 usa; `frame(i)` desenha um por vez. */
 async function gifSource(file: string, buf: Buffer): Promise<BgSource> {
-  const g = await decodeAside(buf);
-  return { file, delays: g.delays, frame: async (i) => { const cv = createCanvas(g.w, g.h); cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(g.frames[i]!), g.w, g.h), 0, 0); return cv; } };
+  const g = await decodeAside(buf, { maxBytes: 128_000_000 }, { minDelay: 80, maxFrames: 120, maxBytes: Infinity });
+  return { file, delays: g.frames.map((f) => f.delay), frame: async (i) => { const cv = createCanvas(g.w, g.h); cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(g.frames[i]!.rgba), g.w, g.h), 0, 0); return cv; } };
 }
 async function load(file: string): Promise<BgSource | null> {
   try {
     const buf = fs.readFileSync(path.join(UPLOADS, file));
-    if (file.endsWith('.gif')) return await gifSource(file, buf);
+    if (file.endsWith('.gif')) {
+      try { return await gifSource(file, buf); } catch (e) { console.error('[fundo]', file, e instanceof Error ? e.message : e); }   // salvo antes dos limites: o arquivo fica, mostra o 1º quadro parado
+    }
     if (file.endsWith('.bgv')) { const v = parseVideo(buf); return { file, delays: v.frames.map(() => v.delay), frame: (i) => loadImage(v.frames[i]!) }; }
     const img = await loadImage(buf);
     return { file, delays: [0], frame: async () => img };
@@ -144,7 +151,7 @@ export async function animUnders(store: Store, tiles: Tile[]): Promise<Map<numbe
 export async function saveBackground(data: Buffer): Promise<string> {
   let out = data, ext = 'jpg', gif: BgSource | null = null;
   if (data.length > BG_MAX_BYTES) throw new Error('arquivo de fundo grande demais (máximo 25 MB)');
-  if (isGif(data)) { gif = await gifSource('', data); ext = 'gif'; }
+  if (isGif(data)) { const bad = gifProblem(data, GIF_MAX_BYTES); if (bad) throw new Error(gifProblemText(bad)); gif = await gifSource('', data); ext = 'gif'; }
   else if (data.toString('latin1', 0, 4) === 'DKBG') { parseVideo(data); ext = 'bgv'; }
   else {
     let img: Image; try { img = await loadImage(data); } catch { throw new Error('imagem não reconhecida: use JPEG, PNG, GIF ou um vídeo MP4/WebM'); }

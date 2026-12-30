@@ -16,7 +16,20 @@ export const itemsOf = (b: Button): Item[] => [{ action: b.action, label: b.labe
 /** Carrossel vale em teclas, trechos da faixa do N4, janela do D200 e barra fixa; nunca em knob nem deslizar. */
 export const carAllowed = (store: Pick<Store, 'knobs'>, slot: number): boolean => !store.knobs || ['key', 'zone'].includes(controlOf(slot).kind);
 
-const state = new WeakMap<Button, { i: number; since: number }>();   // since = 0: a contagem da troca automática ainda não começou
+// since = 0: a contagem da troca automática ainda não começou. auto: a última troca foi sozinha (item anterior, quando, e quando a placa buscou a imagem nova)
+type Auto = { prev: number; at: number; seen?: number };
+const state = new WeakMap<Button, { i: number; since: number; auto?: Auto | undefined }>();
+export const SEEN_GRACE_MS = 500, UNSEEN_GRACE_MS = 3000;
+/** A placa buscou a imagem deste botão: a partir daqui o item novo está na tela. */
+export function boardSaw(b: Button, now = Date.now()): void { const a = state.get(b)?.auto; if (a) a.seen ??= now; }
+/** Toque logo depois da troca automática: quem tocou ainda via o item anterior. Volta para ele (devolve true). */
+export function unrotateIfUnseen(store: Store, pid: number, slot: number, now = Date.now()): boolean {
+  const b = store.getButton(pid, slot), s = b && state.get(b), a = s?.auto;
+  if (!b?.car || !s || !a || (a.seen === undefined ? now - a.at >= UNSEEN_GRACE_MS : now - a.seen >= SEEN_GRACE_MS)) return false;
+  state.set(b, { i: a.prev, since: now });
+  store.bumpSlot(pid, slot); store.cfg.rev++; hooks.carChanged?.();
+  return true;
+}
 const held = new WeakMap<Button, number>();
 export const visibleIndex = (b: Button): number => (b.car ? Math.max(0, Math.min(state.get(b)?.i ?? 0, b.car.extra.length)) : 0);
 const whole = (i: number): number => (Number.isInteger(i) ? i : 0);   // um índice quebrado (?item=0.5) não pode virar item inexistente
@@ -72,13 +85,13 @@ export function pluginItems(cfg: Config): PluginItem[] {
 export const findItem = (cfg: Config, actionid: string): PluginItem | undefined => pluginItems(cfg).find((x) => String(x.action.actionid) === actionid);
 
 /** Passa para o próximo item que funciona (plugin desinstalado ou com falha é pulado e continua guardado). */
-export function rotate(store: Store, pid: number, slot: number, now = Date.now()): boolean {
+export function rotate(store: Store, pid: number, slot: number, now = Date.now(), auto = false): boolean {
   const b = store.getButton(pid, slot); if (!b?.car) return false;
   const all = itemsOf(b), cur = visibleIndex(b);
   for (let k = 1; k < all.length; k++) {
     const j = (cur + k) % all.length, a = all[j]!.action;
     if (!a || hooks.itemBroken?.(a)) continue;
-    state.set(b, { i: j, since: now });
+    state.set(b, { i: j, since: now, ...(auto ? { auto: { prev: cur, at: now } } : {}) });
     store.bumpSlot(pid, slot); store.cfg.rev++; hooks.carChanged?.();
     return true;
   }
@@ -92,6 +105,6 @@ export function autoRotate(store: Store, now = Date.now()): void {
     const s = state.get(b) ?? { i: 0, since: 0 }; state.set(b, s);
     if (!store.isShown(pg.id)) s.since = 0;
     else if (!s.since || held.get(b)) s.since = now;
-    else if (now - s.since >= b.car.every * 1000) rotate(store, pg.id, slot, now);
+    else if (now - s.since >= b.car.every * 1000) rotate(store, pg.id, slot, now, true);
   });
 }

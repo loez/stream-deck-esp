@@ -25,7 +25,8 @@ import type { Result } from './hooks.ts';
 import type { DialEvent } from './n4/types.ts';
 import type { Workspaces } from './workspaces.ts';
 import { decodeImageBuffer, invalidateRaw } from './render.ts';
-import { isGif, decodeGif } from './anim.ts';
+import { isGif, gifProblem, gifProblemText, GIF_MAX_BYTES } from './anim.ts';
+import { gifLater, sideFor } from './gifs.ts';
 import type { GifFrames } from './anim.ts';
 import type { Raster } from './resample.ts';
 import { ACTIONS } from './actions.ts';
@@ -730,20 +731,32 @@ export class PluginHost {
 
   // ================= ícones =================
   private async onImage(p: Plugin, a: Assign, im: import('./plugin-protocol.ts').ImageSpec, textRaw: string): Promise<void> {
-    let raster: Raster | null = null, sig = '', anim: GifFrames | undefined;
+    let raster: Raster | null = null, sig = '', gif: Buffer | undefined;
     try {
       if (im.t === 'manifest') { const img = p.m.actions.find((x) => x.id === a.action)?.states[im.index]?.image; raster = img ? await this.fileRaster(p, img) : null; sig = `s${im.index}`; }
-      else if (im.t === 'data' || im.t === 'gif') { sig = crypto.createHash('sha1').update(im.data).digest('hex'); raster = await this.dataRaster(im.data); if (im.t === 'gif') anim = this.gifOf(this.dataBuffer(im.data)); }
-      else { sig = 'p' + im.path; raster = await this.fileRaster(p, im.path); if (im.t === 'gifFile') { const f = path.resolve(p.root, im.path); if (f.startsWith(p.root + path.sep) && fs.existsSync(f)) anim = this.gifOf(fs.readFileSync(f)); } }
+      else if (im.t === 'data' || im.t === 'gif') { sig = crypto.createHash('sha1').update(im.data).digest('hex'); raster = await this.dataRaster(im.data); if (im.t === 'gif') gif = this.dataBuffer(im.data); }
+      else { sig = 'p' + im.path; raster = await this.fileRaster(p, im.path); if (im.t === 'gifFile') { const f = path.resolve(p.root, im.path); if (f.startsWith(p.root + path.sep) && fs.existsSync(f)) gif = fs.readFileSync(f); } }
     } catch (e) { console.log(`[plugins] ícone inválido de ${p.m.name}: ${e instanceof Error ? e.message : e}`); return; }
     const text = textRaw, prev = this.icons.get(a.actionid);
     if (prev && prev.sig === sig + '|' + text) return;   // plugins reenviam o mesmo ícone: não muda nada
-    this.icons.set(a.actionid, { raster, text, ver: ++this.verCounter, sig: sig + '|' + text, anim });
+    const full = sig + '|' + text;
+    this.icons.set(a.actionid, { raster, text, ver: ++this.verCounter, sig: full });
     if (a.store.bumpSlot(a.pid, a.slot)) a.store.cfg.rev++;
+    if (gif) this.animate(p, a, gif, full);
+  }
+  /** GIF animado do ícone: o 1º quadro já está no botão; a animação entra quando a decodificação (fora da linha principal) termina. */
+  private animate(p: Plugin, a: Assign, buf: Buffer, full: string): void {
+    if (!isGif(buf)) return;
+    const bad = gifProblem(buf, GIF_MAX_BYTES);
+    if (bad) { console.log(`[plugins] ${p.m.name}: ${gifProblemText(bad)}`); return; }
+    const box = a.store.boxOf(a.pid, a.slot), key = `icon:${crypto.createHash('sha1').update(buf).digest('hex')}`;
+    void gifLater(key, sideFor(box.w, box.h), () => buf).then((g) => {
+      const cur = this.icons.get(a.actionid); if (!g || g.frames.length < 2 || cur?.sig !== full || cur.anim === g) return;
+      cur.anim = g; cur.ver = ++this.verCounter;
+      if (a.store.bumpSlot(a.pid, a.slot)) a.store.cfg.rev++;
+    });
   }
   private dataBuffer(data: string): Buffer { const m = /^data:[^;,]*(?:;[^,]*)?;base64,(.*)$/s.exec(data); return Buffer.from(m ? m[1]! : data, 'base64'); }
-  /** GIF animado do ícone (null se não é GIF, tem 1 quadro ou passa dos limites): vira animação do botão. */
-  private gifOf(buf: Buffer): GifFrames | undefined { if (!isGif(buf)) return undefined; try { const g = decodeGif(buf); return g.frames.length > 1 ? g : undefined; } catch { return undefined; } }
   private async dataRaster(data: string): Promise<Raster> { return decodeImageBuffer(this.dataBuffer(data)); }
   private async fileRaster(p: Plugin, rel: string): Promise<Raster | null> {
     const file = path.resolve(p.root, rel);

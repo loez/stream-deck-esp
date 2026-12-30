@@ -38,12 +38,13 @@ import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
 import { fitLabel, labelFit, textWidth } from './fit.ts';
-import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
+import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, boardSaw, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
 import type { CarItem, Carousel } from './items.ts';
 import zlib from 'node:zlib';
 import { renderRaw, rawRev, renderPreview, processUpload, pageIconFile, invalidateRaw, toRgb565, boardLabel } from './render.ts';
 import { BAT_CURVE, BAT_K, buildProfile, iconCanvas, offlineReport } from './sa-profile.ts';
-import { isGif, decodeGif, animTiles, planLimits, tileAnim, animRev, encodeAnim } from './anim.ts';
+import { isGif, gifProblem, gifProblemText, GIF_MAX_BYTES, animTiles, planLimits, warmAnims, tileAnimReady, animRev, encodeAnim } from './anim.ts';
+import { decodeAside, gifPut, sideFor } from './gifs.ts';
 import { listApps, bundleIdOf } from './apps.ts';
 import { fetchSiteIcon, composeIcon, FaviconError } from './favicon.ts';
 import { OriginChanged } from './plugins.ts';
@@ -160,18 +161,24 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     res.end(buf);
   };
   const readBody = (req: http.IncomingMessage, limit = 8_000_000): Promise<Buffer> => new Promise((resolve, reject) => {
-    if (Number(req.headers['content-length'] || 0) > limit) return reject(new Error('corpo grande demais'));
-    const chunks: Buffer[] = []; let size = 0;
-    req.on('data', (c: Buffer) => { size += c.length; if (size > limit) { reject(new Error('corpo grande demais')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks))); req.on('error', reject);
+    // grande demais: consome o resto antes de responder (respondendo no meio do envio a conexão é reiniciada e o 413 se perde); absurdo (4x): corta
+    const chunks: Buffer[] = []; let size = 0, big = Number(req.headers['content-length'] || 0) > limit;
+    if (Number(req.headers['content-length'] || 0) > limit * 4) { req.resume(); return reject(new BodyTooLarge()); }
+    req.on('data', (c: Buffer) => { size += c.length; if (big || size > limit) { big = true; chunks.length = 0; if (size > limit * 4) { reject(new BodyTooLarge()); req.destroy(); } } else chunks.push(c); });
+    req.on('end', () => { if (big) reject(new BodyTooLarge()); else resolve(Buffer.concat(chunks)); }); req.on('error', reject);
   });
-  const readJson = async (req: http.IncomingMessage, limit: number): Promise<any> => JSON.parse((await readBody(req, limit)).toString('utf8'));
+  /** Sempre um objeto (ou lista): `null`, número ou texto soltos são pedido inválido. */
+  const readJson = async (req: http.IncomingMessage, limit: number): Promise<any> => {
+    const v = JSON.parse((await readBody(req, limit)).toString('utf8'));
+    if (v === null || typeof v !== 'object') throw new SyntaxError('pedido inválido');
+    return v;
+  };
 
   const remote = (req: http.IncomingMessage) => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
   const isBoard = (req: http.IncomingMessage) => (req.headers['user-agent'] || '').startsWith('StreamDeckESP');
   /** Edição só pela própria máquina (e com Host de localhost: evita DNS rebinding). */
   const localOnly = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
-    const host = (req.headers.host || '').split(':')[0]!;
+    const host = hostName(req.headers.host || '');
     if (!['127.0.0.1', '::1'].includes(remote(req)) || !['localhost', '127.0.0.1', '[::1]'].includes(host)) { send(res, 403, { erro: 'somente localhost' }); return false; }
     const origin = req.headers.origin;   // um site qualquer aberto no navegador pode mandar pedidos a localhost (CSRF): os pedidos da nossa página vêm do nosso próprio endereço (ou sem Origin)
     if (origin && !new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`]).has(origin)) { send(res, 403, { erro: 'origem não permitida' }); return false; }
@@ -278,8 +285,11 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     send(res, 401, { erro: 'não pareado' }); return false;
   };
   return http.createServer(async (req, res) => {
-    const url = new URL(req.url || '/', 'http://x'), p = url.pathname, method = req.method || 'GET';
+    const method = req.method || 'GET'; let p = '?';
     try {
+      // concatenado (e não new URL(req.url, base)): "//x" é caminho, não outro host; endereço que não dá para ler é 400, nunca uma queda
+      let url: URL; try { if (!req.url?.startsWith('/')) throw new Error('x'); url = new URL('http://x' + req.url); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+      p = url.pathname;
       if (method !== 'GET') sweeps.set(res, bgSweeper());
       // Aparelho do pedido: rotas locais aceitam ?dev=n4 ou ?dev=d200 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
       const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
@@ -314,7 +324,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const g = store.geom, boardIdx = Array.from({ length: g.count }, (_, k) => k);
           if (board.caps.has('tiles')) {   // firmware que desenha botões juntados: lista de botões com retângulo, faixa e texto de cada um (só os visíveis; células cobertas não aparecem)
             const tiles = store.boardTiles(pg.id), revs = DEFAULT_NAMES ? null : await Promise.all(tiles.map((t) => rawRev(store, t.pid, t.slot, true))), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles, await animUnders(store, tiles)) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
-            for (const at of anims) { try { animBy.set(at.i, { n: tileAnim(at, lim).n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
+            await warmAnims(anims, lim);
+            for (const at of anims) { try { const a = tileAnimReady(at, lim); if (a) animBy.set(at.i, { n: a.n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
             return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
               buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
                 ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${t.pid}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
@@ -327,7 +338,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           const i = intOf(p.slice(10, -4)), tiles = store.boardTiles(store.cfg.current), anims = animTiles(store, store.cfg.current, tiles, await animUnders(store, tiles)), at = anims.find((x) => x.i === i);
           if (!at) return send(res, 404, { erro: 'sem animação' });
-          try { return send(res, 200, encodeAnim(tileAnim(at, planLimits(anims, board.fill))), 'application/octet-stream'); } catch { return send(res, 404, { erro: 'GIF inválido' }); }
+          const lim = planLimits(anims, board.fill); await warmAnims([at], lim, 2000);
+          try { const a = tileAnimReady(at, lim); return a ? send(res, 200, encodeAnim(a), 'application/octet-stream') : send(res, 404, { erro: 'sem animação' }); } catch { return send(res, 404, { erro: 'GIF inválido' }); }
         }
         if (p === '/api/sa') {   // placa: perfil autônomo (leva segredos: só com o token da placa ou pelo cabo)
           if (!boardOk(req, res)) return;
@@ -351,6 +363,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const z = p.endsWith('.z'), i = intOf(p.slice(9, z ? -2 : -4)), tiles = board.caps.has('tiles'), src = i === null ? null : store.boardSource(i, tiles);
           if (!src) return send(res, 404, { erro: '?' });   // com botões juntados só existem as imagens dos botões visíveis (células cobertas: 404)
           const raw = await renderRaw(store, src.pid, src.slot, tiles);
+          const shown = store.getButton(src.pid, src.slot); if (shown) boardSaw(shown);   // carrossel: a placa já tem o item novo
           return send(res, 200, z ? deflated(raw) : raw, 'application/octet-stream');
         }
         if (!localOnly(req, res)) return;
@@ -468,11 +481,11 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
           if (bi === null || !src) return send(res, 404, { erro: '?' });
-          const r = await press(store, src.pid, src.slot, { hold: url.searchParams.get('long') === '1', index: bi });   // ?long=1: botão segurado (ação alternativa)
+          const r = await press(store, src.pid, src.slot, { hold: url.searchParams.get('long') === '1', index: bi, board: true });   // ?long=1: botão segurado (ação alternativa)
           return send(res, r.ok ? 200 : 500, r);   // quiet: navegação, a placa não mostra aviso
         }
         if (p === '/api/notify') {   // extensão do Chrome (extension/): token próprio no X-Deck-Notify; só aceita pedidos do próprio computador
-          const host = (req.headers.host || '').split(':')[0]!;
+          const host = hostName(req.headers.host || '');
           if (!['127.0.0.1', '::1'].includes(remote(req)) || !['localhost', '127.0.0.1', '[::1]'].includes(host)) return send(res, 403, { erro: 'somente localhost' });
           if (!safeEq(String(req.headers['x-deck-notify'] || ''), notifyToken)) return send(res, 401, { erro: 'token inválido' });
           if (!needType(req, res, /^application\/json/i)) return;
@@ -636,15 +649,18 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const used = profiles.usedImages();   // imagens de TODOS os perfis (a limpeza de sobras não apaga as dos outros)
           // com algum perfil ilegível ou corrompido guardado, não apaga nada
           if (profiles.safeToSweep()) try { for (const f of fs.readdirSync(UPLOADS)) if (/^p\d+_b\d+_\d+\.(png|gif)$/.test(f) && !used.has(f)) fs.rmSync(path.join(UPLOADS, f), { force: true }); } catch { /* sobras ficam */ }
-          return send(res, 200, { ok: true, pages: fitted.cfg.pages.length, moved: fitted.moved, removedCommands: removed, grid: `${fitted.settings.cols}x${fitted.settings.rows}`, profile: profiles.active.name, mode: asNew ? 'new' : 'replace', from: parsed.profile });
+          const large = Object.entries(parsed.files).filter(([n, b]) => n.endsWith('.gif') && gifProblem(b, GIF_MAX_BYTES)).length;   // ficam (são os dados do usuário); os pesados demais aparecem parados
+          return send(res, 200, { ok: true, large, pages: fitted.cfg.pages.length, moved: fitted.moved, removedCommands: removed, grid: `${fitted.settings.cols}x${fitted.settings.rows}`, profile: profiles.active.name, mode: asNew ? 'new' : 'replace', from: parsed.profile });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/favicon')) {   // ação "Abrir um site": baixa o ícone do próprio site (favicon.ts) e o usa como imagem do botão
           const k = ids(p, '/api/button/', '/favicon'); if (!k) return send(res, 404, { erro: '?' });
           let d: any; try { d = await readJson(req, 2000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-          const b = store.getButton(k[0], k[1])!, site = typeof d?.url === 'string' && d.url ? d.url : b.action?.type === 'url' ? b.action.url : '';
+          const b = store.getButton(k[0], k[1]); if (!b) return send(res, 404, { erro: '?' });
+          const site = typeof d?.url === 'string' && d.url ? d.url : b.action?.type === 'url' ? b.action.url : '';
           let png: Buffer;
           try { const tb = store.boxOf(k[0], k[1]); png = composeIcon(await fetchSiteIcon(site), tb.w, tb.h, b.label.trim() ? tb.bar : 0); }
           catch (e) { return send(res, 400, { erro: e instanceof FaviconError ? e.message : 'não encontrei o ícone deste site' }); }
+          if (store.getButton(k[0], k[1]) !== b) return send(res, 404, { erro: '?' });   // a página foi apagada enquanto baixava
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
           const old = b.image; b.image = name; b.imgrev++; invalidateRaw(k[0], k[1]); store.cfg.rev++; store.bumpSlot(k[0], k[1]);
@@ -657,29 +673,37 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           const tb = store.boxOf(k[0], k[1]), id = pyStr(d.id), color = pyStr(d.color || '#ffffff'), bg = pyStr(d.bg || '#2b2f3f');
           let png: Buffer | null = null; try { png = await renderIcon(id, color, bg, Number(d.stroke) || 2, tb.w, tb.h, d.bar ? tb.bar : 0); } catch { /* ícone inválido */ }
           if (!png) return send(res, 400, { erro: 'ícone inválido' });
+          const b = store.getButton(k[0], k[1]); if (!b) return send(res, 404, { erro: '?' });
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${k[0]}_b${k[1]}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
-          const b = store.getButton(k[0], k[1])!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
+          const old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
           store.bumpSlot(k[0], k[1]);
           store.save(); if (old && old !== name) removeUpload(path.join(UPLOADS, old));
           return send(res, 200, { ok: true });
         }
         if (p.startsWith('/api/button/') && p.endsWith('/image')) {
           const k = ids(p, '/api/button/', '/image'); if (!k) return send(res, 404, { erro: '?' });
-          const [pid, i] = k; let png: Buffer; const body = await readBody(req, 26_000_000);
+          const [pid, i] = k; let png: Buffer, body: Buffer;
+          try { body = await readBody(req, 26_000_000); } catch (e) { if (!(e instanceof BodyTooLarge)) throw e; return send(res, 413, { erro: 'arquivo grande demais (máximo 25 MB; GIF: 10 MB)' }); }
+          if (!store.getButton(pid, i)) return send(res, 404, { erro: '?' });
           if (isGif(body)) {   // GIF animado: guarda o original (a placa recebe os quadros já no tamanho do botão); a prévia e o firmware antigo usam o 1º quadro
-            try { decodeGif(body); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'GIF inválido' }); }
+            const bad = gifProblem(body, GIF_MAX_BYTES); if (bad) return send(res, 400, { erro: gifProblemText(bad) });
+            const box = store.boxOf(pid, i), side = sideFor(box.w, box.h);
+            let frames; try { frames = await decodeAside(body, { side }); } catch { return send(res, 400, { erro: 'GIF inválido' }); }   // fora da linha principal; já fica pronto para a placa
+            const gb = store.getButton(pid, i); if (!gb) return send(res, 404, { erro: '?' });
             fs.mkdirSync(UPLOADS, { recursive: true });
-            const gname = `p${pid}_b${i}_${Date.now()}.gif`; fs.writeFileSync(path.join(UPLOADS, gname), body);
-            const gb = store.getButton(pid, i)!, gold = gb.image; gb.image = gname; gb.imgrev++; invalidateRaw(pid, i); store.cfg.rev++;
+            const gname = `p${pid}_b${i}_${Date.now()}.gif`, gfile = path.join(UPLOADS, gname); fs.writeFileSync(gfile, body);
+            gifPut(`${gfile}:${fs.statSync(gfile).mtimeMs}`, side, frames);
+            const gold = gb.image; gb.image = gname; gb.imgrev++; invalidateRaw(pid, i); store.cfg.rev++;
             store.bumpSlot(pid, i);
             store.save(); if (gold && gold !== gname) removeUpload(path.join(UPLOADS, gold));   // nunca apaga o arquivo que acabou de gravar
             return send(res, 200, { ok: true, gif: true });
           }
           try { const tb = store.boxOf(k[0], k[1]); png = await processUpload(body, tb.w, tb.h); } catch { return send(res, 400, { erro: 'imagem inválida' }); }
+          const b = store.getButton(pid, i); if (!b) return send(res, 404, { erro: '?' });
           fs.mkdirSync(UPLOADS, { recursive: true });
           const name = `p${pid}_b${i}_${Date.now()}.png`; fs.writeFileSync(path.join(UPLOADS, name), png);
-          const b = store.getButton(pid, i)!, old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
+          const old = b.image; b.image = name; b.imgrev++; store.cfg.rev++;
           store.bumpSlot(pid, i);
           store.save(); if (old && old !== name) removeUpload(path.join(UPLOADS, old));
           return send(res, 200, { ok: true });
@@ -691,7 +715,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
           if (isGif(body) || body.toString('latin1', 0, 4) === 'DKBG') return send(res, 400, { erro: 'o fundo do botão é uma imagem parada (JPEG ou PNG)' });
           let file: string; try { file = await saveBackground(body); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
-          const b = store.getButton(k[0], k[1])!; b.bg = file; b.imgrev++; invalidateRaw(k[0], k[1]); store.cfg.rev++; store.bumpSlot(k[0], k[1]); store.save();
+          const b = store.getButton(k[0], k[1]); if (!b) return send(res, 404, { erro: '?' });
+          b.bg = file; b.imgrev++; invalidateRaw(k[0], k[1]); store.cfg.rev++; store.bumpSlot(k[0], k[1]); store.save();
           return send(res, 200, { ok: true });
         }
         if (p === '/api/block' || p.startsWith('/api/block/')) {   // bloco pronto (botão juntado já configurado) a partir de um botão vazio
@@ -889,7 +914,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
               if (!apps.some((x) => x.name.toLowerCase() === name.toLowerCase() && x.bundle === bundle)) apps.push({ name, bundle });
             }
           }
-          const pages = store.cfg.pages, pg = store.getPage(pid)!;
+          const pages = store.cfg.pages, pg = store.getPage(pid); if (!pg) return send(res, 404, { erro: '?' });
           if (d.home === true && (pg.parent !== undefined || pg.dock || pg.tmp)) return send(res, 400, { erro: 'esta página não pode ser a principal' });
           if (d.home === true) store.cfg.home = pid;
           if (apps) { if (apps.length) pg.apps = apps; else delete pg.apps; }
@@ -904,7 +929,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         const k = ids(p, '/api/button/'); if (!k) return send(res, 404, { erro: '?' });
         const [pid, i] = k; let d: any;
         try { d = await readJson(req, 100_000); if (d === null || typeof d !== 'object' || Array.isArray(d)) throw new Error('x'); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
-        const b = store.getButton(pid, i)!; let imgChanged = false, unCar = false, was: Button['action'] = b.action;
+        const b = store.getButton(pid, i); if (!b) return send(res, 404, { erro: '?' });
+        let imgChanged = false, unCar = false, was: Button['action'] = b.action;
         if (b.car || d.car) {   // carrossel: a página manda a ordem, os títulos e o gesto; as configurações de plugin são sempre as gravadas
           const r = carPut(store, i, b, d);
           if ('erro' in r) return send(res, r.code, { erro: r.erro });
@@ -988,11 +1014,16 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
       }
       return send(res, 404, { erro: 'não encontrado' });
     } catch (e) {
-      console.error('[erro]', method, p, e);
-      if (!res.headersSent) send(res, 500, { erro: 'erro interno' });
+      const bad = e instanceof BodyTooLarge ? 413 : e instanceof URIError || e instanceof SyntaxError ? 400 : 500;   // erro de quem pediu não é erro interno
+      if (bad === 500) console.error('[erro]', method, p, e);
+      if (!res.headersSent) send(res, bad, { erro: bad === 413 ? 'arquivo grande demais' : bad === 400 ? 'pedido inválido' : 'erro interno' });
     }
   });
 }
+
+class BodyTooLarge extends Error { constructor() { super('corpo grande demais'); } }
+/** Nome do cabeçalho Host sem a porta ("[::1]:8765" -> "[::1]"). */
+const hostName = (h: string): string => (h.startsWith('[') ? h.slice(0, h.indexOf(']') + 1) : h.split(':')[0]!);
 
 type CarPut = { erro: string; code: number } | { items: CarItem[]; car: Carousel } | { plain: Record<string, any>; keep?: CarItem };
 /** Confere um PUT de botão que tem (ou vai ter) carrossel. Não altera nada. Regras: nenhum item de plugin some sem estar em `drop`; item de plugin novo só nasce em POST .../plugin;

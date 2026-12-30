@@ -351,7 +351,7 @@ static void netFail() { if (++g_fail >= 3) { g_status = ST_OFF; g_host = ""; g_p
 static bool discover() {
   g_status = g_status == ST_OK ? ST_OFF : g_status;
   String fixed = prefs.getString("host", "");   // endereço fixo opcional (serial: H a.b.c.d ou H a.b.c.d:porta), se o mDNS da rede não funcionar
-  if (fixed.length()) {
+  if (usbrxValidHost(fixed.c_str())) {
     const int c = fixed.indexOf(':'); const long port = c > 0 ? fixed.substring(c + 1).toInt() : 0;
     g_host = c > 0 ? fixed.substring(0, c) : fixed; g_port = port > 0 && port < 65536 ? port : 8765; return true;
   }
@@ -839,6 +839,7 @@ void setup() {
   boardInit();   // pinos de energia, I2C, toque e backlight apagado (src/board_<nome>.cpp)
   Serial.printf("[placa] %s %dx%d %d ppi\n", BOARD.name, BOARD.w, BOARD.h, BOARD.ppi);
   prefs.begin("deck", false); g_tok = prefs.getString("tok", ""); g_saPct = constrain(prefs.getInt("sapct", 100), 10, 100);
+  if (prefs.isKey("host") && !usbrxValidHost(prefs.getString("host", "").c_str())) { prefs.remove("host"); Serial.println("[cfg] endereco fixo invalido apagado"); }   // firmware antigo podia gravar lixo vindo do cabo
   g_imgMux = xSemaphoreCreateMutex();
   saInit(); saLoadProfile(); execSetCallback(execDone);   // perfil do modo autônomo (flash) e retorno das ações de rede
   g_pollBuf = (uint8_t *)heap_caps_malloc(POLL_CAP, MALLOC_CAP_SPIRAM); usbLinkInit();
@@ -881,12 +882,12 @@ void loop() {
   static uint32_t lastP = 0;
   if (millis() - lastP > 15000) { lastP = millis(); Serial.printf("[dbg] status=%d host=%s wifi=%d psram=%uK anim=%uK interna=%uK maior=%uK\n", (int)g_status, g_host.c_str(), (int)WiFi.status(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(g_animUsed / 1024),
                                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024)); }
-  // comandos de teste pelo serial (lidos pela task do usblink e entregues por usbCmd()): T x,y toque virtual; P captura da tela (RGB565); H a.b.c.d[:porta] fixa o endereço do Mac (H - limpa); S estado; W abre o portal de Wi-Fi; K esquece a chave de acesso
-  while (usbCmd().available()) {
-    char c = usbCmd().read();
+  // comandos de teste pelo serial, uma linha cada (Enter): T x,y toque virtual; P captura da tela (RGB565); H a.b.c.d[:porta] fixa o endereço do Mac (H - limpa); S estado; W abre o portal de Wi-Fi; K esquece a chave de acesso
+  for (UsbCmd cmd; usbCmd(&cmd);) {
+    const char c = cmd.op;
     if (c == 'A') { appsVoltarInicio(); continue; }   // A: volta ao lançador de apps (se a placa tiver um)
-    if (c == 'T') { int x = usbCmd().parseInt(), y = usbCmd().parseInt(); g_injX = x; g_injY = y; g_injUntil = millis() + 160; continue; }
-    if (c == 'H') { String h = usbCmd().readStringUntil('\n'); h.trim(); if (h == "-") { prefs.remove("host"); Serial.println("[cfg] endereco fixo removido"); } else if (h.length() > 6) { prefs.putString("host", h); Serial.printf("[cfg] endereco fixo: %s\n", h.c_str()); } g_host = ""; continue; }
+    if (c == 'T') { g_injX = cmd.x; g_injY = cmd.y; g_injUntil = millis() + 160; continue; }
+    if (c == 'H') { if (!strcmp(cmd.arg, "-")) { prefs.remove("host"); Serial.println("[cfg] endereco fixo removido"); } else { prefs.putString("host", cmd.arg); Serial.printf("[cfg] endereco fixo: %s\n", cmd.arg); } g_host = ""; continue; }
     if (c == 'X') { g_saMode = false; g_saUiReq = 2; saClear(); continue; }   // X: apaga o perfil do modo autônomo (tokens e senhas da flash)
     if (c == 'K') { prefs.remove("tok"); g_tok = ""; Serial.println("[cfg] chave de acesso apagada (placa volta a precisar de pareamento)"); continue; }
     if (c == 'W') { portalForce(); Serial.println("[portal] aberto pela serial"); continue; }

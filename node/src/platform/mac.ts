@@ -29,6 +29,8 @@ const bundleCache = new Map<string, string>();
 /** Shell de LOGIN do usuário (-l): o app aberto pelo Finder tem um PATH mínimo. */
 export const macShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/zsh', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
 
+/** pbcopy/pbpaste leem o texto pela localidade: aberto pelo Finder ou no login o app não tem LANG, e os acentos saíam trocados. */
+export const UTF8 = ['env', '-u', 'LC_ALL', 'LC_CTYPE=UTF-8'];
 const mac: Platform = {
   id: 'darwin', osName: 'macOS',
   runShell(command, o) { return runShellProcess(macShell(), ['-lc', command], o, killGroup); },
@@ -45,10 +47,10 @@ const mac: Platform = {
   async openUrl(u) { const [rc, , err] = await runCmd(['open', '--', u]); return [rc === 0, strip(err) || 'ok']; },
   async hotkey(mods, key) { const [rc, , err] = await runCmd(['osascript', '-e', keystrokeScript(mods, key)]); return [rc === 0, rc === 0 ? 'ok' : axError(err)]; },
   async typeText(t, enter) {   // cola o texto (⌘V): funciona com acentos e emojis; a área de transferência (só texto) é restaurada
-    const [, old] = await runCmd(['pbpaste']); await runCmd(['pbcopy'], t);
+    const [, old] = await runCmd([...UTF8, 'pbpaste']); await runCmd([...UTF8, 'pbcopy'], t);
     let [rc, , err] = await runCmd(['osascript', '-e', keystrokeScript(['command'], ['char', 'v'])]);
     if (rc === 0 && enter) { await sleep(150); [rc, , err] = await runCmd(['osascript', '-e', keystrokeScript([], ['code', 36])]); }
-    await sleep(300); await runCmd(['pbcopy'], old);
+    await sleep(300); await runCmd([...UTF8, 'pbcopy'], old);
     return [rc === 0, rc === 0 ? 'ok' : axError(err)];
   },
   async media(k) {

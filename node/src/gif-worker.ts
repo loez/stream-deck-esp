@@ -1,10 +1,12 @@
-// Decodifica o GIF de fundo fora da linha principal: um GIF grande leva segundos e travaria teclas, knobs e a página.
+// Decodifica um GIF fora da linha principal: um GIF grande leva segundos e travaria teclas, knobs e a página.
 import { parentPort, workerData } from 'node:worker_threads';
-import { decodeGif, pickFrames } from './anim.ts';
+import { decodeGif, pickFrames } from './gif-decode.ts';
+import type { DecodeOpts, AnimLimits } from './gif-decode.ts';
 
 try {
-  const gif = decodeGif(Buffer.from(workerData as Uint8Array));
-  const { idx, delay } = pickFrames(gif.frames.map((f) => f.delay), { minDelay: 80, maxFrames: 120, maxBytes: Infinity });
-  const frames = idx.map((i) => Uint8ClampedArray.from(gif.frames[i]!.rgba));
-  parentPort!.postMessage({ w: gif.w, h: gif.h, delays: delay, frames }, frames.map((f) => f.buffer as ArrayBuffer));
+  const { data, opts, pick } = workerData as { data: Uint8Array; opts: DecodeOpts; pick?: AnimLimits };
+  const gif = decodeGif(Buffer.from(data.buffer, data.byteOffset, data.byteLength), opts);
+  const sel = pick ? pickFrames(gif.frames.map((f) => f.delay), pick) : null;
+  const frames = sel ? sel.idx.map((i, k) => ({ rgba: gif.frames[i]!.rgba, delay: sel.delay[k]! })) : gif.frames;
+  parentPort!.postMessage({ w: gif.w, h: gif.h, frames }, frames.map((f) => f.rgba.buffer as ArrayBuffer));
 } catch (e) { parentPort!.postMessage({ error: e instanceof Error ? e.message : String(e) }); }

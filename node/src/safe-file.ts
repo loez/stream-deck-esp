@@ -3,11 +3,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** No Windows o rename falha por instantes quando o antivírus ou o indexador segura o arquivo: tenta de novo antes de desistir. */
+export function renameRetry(from: string, to: string, rename: (a: string, b: string) => void = fs.renameSync): void {
+  for (let k = 1; ; k++) {
+    try { rename(from, to); return; } catch (e) {
+      if (k >= 6 || !['EPERM', 'EACCES', 'EBUSY'].includes(String((e as NodeJS.ErrnoException).code))) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * k);
+    }
+  }
+}
 /** Grava `data` em `file` sem deixar o arquivo pela metade (temporário + fsync + rename). `backup`: depois de gravar, deixa uma segunda cópia em <file>.bak. */
 export function writeAtomic(file: string, data: string, opts: { backup?: boolean } = {}): void {
   const tmp = file.replace(/\.json$/, '') + '.tmp', fd = fs.openSync(tmp, 'w');
   try { fs.writeFileSync(fd, data); try { fs.fsyncSync(fd); } catch { /* sistema de arquivos sem fsync */ } } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file);
+  renameRetry(tmp, file);
   if (opts.backup) keepBackup(file);
 }
 /** <file>.bak = o conteúdo atual (quem chama sabe que ele é bom: acabou de gravar ou de ler). Falhar aqui não impede nada. */

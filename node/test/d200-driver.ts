@@ -76,7 +76,7 @@ await check('1º commit é a página inteira; depois parcial só com o que mudou
   t.writes.length = 0; await d.commit(); assert.equal(t.writes.length, 0, 'nada mudou');
   await d.setImage(0, img(0)); await d.commit(); assert.equal(t.writes.length, 0, 'mesma imagem');
   await d.setImage(7, img(7, 200)); await d.commit();
-  s = trace(t.writes); assert.deepEqual(s.map((x) => [x.cmd, x.keys]), [[0xd, ['2_1', '3_2']]]); const base = (n: string) => n.replace(/-\d+(?=\.\w+$)/, '');
+  s = trace(t.writes); assert.deepEqual(s.map((x) => [x.cmd, x.keys]), [[0xd, ['2_1', '3_2']]]); const base = (n: string) => n.replace(/-[0-9a-z]+(?=\.\w+$)/, '');
   assert.equal(base(s[0]!.icons['3_2']!), base(wide!)); assert.notEqual(s[0]!.icons['3_2'], wide, 'a janela larga sem mudança vai com outro nome (o D200H apaga se repetir)');
   t.writes.length = 0; await d.setImage(13, img(13, 10)); await d.commit(); assert.deepEqual(trace(t.writes)[0]!.keys, ['3_2']);
   t.writes.length = 0; await d.clear(7); await d.commit(); assert.deepEqual(trace(t.writes)[0]!.keys, ['2_1', '3_2']);
@@ -220,6 +220,20 @@ await check('officialAppRunning por sistema', async () => {
 });
 await check('sem permissão de HID (instância de teste) não carrega o node-hid', async () => {
   if (process.env.DECK_NOHID || process.env.DECK_DRYRUN) assert.equal(await loadHidBackend(), null);
+});
+
+await check('nome de imagem nunca repete: ZIPs do mesmo envio, outra sessão; igual no mesmo ZIP é um arquivo só', async () => {
+  const names = (s: Sent[]) => s.flatMap((z) => [...new Set(Object.values(z.icons))]);
+  const run = async () => {
+    const { t, d } = await open({ maxZipBytes: 60_000 });
+    for (let k = 0; k < 13; k++) await d.setImage(k, noise(k)); await d.setImage(13, noise(13)); await d.commit();
+    const s = trace(t.writes); await d.close(); return s;
+  };
+  const a = await run(), b = await run();
+  assert.ok(a.length > 2, `a página foi dividida (${a.length} ZIPs)`);
+  const all = [...names(a), ...names(b)]; assert.equal(new Set(all).size, all.length, 'nome repetido entre ZIPs ou sessões');
+  const { t, d } = await open(); await d.commit();
+  const z = trace(t.writes)[0]!; assert.equal(new Set(Object.values(z.icons)).size, 2, 'teclas pretas iguais dividem o arquivo (mais a janela larga)'); await d.close();
 });
 
 console.log(`${n} verificações, ${fail} falha(s)`);

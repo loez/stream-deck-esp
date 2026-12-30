@@ -123,8 +123,8 @@ function startWatcher(): void {
   w.stdout!.on('data', (d) => { buf += String(d); let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); const [bundle, name] = line.split('|'); latest = bundle ? { bundle, name: name || bundle } : null; } });
   w.on('exit', () => { watcher = null; latest = null; });
   w.on('error', () => { watcher = null; });
-  process.on('exit', () => { try { w.kill(); } catch { /* já saiu */ } });
 }
+process.on('exit', () => { try { watcher?.kill(); } catch { /* já saiu */ } });   // uma vez só (o monitor pode reiniciar muitas vezes)
 
 // ---------- apps: atalhos do Menu Iniciar ----------
 const startMenus = () => [path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
@@ -136,13 +136,18 @@ function scanLnk(dir: string, depth: number, out: AppInfo[]): void {
     else if (/\.lnk$/i.test(e.name) && !/uninstall|desinstal|remover|readme|leia-?me|license|licen[cç]a|documenta/i.test(e.name)) out.push({ name: e.name.slice(0, -4), path: p });
   }
 }
+/** Apps instalados com Squirrel (Discord, Slack...): o atalho aponta para Update.exe e o programa de verdade vem em --processStart. */
+export function squirrelExe(target: string, args: string): string {
+  if (path.win32.basename(target).toLowerCase() !== 'update.exe') return target;
+  return /--processStart(?:AndWait)?[ =]+"?([^"\\/]+?\.exe)/i.exec(args)?.[1] ?? target;
+}
 let targets: Promise<Map<string, string>> | null = null;   // .lnk -> caminho do .exe (todos de uma vez: um PowerShell por atalho seria lento demais)
 function lnkTargets(): Promise<Map<string, string>> {
   if (!targets) targets = (async () => {
     const m = new Map<string, string>();
     const roots = startMenus().map((r) => psStr(r)).join(',');
-    const [rc, o] = await ps(`$s = New-Object -ComObject WScript.Shell; foreach ($r in @(${roots})) { if (Test-Path -LiteralPath $r) { Get-ChildItem -LiteralPath $r -Recurse -Filter *.lnk | ForEach-Object { [Console]::Out.WriteLine($_.FullName + '|' + $s.CreateShortcut($_.FullName).TargetPath) } } }`, false, 90_000);
-    if (rc === 0) for (const l of o.split(/\r?\n/)) { const i = l.lastIndexOf('|'); if (i > 0) m.set(l.slice(0, i), l.slice(i + 1)); }
+    const [rc, o] = await ps(`$s = New-Object -ComObject WScript.Shell; foreach ($r in @(${roots})) { if (Test-Path -LiteralPath $r) { Get-ChildItem -LiteralPath $r -Recurse -Filter *.lnk | ForEach-Object { $c = $s.CreateShortcut($_.FullName); [Console]::Out.WriteLine($_.FullName + '|' + $c.TargetPath + '|' + $c.Arguments) } } }`, false, 90_000);
+    if (rc === 0) for (const l of o.split(/\r?\n/)) { const [lnk, target, ...args] = l.split('|'); if (lnk && target !== undefined) m.set(lnk, squirrelExe(target, args.join('|'))); }
     return m;
   })();
   return targets;
@@ -167,7 +172,7 @@ const win: Platform = {
     return res(await ps(`Start-Process -FilePath (${psStr(target)})`));
   },
   async quitApp(target) {   // fecha a janela principal (como o botão X): só se estiver aberto
-    return res(await ps(`$t = ${psStr(target)}; if ($t -like '*.lnk') { $t = (New-Object -ComObject WScript.Shell).CreateShortcut($t).TargetPath }; $n = [IO.Path]::GetFileNameWithoutExtension($t); $p = @(Get-Process -Name $n -ErrorAction SilentlyContinue); if ($p.Count) { $p | ForEach-Object { [void]$_.CloseMainWindow() }; 'fechado' } else { 'nao estava aberto' }`));
+    return res(await ps(`$t = ${psStr(target)}; if ($t -like '*.lnk') { $c = (New-Object -ComObject WScript.Shell).CreateShortcut($t); $t = $c.TargetPath; if ([IO.Path]::GetFileName($t) -ieq 'Update.exe' -and $c.Arguments -match '--processStart(?:AndWait)?[ =]+"?([^"\\/]+?\.exe)') { $t = $Matches[1] } }; $n = [IO.Path]::GetFileNameWithoutExtension($t); $p = @(Get-Process -Name $n -ErrorAction SilentlyContinue); if ($p.Count) { $p | ForEach-Object { [void]$_.CloseMainWindow() }; 'fechado' } else { 'nao estava aberto' }`));
   },
   async openUrl(u) { return res(await ps(`Start-Process -FilePath (${psStr(u)})`)); },
   async hotkey(mods, key) { return res(await ps(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait(${psStr(sendKeysString(mods, key))})`, true)); },

@@ -3,25 +3,15 @@
 #include "freertos/semphr.h"
 #include "hal/usb_serial_jtag_ll.h"
 
-enum : uint8_t { T_REQ = 1, T_RES = 2, T_HELLO = 3, T_BEACON = 4, T_PROBE = 7 };
-#define HDR_LEN 10
-#define MAX_PAYLOAD (8u * 1024 * 1024)
+#include "usbrx.h"
+#include "freertos/queue.h"
+#define HDR_LEN UsbRx::HDR_LEN
 
-// ---- bytes de texto (comandos de depuração), do rx task para o loop() ----
-class CmdStream : public Stream {
-  static const size_t N = 256; uint8_t b[N]; volatile size_t head = 0, tail = 0;
- public:
-  int available() override { return (int)((head + N - tail) % N); }
-  int read() override { if (head == tail) return -1; uint8_t c = b[tail]; tail = (tail + 1) % N; return c; }
-  int peek() override { return head == tail ? -1 : b[tail]; }
-  void flush() override {}
-  size_t write(uint8_t) override { return 0; }
-  void push(uint8_t c) { size_t n = (head + 1) % N; if (n != tail) { b[head] = c; head = n; } }
-};
-static CmdStream g_cmd;
-Stream &usbCmd() { return g_cmd; }
+// ---- comandos de depuração (linhas completas, ver usbrx.h), do rx task para o loop() ----
+static QueueHandle_t g_cmdQ;
+bool usbCmd(UsbCmd *c) { return g_cmdQ && xQueueReceive(g_cmdQ, c, 0) == pdTRUE; }
 
-static volatile uint32_t g_alive = 0, g_lastRx = 0;   // millis da última prova de vida do servidor (HELLO/RES) e do último byte recebido
+static volatile uint32_t g_alive = 0;   // millis da última prova de vida do servidor (HELLO/RES)
 static volatile uint32_t g_resAt = 0;   // millis do último byte da resposta esperada (0 = ainda não começou)
 bool usbActive() { uint32_t a = g_alive; return a && millis() - a < 5000; }
 
@@ -45,7 +35,7 @@ int usbRequest(uint8_t method, const char *path, uint8_t *hdr, size_t hdrLen, ui
   xSemaphoreTake(g_doneSem, 0);
   g_pend.id = id; g_pend.hdr = hdr; g_pend.hdrLen = hdrLen; g_pend.dst = dst; g_pend.cap = cap; g_pend.body = 0; g_pend.status = -1; g_pend.active = true;
   uint8_t p[1 + 301]; p[0] = method; memcpy(p + 1, path, pl);
-  const uint32_t t0 = millis(); g_lastRx = t0; g_resAt = 0;
+  const uint32_t t0 = millis(); g_resAt = 0;
   sendFrame(T_REQ, id, p, 1 + pl);
   bool done = false;
   while (!done) {
@@ -61,11 +51,10 @@ int usbRequest(uint8_t method, const char *path, uint8_t *hdr, size_t hdrLen, ui
 }
 
 // ---- leitura (única task que lê a serial) ----
-enum { S_TEXT, S_M1, S_HDR, S_PAYLOAD };
-static int st = S_TEXT, hn = 0; static uint8_t hdrb[HDR_LEN]; static uint32_t plen = 0, pgot = 0; static uint8_t ftype = 0; static uint16_t fid = 0; static bool matched = false;
+static bool matched = false;
+static uint32_t g_pendLen = 0;
 static const char *NAME = "streamdeck-esp";
 
-static void frameStart() { matched = ftype == T_RES && g_pend.active && fid == g_pend.id; if (matched) { g_pend.body = 0; } if (ftype == T_HELLO) g_alive = millis(); }
 static void frameData(const uint8_t *p, size_t n, uint32_t off) {   // n bytes do payload a partir do deslocamento off
   if (!matched) return;
   g_alive = millis(); g_resAt = millis() | 1;
@@ -75,50 +64,43 @@ static void frameData(const uint8_t *p, size_t n, uint32_t off) {   // n bytes d
   if (b < g_pend.hdrLen) { size_t c = min(n, g_pend.hdrLen - b); memcpy(g_pend.hdr + b, p, c); p += c; n -= c; b += c; }
   if (n) { size_t di = b - g_pend.hdrLen; size_t c = di < g_pend.cap ? min(n, g_pend.cap - di) : 0; if (c) memcpy(g_pend.dst + di, p, c); }
 }
-static void frameEnd() {
-  if (ftype == T_PROBE) { sendFrame(T_BEACON, 0, (const uint8_t *)NAME, strlen(NAME)); return; }
-  if (matched && g_pend.active) { g_pend.status = plen >= 2 ? (g_pend.st[0] | (g_pend.st[1] << 8)) : -1; g_pend.body = plen >= 2 ? plen - 2 : 0; xSemaphoreGive(g_doneSem); }
-  matched = false;
-}
-static void process(const uint8_t *d, size_t n) {
-  size_t i = 0;
-  while (i < n) {
-    switch (st) {
-      case S_TEXT: if (d[i] == 0xA5) { st = S_M1; i++; } else g_cmd.push(d[i++]); break;
-      case S_M1: if (d[i] == 0x5A) { hdrb[0] = 0xA5; hdrb[1] = 0x5A; hn = 2; st = S_HDR; i++; } else { g_cmd.push(0xA5); st = S_TEXT; } break;
-      case S_HDR:
-        hdrb[hn++] = d[i++];
-        if (hn == HDR_LEN) {
-          uint8_t x = 0; for (int k = 0; k < 9; k++) x ^= hdrb[k];
-          uint32_t len = hdrb[5] | (hdrb[6] << 8) | (hdrb[7] << 16) | ((uint32_t)hdrb[8] << 24);
-          if (x == hdrb[9] && len <= MAX_PAYLOAD) { ftype = hdrb[2]; fid = hdrb[3] | (hdrb[4] << 8); plen = len; pgot = 0; frameStart(); if (!plen) { frameEnd(); st = S_TEXT; } else st = S_PAYLOAD; }
-          else st = S_TEXT;   // cabeçalho inválido: descarta
-        }
-        break;
-      case S_PAYLOAD: { size_t take = min((size_t)(n - i), (size_t)(plen - pgot)); frameData(d + i, take, pgot); pgot += take; i += take; if (pgot == plen) { frameEnd(); st = S_TEXT; } } break;
-    }
+struct Link : UsbRxSink {
+  void frameStart(uint8_t type, uint16_t id, uint32_t len) override { matched = type == T_RES && g_pend.active && id == g_pend.id; if (matched) { g_pend.body = 0; g_pendLen = len; } if (type == T_HELLO) g_alive = millis(); }
+  void frameData(const uint8_t *p, size_t n, uint32_t off) override { ::frameData(p, n, off); }
+  void frameEnd(uint8_t type) override {
+    if (type == T_PROBE) { sendFrame(T_BEACON, 0, (const uint8_t *)NAME, strlen(NAME)); return; }
+    if (matched && g_pend.active) { g_pend.status = g_pend.st[0] | (g_pend.st[1] << 8); g_pend.body = g_pendLen - 2; xSemaphoreGive(g_doneSem); }
+    matched = false;
   }
-}
+  void frameAbort() override {   // resposta cortada (cabo solto, computador dormiu): o pedido falha na hora, sem esperar o prazo
+    if (matched && g_pend.active) { g_pend.status = -1; g_pend.body = 0; xSemaphoreGive(g_doneSem); }
+    matched = false;
+  }
+  void command(const UsbCmd &c) override { xQueueSend(g_cmdQ, &c, 0); }
+};
+static Link g_link;
+static UsbRx g_rx(g_link);
+
 static void rxTask(void *) {
   static uint8_t buf[512];
   for (;;) {
     int n = Serial.available();
     if (n <= 0) {
-      if (st != S_TEXT && millis() - g_lastRx > 1000) { st = S_TEXT; matched = false; }   // quadro interrompido (cabo solto no meio): recomeça
+      g_rx.tick(millis());   // quadro interrompido, lixo a descartar e linhas de comando à espera do silêncio
       // RX preso: se o computador mandou algo enquanto a placa ligava, o pacote fica na FIFO do USB Serial/JTAG mas o Serial.begin() limpa o aviso
       // da interrupção; ninguém esvazia a FIFO, o computador não consegue mandar mais nada e a recepção morre até o próximo reset (o servidor manda
       // PROBE a cada 3 s, então isso acontecia). Pacote parado na FIFO por ~20 ms sem interrupção pendente = preso: lê aqui e segue.
       static uint8_t stuck = 0;
       if (usb_serial_jtag_ll_rxfifo_data_available() && !(usb_serial_jtag_ll_get_intsts_mask() & USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT)) {
-        if (++stuck >= 20) { stuck = 0; size_t r = usb_serial_jtag_ll_read_rxfifo(buf, 64); if (r) { g_lastRx = millis(); process(buf, r); } }
+        if (++stuck >= 20) { stuck = 0; size_t r = usb_serial_jtag_ll_read_rxfifo(buf, 64); if (r) g_rx.feed(buf, r, millis()); }
       } else stuck = 0;
       vTaskDelay(1); continue;
     }
     size_t r = Serial.read(buf, min(n, 512)); if (!r) continue;
-    g_lastRx = millis(); process(buf, r);
+    g_rx.feed(buf, r, millis());
   }
 }
 void usbLinkInit() {
-  g_reqMux = xSemaphoreCreateMutex(); g_doneSem = xSemaphoreCreateBinary();
+  g_reqMux = xSemaphoreCreateMutex(); g_doneSem = xSemaphoreCreateBinary(); g_cmdQ = xQueueCreate(UsbRx::PEND_MAX, sizeof(UsbCmd));
   xTaskCreatePinnedToCore(rxTask, "usbrx", 4096, NULL, 4, NULL, 0);
 }

@@ -7,8 +7,9 @@ import crypto from 'node:crypto';
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import { execStep } from '../actions.ts';
-import { decodeGif, pickFrames } from '../anim.ts';
+import { pickFrames } from '../anim.ts';
 import type { GifFrames } from '../anim.ts';
+import { gifLater, gifReady, gifSettle, sideFor } from '../gifs.ts';
 import { press } from '../press.ts';
 import { turn, bindDisplay } from '../dial.ts';
 import { levelOf, sliderVer } from '../slider.ts';
@@ -51,17 +52,6 @@ type Anim = { sig: string; gif: GifFrames; upload: boolean; idx: number[]; delay
 
 const keyOf = (s: Surface) => `${s.kind}${s.i}`;
 const SURFACES: Surface[] = [...Array.from({ length: 10 }, (_, i): Surface => ({ kind: 'key', i })), ...Array.from({ length: 4 }, (_, i): Surface => ({ kind: 'zone', i }))];
-const gifCache = new Map<string, GifFrames | null>();
-function uploadGif(file: string): { gif: GifFrames; sig: string } | null {
-  let mtime: number; try { mtime = fs.statSync(file).mtimeMs; } catch { return null; }
-  const sig = `${file}:${mtime}`;
-  if (!gifCache.has(sig)) {
-    let g: GifFrames | null = null; try { g = decodeGif(fs.readFileSync(file)); } catch { /* GIF inválido: fica a imagem parada */ }
-    gifCache.set(sig, g); while (gifCache.size > 8) gifCache.delete(gifCache.keys().next().value!);
-  }
-  const gif = gifCache.get(sig); return gif ? { gif, sig } : null;
-}
-
 export class Runtime {
   readonly ws: Workspace; readonly device: DeckDevice; readonly opts: RuntimeOpts;
   private now: () => number;
@@ -393,7 +383,7 @@ export class Runtime {
       const k = keyOf(v.s), toast = this.toastFor(v), over = !!this.back && !!n4Rect(v.s, area);
       let rgba: Rgba;
       try {
-        const anim = v.pid === null ? null : this.animFor(v.s, v.pid, v.slot);
+        const anim = v.pid === null ? null : await this.animFor(v.s, v.pid, v.slot);
         if (anim) { anim.toast = toast; anim.over = over; anim.cache.clear(); animated.add(k); rgba = this.frameOf(anim); }
         else {
           let cv;
@@ -459,11 +449,11 @@ export class Runtime {
   }
 
   // ---------- GIFs animados ----------
-  private animFor(s: Surface, pid: number, slot: number): Anim | null {
+  private async animFor(s: Surface, pid: number, slot: number): Promise<Anim | null> {
     if (s.kind === 'zone' && showsKnob(this.store, pid, slot)) return null;
     const b = this.store.view(pid, slot); if (!b) return null;
     let src: { gif: GifFrames; sig: string } | null = null, upload = false;
-    if (b.image) { if (/\.gif$/i.test(b.image)) { src = uploadGif(path.join(UPLOADS, b.image)); upload = true; } }
+    if (b.image) { if (/\.gif$/i.test(b.image)) { src = await this.uploadGif(path.join(UPLOADS, b.image), pid, slot); upload = true; } }
     else if (b.action?.type === 'plugin') { const a = hooks.pluginAnim?.(b); if (a) src = { gif: a.gif, sig: `plugin:${String(b.action.actionid)}:${a.ver}` }; }
     if (!src || src.gif.frames.length < 2) return null;
     const sig = `${pid}:${slot}:${src.sig}`, key = keyOf(s), old = this.anims.get(key);
@@ -471,6 +461,20 @@ export class Runtime {
     const { idx, delay } = pickFrames(src.gif.frames.map((f) => f.delay), { minDelay: ANIM_MIN_DELAY, maxFrames: ANIM_MAX_FRAMES, maxBytes: Infinity });
     const anim: Anim = { sig, gif: src.gif, upload, idx, delay, frame: 0, next: this.now() + delay[0]!, cache: new Map(), pid, slot, s };
     this.anims.set(key, anim); return anim;
+  }
+
+  /** GIF enviado: decodificado fora da linha principal. Se demorar, o botão fica parado e é redesenhado quando ficar pronto. */
+  private async uploadGif(file: string, pid: number, slot: number): Promise<{ gif: GifFrames; sig: string } | null> {
+    let mtime: number; try { mtime = fs.statSync(file).mtimeMs; } catch { return null; }
+    const sig = `${file}:${mtime}`, box = this.store.boxOf(pid, slot), side = sideFor(box.w, box.h);
+    let gif = gifReady(sig, side);
+    if (gif === undefined) {
+      const later = gifLater(sig, side, () => fs.readFileSync(file));
+      await gifSettle([later], 500);
+      gif = gifReady(sig, side);
+      if (gif === undefined) void later.then(() => { this.dirty = true; });
+    }
+    return gif ? { gif, sig } : null;
   }
 
   private frameOf(a: Anim): Rgba {

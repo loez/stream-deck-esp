@@ -166,6 +166,32 @@ export function execName(exec: string): string {
   const t = toks.find((x) => x !== 'env' && !/^[A-Za-z_]+=/.test(x) && !x.startsWith('%')) ?? '';
   return path.basename(t.replace(/^"|"$/g, ''));
 }
+// interpretadores e lançadores: o nome do processo é deles, não do aplicativo (`pkill -x python3` mataria todos os Python do usuário)
+const INTERPRETER = /^(python[0-9.]*|node|nodejs|java|ruby|perl|php[0-9.]*|sh|bash|dash|zsh|fish|mono|wine(64)?|gjs|electron[0-9]*)$/;
+const LAUNCHER = /^(gtk-launch|gio|xdg-open|snap|flatpak|env|systemd-run|gamescope|sudo|pkexec|nohup|nice)$/;
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Comando que fecha só o aplicativo desta linha Exec= (ou nome de executável). null = não dá para saber qual processo é dele. */
+export function quitCommand(exec: string): string[] | null {
+  const toks = (exec.match(/"(?:\\.|[^"])*"|\S+/g) ?? []).map((t) => t.replace(/^"|"$/g, '')).filter((t) => !/^%[a-zA-Z]$/.test(t));
+  while (toks.length && (/^[A-Za-z_]\w*=/.test(toks[0]!) || path.basename(toks[0]!) === 'env')) {
+    if (path.basename(toks.shift()!) === 'env') while (toks[0]?.startsWith('-')) { if (toks.shift() === '-u') toks.shift(); }
+  }
+  if (!toks.length) return null;
+  const exe = path.basename(toks[0]!), args = toks.slice(1);
+  if (exe === 'flatpak') {
+    const id = args[0] === 'run' ? args.slice(1).find((t) => !t.startsWith('-')) : undefined;
+    return id && /^[\w-]+(\.[\w-]+)+$/.test(id) ? ['flatpak', 'kill', id] : null;
+  }
+  if (INTERPRETER.test(exe)) {   // casa pela linha de comando inteira: o interpretador MAIS o programa que ele roda
+    if (args.includes('-c') || args.includes('-e')) return null;
+    const at = args.findIndex((t) => t === '-m' || t === '-jar'), flag = at >= 0 ? args[at]! : '';
+    const what = flag ? args[at + 1] : args.find((t) => !t.startsWith('-'));
+    if (!what || (flag !== '-m' && !path.posix.isAbsolute(what))) return null;   // caminho relativo ("main.py") casaria com o de outro programa
+    return ['pkill', '-TERM', '-f', `^([^ ]*/)?${escapeRe(exe)}( [^ ]+)* ${flag ? `${escapeRe(flag)} ` : ''}${escapeRe(what)}( |$)`];
+  }
+  if (LAUNCHER.test(exe)) return null;
+  return ['pkill', '-TERM', '-x', exe.slice(0, 15)];   // pkill -x compara só os 15 primeiros caracteres do nome do processo
+}
 const isSafeName = (s: string): boolean => !!s && s !== '.' && !/[/\\\0]|\.\./.test(s);
 const isSafeRelDir = (s: string): boolean => !!s && !path.isAbsolute(s) && !/[\0\\]/.test(s) && !s.split('/').includes('..');
 /** Diretórios base de temas de ícones (XDG_DATA_HOME, ~/.icons, XDG_DATA_DIRS e exports do Flatpak). */
@@ -359,11 +385,13 @@ const linux: Platform = {
     return rc === 0 ? [true, 'ok'] : fail(err || 'aplicativo não encontrado');
   },
   async quitApp(target) {   // SIGTERM ao processo (fecha como Ctrl+C no app); só se estiver rodando
-    let exe = target;
-    if (/\.desktop$/.test(target)) { const d = readDesktop(target); exe = d ? execName(d.exec) : exe; }
-    else { const a = linux.listApps().find((x) => x.name.toLowerCase() === target.toLowerCase()); const d = a && readDesktop(a.path); if (d) exe = execName(d.exec); }
-    exe = path.basename(exe).slice(0, 15);   // pkill -x compara só os 15 primeiros caracteres do nome do processo
-    const [rc, , err] = await runCmd(['pkill', '-TERM', '-x', exe]);
+    let exec = `"${target}"`;
+    if (/\.desktop$/.test(target)) { const d = readDesktop(target); if (d) exec = d.exec; }
+    else { const a = linux.listApps().find((x) => x.name.toLowerCase() === target.toLowerCase()); const d = a && readDesktop(a.path); if (d) exec = d.exec; }
+    const cmd = quitCommand(exec);
+    if (!cmd) return [false, 'não dá para fechar com segurança: este atalho abre por um interpretador ou lançador'];
+    const [rc, , err] = await runCmd(cmd);
+    if (cmd[0] === 'flatpak') return rc === 0 ? [true, 'fechado'] : rc === 127 ? missing('flatpak', '') : /not running|não está/i.test(err) ? [true, 'nao estava aberto'] : fail(err);
     return rc === 0 ? [true, 'fechado'] : rc === 1 ? [true, 'nao estava aberto'] : rc === 127 ? missing('pkill', 'procps') : fail(err);
   },
   async openUrl(u) { const [rc, , err] = await runCmd(['xdg-open', u]); return rc === 127 ? missing('xdg-utils', '') : [rc === 0, strip(err) || 'ok']; },

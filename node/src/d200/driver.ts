@@ -23,6 +23,10 @@ export type D200Opts = {
   now?: () => number;         // testes: relógio (detecção de suspensão do computador)
 };
 type Tile = P.Encoded & { rgba: Rgba };
+// O D200H deixa vazia a imagem (tecla ou janela larga) cujo nome ele já recebeu antes: cada ZIP leva um número próprio, que só cresce e
+// parte do relógio, para não repetir entre os ZIPs de um mesmo envio, entre reconexões nem entre reinícios do app.
+let lastSeq = 0;
+const nextSeq = (): string => (lastSeq = Math.max(lastSeq + 1, Date.now())).toString(36);
 type Job = { key: string | null; run: () => Promise<void>; done: (() => void)[] };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -52,7 +56,6 @@ class D200Driver implements D200Device {
   private needFull = true;
   private light: number;
   private asleep = false;
-  private sendSeq = 0;   // o D200H deixa vazia a imagem (tecla ou janela larga) cujo nome ele já recebeu antes
   private lastZip = 0;
   private lastTick = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -123,7 +126,9 @@ class D200Driver implements D200Device {
   /** false = não deu para montar o ZIP (nada foi escrito; o aparelho segue aberto). */
   private async sendZip(cmd: typeof P.CMD.page | typeof P.CMD.partial, tiles: [number, P.Encoded][]): Promise<boolean> {
     let reports: Buffer[];
-    try { reports = P.zipReports(cmd, buildZip(P.pageEntries(tiles))); }
+    const seq = nextSeq();   // um número por ZIP: imagens iguais dentro dele continuam sendo um arquivo só
+    const named = tiles.map(([i, e]): [number, P.Encoded] => [i, { ...e, name: e.name.replace(/\.(\w+)$/, `-${seq}.$1`) }]);
+    try { reports = P.zipReports(cmd, buildZip(P.pageEntries(named))); }
     catch (e) { console.error('[d200] página não enviada:', (e as Error).message); return false; }
     const [first, ...rest] = reports;
     const wait = this.lastZip + (this.o.zipGapMs ?? 60) - Date.now();
@@ -148,15 +153,13 @@ class D200Driver implements D200Device {
     if (!full && !changed.length) return;
     if (!partial || changed.filter((i) => i !== D200_WIDE).length > (this.o.partialMax ?? 6)) full = true;
     const sent = this.tiles.slice();   // o que este envio leva (setImage durante a escrita fica para o próximo)
-    const seq = ++this.sendSeq;   // um número por envio: imagens iguais no mesmo ZIP continuam sendo um arquivo só
-    const fresh = (e: P.Encoded): P.Encoded => ({ ...e, name: e.name.replace(/\.(\w+)$/, `-${seq}.$1`) });
-    const pick = (i: number): [number, P.Encoded] => [i, fresh(sent[i]!)];
+    const pick = (i: number): [number, P.Encoded] => [i, sent[i]!];
     const keys = (full ? sent.map((_, i) => i) : changed).filter((i) => i !== D200_WIDE);
     let list: [number, P.Encoded][] = [...keys, D200_WIDE].map(pick);
     if (!partial) {   // sem parcial não há como dividir: baixa a qualidade até caber
       for (const q of P.JPEG_STEPS) {
         if (D200Driver.cost(list) <= limit) break;
-        list = list.map(([i]) => [i, fresh(P.encodeTile(i, sent[i]!.rgba, 'jpeg', this.o.maxImageBytes, q))]);
+        list = list.map(([i]) => [i, P.encodeTile(i, sent[i]!.rgba, 'jpeg', this.o.maxImageBytes, q)]);
       }
       if (!(await this.sendZip(P.CMD.page, list))) return;
     } else {

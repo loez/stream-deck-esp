@@ -2,6 +2,7 @@
 // Carregado depois do n4.js: acrescenta o bloco ao fim da aba do aparelho. O vídeo é convertido em quadros aqui mesmo (o servidor não precisa de ffmpeg).
 let bgScope = 'page', bgArea = 'full', bgBusy = false;
 const BG_FPS = 12, BG_SECONDS = 20;
+const VIDEO_FILE_MAX = 100_000_000, GIF_FILE_MAX = 10_000_000;   // arquivo escolhido (o vídeo vira quadros aqui; o servidor recebe até 25 MB)
 
 const BG_MAX = 24_500_000;   // o servidor aceita até 25 MB
 const bgBlob = (cv, q) => new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('quadro'))), 'image/jpeg', q));
@@ -132,6 +133,7 @@ async function bgPrepare(file, w, h, progress) {
   const url = URL.createObjectURL(file);
   try {
     if (/^video\//.test(file.type) || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(file.name)) {
+      if (file.size > VIDEO_FILE_MAX) throw bgFail(t('O vídeo é grande demais (máximo 100 MB).'));
       const v = document.createElement('video'); v.muted = true; v.preload = 'auto';
       await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(bgBadVideo()); v.src = url; });
       if (!v.videoWidth) throw bgBadVideo();
@@ -140,13 +142,13 @@ async function bgPrepare(file, w, h, progress) {
       if (!pick) return null;
       return { body: await bgFromVideo(v, w, h, pick.rect, pick.start, pick.end, progress), cut: false };
     }
+    if ((file.type === 'image/gif' || /\.gif$/i.test(file.name)) && file.size > GIF_FILE_MAX) throw bgFail(t('GIF grande demais (máximo 10 MB)'));
     const heic = /hei[cf]/i.test(file.type) || /\.(heic|heif)$/i.test(file.name);
     const img = new Image();
     await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(bgFail(heic ? t('Fotos HEIC não abrem aqui. Exporte como JPEG ou PNG.') : t('Este arquivo não é uma imagem que abra aqui. Use JPEG, PNG, GIF, MP4 ou WebM.'))); img.src = url; });
     const gif = file.type === 'image/gif' || /\.gif$/i.test(file.name), animated = gif ? 'image/gif' : await bgAnimated(file);
     if (animated && !(await bgCanDecode(animated))) {   // sem como recortar aqui: o GIF vai inteiro
       if (!gif) throw bgFail(t('Imagem animada em WebP ou APNG não é aceita aqui. Use GIF ou MP4.'));
-      if (file.size > 25_000_000) throw bgFail(t('arquivo de fundo grande demais (máximo 25 MB)'));
       return { body: file, cut: false };
     }
     const pick = await bgCropper(img, img.naturalWidth, img.naturalHeight, w, h, 0);
@@ -199,7 +201,7 @@ function bgBlock() {
     <button id="bg_rm">${t('Remover')}</button>${plate}
     ${bgScope === 'page' && cfg.bg ? `<button id="bg_none">${t('Sem fundo nesta página')}</button>` : ''}
     <small style="width:100%">${esc(bgStatus())} ${isN4() ? t('Na tela do N4 o fundo é uma imagem só, atrás das teclas e da faixa.') : t('Aparece dentro dos botões. GIF mostra o primeiro quadro.')}</small>
-    <small style="width:100%">${t('Aceita JPEG, PNG, GIF, MP4 (H.264) e WebM. Animação e vídeo: até {n} s, sem som. Você recorta antes de aplicar (tela {w}×{h}).', { n: BG_SECONDS, w: bgTarget()[0], h: bgTarget()[1] })}</small>
+    <small style="width:100%">${t('Aceita JPEG, PNG, GIF (até 10 MB), MP4 (H.264) e WebM (até 100 MB). Animação e vídeo: até {n} s, sem som. Você recorta antes de aplicar (tela {w}×{h}).', { n: BG_SECONDS, w: bgTarget()[0], h: bgTarget()[1] })}</small>
     <small id="bg_msg" style="width:100%"></small>`;
   bindPlate();
   $('bg_scope').onchange = () => { bgScope = $('bg_scope').value; bgBlock(); };

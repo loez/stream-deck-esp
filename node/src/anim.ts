@@ -3,7 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { GifReader } from 'omggif';
 import { createCanvas } from '@napi-rs/canvas';
 import { bakedTitle, drawBakedTitle, titleInset } from './render.ts';
 import { UPLOADS } from './env.ts';
@@ -13,41 +12,14 @@ import { pilResize, fitInside } from './resample.ts';
 import { pilFit } from './resample.ts';
 import type { Raster } from './resample.ts';
 
-// Qualquer GIF é aceito (até 25 MB, 8192 px): o app o adapta sozinho ao enviar - reduz a imagem para no máx. GIF_KEEP_SIDE px e mantém no máx. GIF_KEEP_FRAMES quadros (somando o tempo dos descartados)
-export const GIF_MAX_BYTES = 25_000_000, GIF_HARD_SIDE = 8192, GIF_KEEP_SIDE = 640, GIF_KEEP_FRAMES = 120;
-export type GifFrames = { w: number; h: number; frames: { rgba: Uint8ClampedArray; delay: number }[] };   // quadros já compostos (tela cheia, RGBA); delay em ms
-export type AnimLimits = { minDelay: number; maxFrames: number; maxBytes: number };                      // atraso mínimo entre quadros (ms), máximo de quadros e de bytes (todos os quadros do botão)
+import { decodeGif, pickFrames } from './gif-decode.ts';
+import type { AnimLimits, GifFrames } from './gif-decode.ts';
+import { gifLater, gifPut, gifReady, gifSettle, sideFor } from './gifs.ts';
+export { isGif, decodeGif, pickFrames, gifProblem, gifProblemText, GIF_MAX_BYTES } from './gif-decode.ts';
+export type { AnimLimits, GifFrames } from './gif-decode.ts';
+
 export const DEFAULT_LIMITS: AnimLimits = { minDelay: 70, maxFrames: 32, maxBytes: 480_000 };
 export type TileAnim = { n: number; delays: number[]; frames: Buffer[]; bytes: number };               // frames: RGB565 little-endian, w*h*2 bytes cada
-
-export const isGif = (buf: Buffer): boolean => buf.length > 13 && buf.toString('latin1', 0, 4) === 'GIF8';
-
-/** Decodifica um GIF compondo cada quadro sobre o anterior (disposal 0/1 mantém, 2 limpa a área, 3 restaura). Lança Error se inválido ou grande demais. */
-export function decodeGif(buf: Buffer): GifFrames {
-  if (buf.length > GIF_MAX_BYTES) throw new Error('GIF grande demais (máximo 25 MB)');
-  let r: GifReader; try { r = new GifReader(buf); } catch { throw new Error('GIF inválido'); }
-  const W = r.width, H = r.height, n = r.numFrames();
-  if (!W || !H || W > GIF_HARD_SIDE || H > GIF_HARD_SIDE) throw new Error(`GIF com dimensões fora do possível (máximo ${GIF_HARD_SIDE}x${GIF_HARD_SIDE})`);
-  if (n < 1) throw new Error('GIF sem quadros');
-  const sc = Math.min(1, GIF_KEEP_SIDE / Math.max(W, H)), ow = Math.max(1, Math.round(W * sc)), oh = Math.max(1, Math.round(H * sc)), step = Math.ceil(n / GIF_KEEP_FRAMES);   // adaptação: reduz a imagem e, se tiver quadros demais, guarda 1 a cada `step`
-  const canvas = new Uint8ClampedArray(W * H * 4), frames: GifFrames['frames'] = [];
-  let saved: Uint8ClampedArray | null = null, prev: ReturnType<GifReader['frameInfo']> | null = null;
-  for (let i = 0; i < n; i++) {
-    const info = r.frameInfo(i);
-    if (prev) {   // descarte do quadro anterior, aplicado antes de desenhar o atual
-      if (prev.disposal === 2) { for (let y = prev.y; y < Math.min(H, prev.y + prev.height); y++) canvas.fill(0, (y * W + prev.x) * 4, (y * W + Math.min(W, prev.x + prev.width)) * 4); }
-      else if (prev.disposal === 3 && saved) canvas.set(saved);
-    }
-    saved = info.disposal === 3 ? canvas.slice() : null;
-    r.decodeAndBlitFrameRGBA(i, canvas);
-    const d = (info.delay || 0) * 10;   // centésimos -> ms; 0/1 centésimo = "o mais rápido possível": navegadores usam 100 ms
-    const dd = d < 20 ? 100 : d;
-    if (i % step === 0) frames.push({ rgba: sc < 1 ? pilResize({ w: W, h: H, data: canvas }, ow, oh, 'bicubic', true).data : canvas.slice(), delay: dd });
-    else frames[frames.length - 1]!.delay += dd;   // quadro descartado: o tempo dele vai para o anterior
-    prev = info;
-  }
-  return { w: ow, h: oh, frames };
-}
 
 /** RGBA -> RGB565 little-endian (o formato da placa), compondo antes sobre o fundo escuro dos botões (GIFs com transparência). */
 function toRgb565(r: Raster): Buffer {
@@ -57,18 +29,6 @@ function toRgb565(r: Raster): Buffer {
     const v = ((R >> 3) << 11) | ((G >> 2) << 5) | (B >> 3); out[o] = v & 255; out[o + 1] = v >> 8;
   }
   return out;
-}
-
-/** Escolhe quais quadros ficam (e quanto cada um dura): atraso mínimo e teto de quadros. Descarta os quadros "curtos demais" somando o tempo ao anterior. */
-export function pickFrames(delays: number[], lim: AnimLimits): { idx: number[]; delay: number[] } {
-  let idx: number[] = [], delay: number[] = [];
-  delays.forEach((d, i) => { if (idx.length && delay[delay.length - 1]! < lim.minDelay) delay[delay.length - 1]! += d; else { idx.push(i); delay.push(d); } });
-  if (idx.length > lim.maxFrames) {   // ainda demais: reduz uniformemente (cada grupo mantém o 1º quadro e soma o tempo)
-    const step = Math.ceil(idx.length / lim.maxFrames), ni: number[] = [], nd: number[] = [];
-    for (let k = 0; k < idx.length; k += step) { ni.push(idx[k]!); nd.push(delay.slice(k, k + step).reduce((a, b) => a + b, 0)); }
-    idx = ni; delay = nd;
-  }
-  return { idx, delay };
 }
 
 /** Ícone quadrado (GIF de plugin) no topo do botão, centralizado e sobre o fundo escuro: o mesmo enquadramento do ícone estático de plugin. */
@@ -111,14 +71,18 @@ export function encodeAnim(a: TileAnim): Buffer {
   return Buffer.concat([head, ...a.frames]);
 }
 
-// cache: GIF decodificado e quadros por tamanho de botão/limites (pequeno: as animações da página atual)
-const decoded = new Map<string, GifFrames>(), tiled = new Map<string, TileAnim>();
+// cache dos quadros já no tamanho do botão/limites (pequeno: as animações da página atual); os GIFs decodificados ficam em gifs.ts
+const tiled = new Map<string, TileAnim>();
 const touch = <T>(m: Map<string, T>, k: string, v: T, max: number): T => { m.delete(k); m.set(k, v); while (m.size > max) m.delete(m.keys().next().value!); return v; };
+const tiledKey = (key: string, ver: number, w: number, h: number, lim: AnimLimits, mode: string, over?: TitleOverlay, under?: Underlay): string =>
+  `${key}:${ver}:${mode}:${w}x${h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${over ? `:${over.sig}` : ''}${under ? `:${under.sig}` : ''}`;
+/** Síncrono (decodifica aqui mesmo se preciso): para testes. O servidor usa warmAnims + tileAnimReady. */
 export function animFor(key: string, ver: number, src: GifFrames | (() => Buffer), w: number, h: number, lim: AnimLimits, mode: 'cover' | 'contain' | 'fit' = 'cover', over?: TitleOverlay, under?: Underlay): TileAnim {
-  const k = `${key}:${ver}:${mode}:${w}x${h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${over ? `:${over.sig}` : ''}${under ? `:${under.sig}` : ''}`, hit = tiled.get(k);
+  const k = tiledKey(key, ver, w, h, lim, mode, over, under), hit = tiled.get(k);
   if (hit) return touch(tiled, k, hit, 24);
-  const dk = `${key}:${ver}`, g = typeof src === 'function' ? (decoded.get(dk) ?? decodeGif(src())) : src;
-  if (typeof src === 'function') touch(decoded, dk, g, 6);
+  let g: GifFrames;
+  if (typeof src !== 'function') g = src;
+  else { const side = sideFor(w, h), ready = gifReady(`${key}:${ver}`, side); if (ready) g = ready; else { g = decodeGif(src(), { side }); gifPut(`${key}:${ver}`, side, g); } }
   return touch(tiled, k, tileFrames(g, w, h, lim, mode, over, under), 24);
 }
 
@@ -152,5 +116,14 @@ export function planLimits(list: AnimTile[], fill: number): AnimLimits {
   return { minDelay: Math.max(DEFAULT_LIMITS.minDelay, Math.ceil((1000 * area) / f)), maxFrames: DEFAULT_LIMITS.maxFrames, maxBytes: Math.min(DEFAULT_LIMITS.maxBytes, Math.floor(PAGE_ANIM_BYTES / Math.max(1, list.length))) };
 }
 export const tileAnim = (t: AnimTile, lim: AnimLimits): TileAnim => animFor(t.key, t.mtime, t.src, t.w, t.h, lim, t.mode, t.over, t.under);
+/** Manda decodificar (fora da linha principal) o que a página vai precisar e espera um pouco. */
+export async function warmAnims(list: AnimTile[], lim: AnimLimits, ms = 300): Promise<void> {
+  await gifSettle(list.flatMap((t) => (typeof t.src === 'function' && !tiled.has(tiledKey(t.key, t.mtime, t.w, t.h, lim, t.mode, t.over, t.under)) ? [gifLater(`${t.key}:${t.mtime}`, sideFor(t.w, t.h), t.src)] : [])), ms);
+}
+/** Como tileAnim, mas nunca decodifica na linha principal: null = ainda não está pronto (ou não dá para animar). */
+export function tileAnimReady(t: AnimTile, lim: AnimLimits): TileAnim | null {
+  if (typeof t.src === 'function' && !tiled.has(tiledKey(t.key, t.mtime, t.w, t.h, lim, t.mode, t.over, t.under)) && !gifReady(`${t.key}:${t.mtime}`, sideFor(t.w, t.h))) return null;
+  return tileAnim(t, lim);
+}
 /** Versão da animação (inteiro de 31 bits): muda quando o arquivo, o tamanho do botão ou os limites mudam; a placa baixa de novo só quando muda. */
 export const animRev = (t: AnimTile, lim: AnimLimits): number => crypto.createHash('sha1').update(`${t.key}:${t.mtime}:${t.mode}:${t.w}x${t.h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${t.over ? `:${t.over.sig}` : ''}${t.under ? `:${t.under.sig}` : ''}`).digest().readUInt32BE(0) & 0x7fffffff;

@@ -38,8 +38,18 @@ process.on('message', (m) => { const p = (m as { power?: unknown } | null)?.powe
 // Rodando dentro do app (Electron): se o app morrer sem avisar, o servidor não fica órfão segurando a porta
 const parent = Number(process.env.DECK_PARENT_PID || 0);
 if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { console.log('app encerrado: servidor saindo'); void closeUsb().finally(() => process.exit(0)); } }, 4000).unref();
+let stopAdvert: (() => void) | null = null, leaving = false;
+/** Encerramento limpo: solta os aparelhos USB (teclas dos plugins inclusive) e só então para os plugins. */
+function shutdown(): void {
+  if (leaving) return; leaving = true;
+  stopAdvert?.(); for (const w of workspaces.all()) w.focus?.stop(); server.close();
+  void closeUsb().finally(() => { host?.stop(); setTimeout(() => process.exit(0), 200); });
+}
+// No Windows o kill() do app encerra o processo na hora, sem SIGTERM: o app pede pelo canal IPC.
+process.on('message', (m) => { if ((m as { quit?: unknown } | null)?.quit === true) shutdown(); });
 server.listen(PORT, '0.0.0.0', () => {
   const stop = advertise(PORT), ips = lanIps();
   console.log(`Stream Deck (Node) rodando.\n  Configurar: http://localhost:${PORT}\n  Rede: ${ips.map((ip) => `${ip}:${PORT}`).join(', ')}  ${stop ? '(anunciado como _streamdeck._tcp)' : '(sem anúncio mDNS)'}\n  Dados: ${DATA}`);
-  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { stop?.(); for (const w of workspaces.all()) w.focus?.stop(); server.close(); void closeUsb().finally(() => { host?.stop(); setTimeout(() => process.exit(0), 200); }); });   // os aparelhos soltam as teclas dos plugins antes de o host parar
+  stopAdvert = stop;
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, shutdown);
 });
