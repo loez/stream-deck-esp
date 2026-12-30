@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const { dbusMonitorArgs, createLockParser, watchLinuxLock } = require('../../app/linux-lock.cjs');
 const { autostartFile, desktopEntry, targetExec, isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('../../app/linux-autostart.cjs');
 const { default: win, sendKeysString, winKeyScript, openPathScript, psCmd, psStr, parseWinResources } = await import('../src/platform/win.ts');
-const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName, iconBases, detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch, parseProcNetDev, readLinuxBattery } = await import('../src/platform/linux.ts');
+const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName, iconBases, detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch, parseProcNetDev, readLinuxBattery, pickMprisPlayer, parseMprisNowPlaying } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript, parseMacNetstat, parsePmsetBatt } = await import('../src/platform/mac.ts');
 const { parseHotkey, cleanAction, ACTIONS } = await import('../src/actions.ts');
 const { readDisk, diskFromStat, netRate, readResources, NET_GAP_MS, formatRate, formatDiskSize, resKey, _setLastResourcesForTest } = await import('../src/resources.ts');
@@ -394,6 +394,16 @@ _setLastResourcesForTest({ ...sampleRes, battery: null, net: null, disk: null })
 const cBatNull = resourcesCanvas('battery', 196, 196).toBuffer('image/png');
 check(cDisk.length > 500 && cNetSq.length > 500 && cNetWide.length > 500 && cBatChg.length > 500 && !cBatChg.equals(cBatLow) && !cBatLow.equals(cBatNull), 'resourcesCanvas desenha disco, rede (196x196 e 458x196) e bateria (carregando, baixa e sem bateria)');
 _setLastResourcesForTest(null);
+
+console.log('\n== Linux MPRIS (escolha do player ativo no playerctl)');
+eq(pickMprisPlayer('Paused\x1ffirefox.instance_1_356\nPaused\x1fkdeconnect.mpris\nPlaying\x1fspotify\n'), 'spotify', 'pickMprisPlayer prefere o player tocando em vez do 1º pausado');
+eq(pickMprisPlayer('Paused\x1ffirefox.instance_1_356\nPaused\x1fspotify\n', 'spotify'), 'spotify', 'pickMprisPlayer mantém o último player tocando quando pausado');
+eq(pickMprisPlayer('Paused\x1ffirefox.instance_1_356\nPaused\x1fvlc\n', 'spotify'), 'firefox.instance_1_356', 'pickMprisPlayer cai no 1º pausado se o anterior fechou');
+eq(pickMprisPlayer('Stopped\x1fmpv\n'), '', 'pickMprisPlayer ignora players parados');
+eq(parseMprisNowPlaying('Paused\x1fWhatsApp\x1f\x1f\x1ffirefox\x1ffirefox.instance_1\nPlaying\x1fIn the End\x1fLinkin Park\x1fhttps://x/a.jpg\x1fspotify\x1fspotify\n'),
+  { now: { app: 'spotify', state: 'playing', title: 'In the End', artist: 'Linkin Park', art: 'https://x/a.jpg' }, instance: 'spotify' }, 'parseMprisNowPlaying escolhe o player tocando e guarda a instância');
+eq(parseMprisNowPlaying('Paused\x1fWhatsApp\x1f\x1f\x1ffirefox\x1ffirefox.instance_1\nPaused\x1fIn the End\x1fLinkin Park\x1f\x1fspotify\x1fspotify\n', 'spotify'),
+  { now: { app: 'spotify', state: 'paused', title: 'In the End', artist: 'Linkin Park' }, instance: 'spotify' }, 'parseMprisNowPlaying mantém a música pausada do último player ativo em vez de pular para outra aba');
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);
