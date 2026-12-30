@@ -323,7 +323,7 @@ async function main() {
   check(tg?.anim?.n === 2 && Number.isInteger(tg.anim.rev), 'o botão do plugin traz anim {n:2, rev}', JSON.stringify(tg?.anim));
   const ab = await req('GET', `/api/anim/${gifSlot}.bin`, { headers: BOARD }), bw = tg.w, bh = tg.h;
   check(ab.status === 200 && ab.body.length === 4 + 4 + 2 * bw * bh * 2, 'quadros no tamanho do botão', `${ab.body?.length}`);
-  const px0 = ab.body.readUInt16LE(8 + (Math.floor(bw / 2) + 5 * bw) * 2), px1 = ab.body.readUInt16LE(8 + bw * bh * 2 + (Math.floor(bw / 2) + 5 * bw) * 2);   // pixel no topo/centro (ícone quadrado "contain")
+  const px0 = ab.body.readUInt16LE(8 + (Math.floor(bw / 2) + Math.floor(bh / 2) * bw) * 2), px1 = ab.body.readUInt16LE(8 + bw * bh * 2 + (Math.floor(bw / 2) + Math.floor(bh / 2) * bw) * 2);   // pixel no centro (botão sem título: ícone centrado, como a imagem parada)
   check((px0 >> 11) > 28 && ((px1 >> 5) & 63) > 58, 'cores dos quadros do GIF do plugin: vermelho e verde', `${px0.toString(16)} ${px1.toString(16)}`);
   await req('PUT', `/api/button/1/${gifSlot}`, { body: { label: '', action: null } });
 
