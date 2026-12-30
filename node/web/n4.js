@@ -2,7 +2,7 @@
 // Carregado depois do script principal e antes da partida: "embrulha" as funções dele. Com a placa ESP selecionada tudo cai na função original.
 // Controle = um Button comum da página: teclas nos slots da grade; knob (giro) 48+i, aperto 56+i, trecho da faixa 64+i, deslizar 72+i (ver src/layout.ts).
 const isN4 = () => DEV === 'n4' && !!st && st.model === 'n4pro';
-let devices = [], knobTab = 'turn', libAll = false, dragInfo = null, libKey = '', switching = false;
+let devices = [], pinned = null, pairingSeen = false, knobTab = 'turn', libAll = false, dragInfo = null, libKey = '', switching = false;
 const base = { pluginActionFits, drawGrid, drawTileBar, drawPanel, drawGridBar, syncImgs, fitScale, fitCheck, fields, derive, resolveApps, panelCtx, emptyPanel, libFilter, drawLib, dropOn, dropCell, uploadImage, selectButton, drawStatus, openNewMenu, setTab, drawProfilesPane };
 
 // ----- no N4 não existe "placa": os avisos do app principal que falam nela trocam por textos neutros
@@ -381,19 +381,28 @@ function chrome() {   // textos e itens que mudam conforme o aparelho (esp, ou u
   document.querySelector('.tab2[data-tab="auto"]').hidden = usb;
   const tab = document.querySelector('.tab2[data-tab="board"]'); tab.dataset.src = usb ? 'Aparelho e tela' : 'Placa e tela'; tab.textContent = t(tab.dataset.src);
 }
+// Só aparece no seletor o aparelho ligado, com sinal recente, ou com coisa montada pelo usuário (ver /api/devices). `pinned`: o que o usuário pediu para abrir mesmo sem nada disso
+const visible = (d) => d.connected || d.present || d.configured || d.id === pinned;
 function drawSwitch() {
-  const box = $('devsw'); box.hidden = devices.length < 2;
-  const html = devices.map((d) => `<button type="button" class="${d.id === DEV ? 'on' : ''}" data-dev="${d.id}"><i class="${d.connected ? 'ok' : ''}"></i>${esc(d.id === 'n4' ? 'N4 Pro' : d.id === 'd200' ? d.name.replace('Ulanzi ', '') : 'ESP')}</button>`).join('');
-  if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; box.querySelectorAll('[data-dev]').forEach((b) => b.onclick = () => setDevice(b.dataset.dev)); }
+  const box = $('devsw'), shown = devices.filter((d) => visible(d) || (d.id === DEV && editing()));
+  box.hidden = shown.length < 2 && (!shown.length || shown[0].id === DEV);   // um só (e é o aberto): não há o que escolher
+  const html = shown.map((d) => `<button type="button" class="${d.id === DEV ? 'on' : ''}" data-dev="${d.id}"><i class="${d.connected ? 'ok' : ''}"></i>${esc(d.id === 'n4' ? 'N4 Pro' : d.id === 'd200' ? d.name.replace('Ulanzi ', '') : 'ESP')}</button>`).join('');
+  if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; box.querySelectorAll('[data-dev]').forEach((b) => b.onclick = () => { pinned = null; setDevice(b.dataset.dev, true); }); }
+  const esp = devices.find((d) => d.id === 'esp');
+  $('nodev').hidden = !esp || devices.some((d) => d.connected || d.present || d.configured);
+  $('espadd').hidden = DEV === 'esp' || !esp || visible(esp);   // com a ESP fora do seletor, este é o caminho até o pareamento
 }
 async function fetchDevices() {   // sem o ?dev= de propósito (a lista vale para os dois)
   try { const r = await fetch('/api/devices'); if (r.ok) devices = await r.json(); } catch { /* servidor parado */ }
 }
-async function setDevice(id) {
+// há algo em andamento que a troca automática de aparelho atropelaria?
+const editing = () => !!(pending || draftDirty() || rectSel || document.body.matches('.dragging') || document.querySelector('.modal-back:not([hidden]), #bg_crop, .pop:not([hidden]), .picker'));
+async function setDevice(id, remember) {   // remember: escolha do usuário (a troca automática não apaga a preferência)
+  if (remember) localStorage.setItem('deck-dev', id);
   if (id === DEV || switching) return;
   switching = true; document.body.classList.add('switching');   // sem cliques enquanto a tela mostra o aparelho antigo
   try {
-    DEV = id; localStorage.setItem('deck-dev', id);
+    DEV = id;
     sel = null; pg = null; draft = null; pending = false; rectSel = null; menuFor = null; appNav = null; lastRev = null; BLK = null; pv = {}; lastN4 = null; knobTab = 'turn'; libAll = false; lastClick = { i: -1, t: 0 };
     for (const m of ['pagemenu', 'newmenu', 'statusmenu']) $(m).hidden = true;
     $('grid').className = 'grid'; $('grid').removeAttribute('style'); $('tilebar').innerHTML = '';
@@ -401,13 +410,33 @@ async function setDevice(id) {
     if (!$('settings').hidden) setTab('board');
   } finally { switching = false; document.body.classList.remove('switching'); }
 }
+/** O aparelho a abrir quando o aberto não está no seletor: um ligado, senão um visível. */
+const fallback = () => devices.find((d) => d.connected) || devices.find(visible);
+async function followDevices() {
+  const before = devices.find((d) => d.id === DEV);
+  await fetchDevices();
+  const esp = devices.find((d) => d.id === 'esp'), pairing = !!(esp && esp.pairing);
+  const cur = devices.find((d) => d.id === DEV);
+  if (cur && before && before.id === cur.id && before.configured && !cur.configured) pinned = DEV;   // apagou o que tinha montado no aparelho aberto: não sai dele no meio do trabalho
+  // pareamento aberto por fora (menu do ícone do app): mostra a placa. Com algo sendo editado, espera e tenta de novo
+  if (!pairing || DEV === 'esp') pairingSeen = pairing;
+  const asked = pairing && !pairingSeen;
+  const other = cur && visible(cur) ? null : fallback();
+  if (asked && !editing()) { pairingSeen = true; await setDevice('esp'); }
+  else if (!cur && devices.length) await setDevice('esp');
+  else if (other && !editing()) await setDevice(other.id);
+  drawSwitch(); document.querySelector('.device .brand').textContent = brandName();
+}
+async function pairEsp() { pinned = 'esp'; await setDevice('esp'); await api('/api/pairing/start', j('POST')); pairingSeen = true; await fetchDevices(); drawSwitch(); $('statusmenu').hidden = false; status(); }
 initDevices = async () => {
   await fetchDevices();
-  const esp = devices.find((d) => d.id === 'esp'), want = localStorage.getItem('deck-dev');
-  const usb = devices.find((d) => d.id !== 'esp' && (want ? d.id === want : d.connected && !(esp && esp.connected)));
-  if (usb) DEV = usb.id;
+  const want = localStorage.getItem('deck-dev'), asking = devices.find((d) => d.id === 'esp' && d.pairing);   // janela aberta pelo "Parear a placa" do menu do app: já abre na placa
+  const first = asking || devices.find((d) => d.id === want && visible(d)) || fallback();
+  if (first) DEV = first.id;
+  pairingSeen = !!asking;
+  $('nodev_pair').onclick = (e) => { e.stopPropagation(); pairEsp(); }; $('espadd_b').onclick = (e) => { e.stopPropagation(); pairEsp(); };
   chrome(); drawSwitch();
-  setInterval(async () => { await fetchDevices(); if (DEV !== 'esp' && !devices.some((d) => d.id === DEV)) await setDevice('esp'); else { drawSwitch(); document.querySelector('.device .brand').textContent = brandName(); } }, 3000);
+  setInterval(followDevices, 3000);
 };
 // soltar fora de um alvo (ou numa tela que sumiu no meio) não pode deixar a página em "modo arrastar"
 document.addEventListener('drop', () => { if (isN4()) dragEnd(); });

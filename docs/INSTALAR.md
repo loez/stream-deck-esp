@@ -60,3 +60,6 @@ O app fica em `app/dist/`.
 - **Publicar (todas as plataformas):** `git tag v1.0.0 && git push origin v1.0.0` — o workflow `release` compila nos 4 runners, roda `typecheck` e `test:ci` (menos no Mac Intel), confere que o firmware das duas placas compila, cria a Release e anexa o firmware da placa. Se algo falhar, nada é publicado.
   Teste sem publicar: Actions > release > Run workflow (os pacotes ficam como artefatos por 14 dias).
 - **Só no seu Mac:** `cd app && npm run release` (gera `dist/Stream-Deck-ESP-<versão>-mac-arm64.zip`).
+
+## Seletor de aparelhos
+A partir da versão seguinte à v1.8.0. No topo da página de configuração aparecem só os aparelhos **ligados** e os que têm **algo montado** por você (botões, páginas ou perfis; estes ficam com o indicador apagado quando desligados). A página inicial vazia, os knobs de fábrica do N4 e o "Início" que a barra fixa ganha sozinha não contam. Com um aparelho só, o seletor some. A placa ESP aparece quando fala com o computador (ou enquanto o pareamento está aberto); para parear uma estando em outro aparelho, abra o indicador de conexão no topo e clique em **Parear placa ESP**.

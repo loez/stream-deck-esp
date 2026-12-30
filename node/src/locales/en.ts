@@ -348,6 +348,8 @@ export const EN: Record<string, string> = {
   "Nenhuma placa se conectou ainda.": "No board has connected yet.",
   "Pareando… {s} s (cancelar)": "Pairing… {s} s (cancel)",
   "Parear placa": "Pair board",
+  "Parear placa ESP": "Pair ESP board",
+  "Nenhum aparelho encontrado. Conecte um N4 Pro ou um Ulanzi D200 pelo USB, ou ligue a placa ESP (com o firmware já gravado) e faça o pareamento. Você já pode ir montando os botões.": "No device found. Plug in an N4 Pro or a Ulanzi D200 over USB, or power the ESP board (with the firmware already flashed) and pair it. You can start building your buttons right away.",
   "Servidor parado": "Server stopped",
   "Revogar o acesso da placa? Ela só volta a funcionar depois de ser pareada de novo.": "Revoke the board's access? It will only work again after being paired again.",
   "1 linha": "1 line",

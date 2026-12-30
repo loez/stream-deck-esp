@@ -60,3 +60,6 @@ The app ends up in `app/dist/`.
 - **Publish (all platforms):** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds on 4 runners, runs `typecheck` and `test:ci` (except on the Intel Mac), checks that the firmware of both boards builds, creates the Release and attaches the board firmware. If anything fails, nothing is published.
   To test without publishing: Actions > release > Run workflow (packages are kept as artifacts for 14 days).
 - **Only on your Mac:** `cd app && npm run release` (produces `dist/Stream-Deck-ESP-<version>-mac-arm64.zip`).
+
+## Device switcher
+From the version after v1.8.0 on. The top of the configuration page only lists devices that are **connected** and those you have **built something on** (buttons, pages or profiles; these show an unlit indicator while disconnected). The empty home page, the N4's factory knobs and the "Home" key the fixed bar adds by itself do not count. With a single device the switcher is hidden. The ESP board shows up once it talks to the computer (or while pairing is open); to pair one while on another device, open the connection indicator at the top and click **Pair ESP board**.

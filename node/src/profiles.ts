@@ -7,7 +7,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { DATA, UPLOADS } from './env.ts';
 import { Store, emptyButton, newPage, loadCfg, readCfg, defaultCfg, STRIDE, dockCellsFor, validDockPos, ensureDockExit, D200_DOCK_SLOTS } from './config.ts';
 import { writeAtomic, keepBackup, readJson, quarantine, hasQuarantined, reportRecovery, holdUploads } from './safe-file.ts';
-import { CTL_BASE, D200, D200_WIDE_SLOT } from './layout.ts';
+import { CTL_BASE, D200, D200_WIDE_SLOT, isFactoryControl, hasKnobs } from './layout.ts';
 import type { Config, Page, Button } from './config.ts';
 import { DEFAULT_SETTINGS, DEFAULT_SCREEN, modelSettings, limitsFor, loadSettings, saveSettings, slotCount } from './settings.ts';
 import type { Settings, Screen } from './settings.ts';
@@ -15,6 +15,20 @@ import { bgFiles } from './background.ts';
 import { snapshot, toTrash } from './trash.ts';
 
 const used = (b: Button): boolean => !!(b.action || b.image || (b.label && b.label.trim()) || b.color || b.bg);
+/** Nomes de perfil que o servidor cria sozinho: o principal e as cópias por tamanho de tela ("Principal (1024x600)"). */
+const AUTO_PROFILE = /^Principal( \(\d+x\d+\))*( \d+)?$/;
+/** O usuário montou algo nesta configuração? Não contam: a página inicial vazia, os knobs de fábrica do N4 e o "Início" que a barra fixa ganha sozinha. */
+export function cfgHasContent(cfg: Config, knobs = false): boolean {
+  if (cfg.bg?.file) return true;
+  const pages = cfg.pages.filter((p) => !p.tmp);
+  if (pages.filter((p) => !p.dock).length > 1) return true;
+  return pages.some((pg) => (!pg.dock && (pg.name !== 'Principal' || !!pg.apps?.length || !!pg.bg?.file)) || pg.buttons.some((b, slot) => {
+    if (!used(b) && !b.alt && !b.car) return false;
+    if (knobs && isFactoryControl(slot, b)) return false;
+    const autoHome = pg.dock && b.action?.type === 'page' && b.action.op === 'home' && !b.alt && !b.car && !b.image && !b.color && !b.bg && !b.label?.trim();
+    return !autoHome;
+  }));
+}
 export type NoFit = { page: string; need: number; have: number };
 export type Adapted = { cfg: Config; moved: number } | { nofit: NoFit[] };
 
@@ -168,6 +182,12 @@ export class Profiles {
   usedImages(): Set<string> { const s = this.ownImages(); for (const f of this.extraUsed()) s.add(f); return s; }
   /** Só os arquivos de imagem destes perfis. */
   ownImages(): Set<string> { const s = new Set<string>(); for (const p of this.reg.profiles) { const c = this.read(p.id).cfg; for (const f of bgFiles(c)) s.add(f); for (const pg of c.pages) for (const b of pg.buttons) if (b.image) s.add(b.image); } return s; }
+
+  /** Algum perfil tem coisa do usuário (botões, páginas, perfis criados por ele)? Arquivo ilegível conta como "tem": na dúvida, o aparelho não some. */
+  hasContent(): boolean {
+    if (!this.ownSafe()) return true;
+    return this.reg.profiles.some((p) => !AUTO_PROFILE.test(p.name) || cfgHasContent(this.read(p.id).cfg, hasKnobs(this.store.layout)));
+  }
 
   private uniqueName(base: string): string { let n = base, i = 2; while (this.reg.profiles.some((p) => p.name === n)) n = `${base} ${i++}`; return n; }
   /** Grava um perfil novo e devolve o id. As imagens enviadas são copiadas (cada perfil tem os próprios arquivos). */

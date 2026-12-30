@@ -27,6 +27,7 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
   let device: DeckDevice | null = null, runtime: Runtime | null = null, serial: string | undefined;
   let suspended = false;   // dormindo ou com a tela bloqueada: aparelho apagado e solto
   const off = { sleep: false, lock: false };   // cada motivo liga e desliga o seu: acordar ainda bloqueado continua apagado
+  let plugged = false;
   let state: N4State = 'off', error: string | null = null, stopped = false;
   let timer: NodeJS.Timeout | undefined, scanning: Promise<void> | null = null, lastScan = 0, misses = 0;
   const set = (s: N4State, e: string | null = null) => {
@@ -55,8 +56,9 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
     const t = Date.now(), slept = lastScan > 0 && t - lastScan > scanMs + 10_000; lastScan = t;
     if (slept && device) { await detach(); set('searching'); return; }   // o computador dormiu: reabre e repinta tudo
     const backend = await (o.backend ?? loadHidBackend)();
-    if (!backend) { set('unavailable', tr('suporte a USB indisponível (node-hid)')); return; }
+    if (!backend) { plugged = false; set('unavailable', tr('suporte a USB indisponível (node-hid)')); return; }
     const found = findN4(await backend.list());
+    plugged = found.length > 0;
     if (stopped || !enabled || suspended) return;
     if (device) {
       if (found.length && (!serial || found.some((f) => f.serial === serial))) { misses = 0; return; }
@@ -88,7 +90,7 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
     if (!timer) { set('searching'); timer = setInterval(scan, scanMs); timer.unref(); scan(); }
   };
   const turnOff = async () => {
-    clearInterval(timer); timer = undefined; lastScan = 0;
+    clearInterval(timer); timer = undefined; lastScan = 0; plugged = false;
     set('off');
     await scanning; await detach();
   };
@@ -96,7 +98,7 @@ export function createN4Manager(o: ManagerOpts): N4Manager {
   if (enabled) turnOn();
 
   return {
-    status: (): N4Status => ({ enabled, state, serial: device?.info.serial ?? null, firmware: device?.info.firmware ?? null, error }),
+    status: (): N4Status => ({ enabled, state, serial: device?.info.serial ?? null, firmware: device?.info.firmware ?? null, error, plugged }),
     setEnabled: (on) => {
       enabled = on;
       try { fs.mkdirSync(o.dir, { recursive: true }); fs.writeFileSync(prefFile, JSON.stringify({ enabled: on })); } catch { /* vale só até reiniciar */ }

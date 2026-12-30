@@ -379,10 +379,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/car.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'car.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
         if (p === '/api/devices') {
-          const ago = board.ts ? now() - board.ts : null, st = n4?.status() ?? N4_OFF;
-          return send(res, 200, [{ id: 'esp', name: 'Stream Deck ESP', connected: ago !== null && ago < 8 },
-            ...(workspaces.has('n4') ? [{ id: 'n4', name: 'MiraBox N4 Pro', connected: st.state === 'connected', status: st }] : []),
-            ...(workspaces.has('d200') ? [{ id: 'd200', name: `Ulanzi ${d200?.status().model ?? 'D200'}`, connected: d200?.status().state === 'connected', status: d200?.status() ?? D200_OFF }] : [])]);
+          // A página só lista o aparelho com connected, present ou configured. present = há sinal dele agora, com folga para não piscar (placa em Wi-Fi consulta de tempos em tempos),
+          // ou espera uma providência do usuário (pareamento; USB ocupado pelo programa oficial). configured = o usuário montou algo nele, ou desligou o uso dele (é onde se religa)
+          const ago = board.ts ? now() - board.ts : null, st = n4?.status() ?? N4_OFF, st2 = d200?.status() ?? D200_OFF, pairingOpen = pairing.until > now();
+          const conf = (w: Workspace) => w.profiles.hasContent(), live = (s: { state: string; plugged?: boolean }) => s.state === 'connected' || s.state === 'busy' || (s.state === 'unavailable' && !!s.plugged);   // plugado e não abriu: aparece, com o erro
+          return send(res, 200, [{ id: 'esp', name: 'Stream Deck ESP', connected: ago !== null && ago < 8, present: (ago !== null && ago < 30) || now() - (board.unpaired_ts ?? 0) < 30 || pairingOpen, configured: conf(workspaces.get('esp')), pairing: pairingOpen },
+            ...(workspaces.has('n4') ? [{ id: 'n4', name: 'MiraBox N4 Pro', connected: st.state === 'connected', present: live(st), configured: conf(workspaces.get('n4')) || (!!n4 && !st.enabled), status: st }] : []),
+            ...(workspaces.has('d200') ? [{ id: 'd200', name: `Ulanzi ${st2.model ?? 'D200'}`, connected: st2.state === 'connected', present: live(st2), configured: conf(workspaces.get('d200')) || (!!d200 && !st2.enabled), status: st2 }] : [])]);
         }
         if (p === '/deck-ui.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'deck-ui.js')), 'text/javascript');   // SDK das telas de configuração dos plugins
         if (p.startsWith('/plugins/')) {   // arquivos da tela de configuração dos plugins (HTML, scripts, imagens; nunca arquivos de dados/segredos)
