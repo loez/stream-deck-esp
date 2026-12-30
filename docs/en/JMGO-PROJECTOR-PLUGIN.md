@@ -4,7 +4,7 @@
 
 Power, volume and mute for a JMGO Android TV projector over the local network, with no account or cloud. **Unofficial** project, not related to JMGO or Google.
 
-> **Testing status:** this version is a rewrite tested only with automated tests and a **fake** device. It has not been paired with a real projector yet. Other Android TV / Google TV devices speak the same protocol but were not tested.
+> **Test status:** checked by the author on 30 December 2026, on a real JMGO projector, on macOS: pairing and control. There are also automated tests against a fake device. Windows, Linux and other Android TV / Google TV devices (same protocol) **were not tested**.
 
 ## Protocol and terms
 

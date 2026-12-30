@@ -4,7 +4,7 @@
 
 Controls the air conditioners, plugs and infrared (IR) TV/set-top boxes that are already in your **Smart Life** or **Tuya Smart** app, through **your own Tuya Cloud project**. It is a **compatible, unofficial** project: Tuya does not make, review or endorse it.
 
-> **Testing status:** this version was tested only with automated tests and a **fake** Tuya Cloud. It has not yet been run with a real account or real devices. The steps below were checked against the documentation available on 2026-12-30, but were not clicked through in the console; menu names may have changed.
+> **Testing status: NOT TESTED with a real account or devices.** this version was tested only with automated tests and a **fake** Tuya Cloud. It has not yet been run with a real account or real devices. The steps below were checked against the documentation available on 2026-12-30, but were not clicked through in the console; menu names may have changed.
 
 ## Before you start: terms and limits
 

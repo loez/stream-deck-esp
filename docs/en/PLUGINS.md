@@ -12,8 +12,8 @@ Plugins for Stream Deck ESP. [Português](../PLUGINS.md) · Want to build one? S
 |---|---|---|---|---|
 | [Board Battery](BATTERY-PLUGIN.md) | ESP board battery, brightness, blank the screen and power off | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/bateria-esp.deckplugin` | ES3C28P and JC1060P470C (7"), macOS. On the 7" board the battery level is not shown yet | No |
 | [Remote Player](../../plugins-proprios/tocador-remoto.deckplugin/README.en.md) | Controls the player and shows what is playing, for Spotify (not a Spotify product) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/tocador-remoto.deckplugin` | Automated tests on macOS against a fake server only; not yet tested with a real account or on a device | Yes: Spotify Premium and your own Client ID |
-| [Smart Home (Tuya)](SMART-HOME-PLUGIN.md) | Smart Life / Tuya Smart air conditioners, plugs and IR TVs (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/casa-inteligente-tuya.deckplugin` | Automated tests with a fake server only; no real devices | Yes: your own Tuya Cloud project |
-| [JMGO Projector (Android TV)](JMGO-PROJECTOR-PLUGIN.md) | Power, volume and mute over the local network (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/projetor-jmgo.deckplugin` | Automated tests with a fake device only; no real projector | No (on-screen pairing code) |
+| [Smart Home (Tuya)](SMART-HOME-PLUGIN.md) | Smart Life / Tuya Smart air conditioners, plugs and IR TVs (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/casa-inteligente-tuya.deckplugin` | **Not tested** with a real account or devices; automated tests with a fake server only | Yes: your own Tuya Cloud project |
+| [JMGO Projector (Android TV)](JMGO-PROJECTOR-PLUGIN.md) | Power, volume and mute over the local network (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/projetor-jmgo.deckplugin` | Real JMGO projector, macOS; plus automated tests | No (on-screen pairing code) |
 
 ## From the community
 

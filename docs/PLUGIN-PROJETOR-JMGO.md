@@ -4,7 +4,7 @@
 
 Liga/desliga, volume e mudo de um projetor JMGO com Android TV, pela rede local, sem conta nem nuvem. Projeto **não oficial**, sem relação com a JMGO nem com o Google.
 
-> **Situação dos testes:** esta versão é uma reescrita testada só com testes automáticos e um aparelho **falso**. Ainda não foi pareada com um projetor real. Outros aparelhos Android TV / Google TV falam o mesmo protocolo, mas não foram testados.
+> **Situação dos testes:** conferido pelo autor em 30/12/2026, num projetor JMGO real, no macOS: pareamento e controle. Há também testes automáticos com um aparelho falso. Windows, Linux e outros aparelhos Android TV / Google TV (que falam o mesmo protocolo) **não foram testados**.
 
 ## Protocolo e termos
 

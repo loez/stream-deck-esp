@@ -4,7 +4,7 @@
 
 Controla ar-condicionado, tomadas e TV/decodificador por infravermelho (IR) que já estão no seu app **Smart Life** ou **Tuya Smart**, pela **Tuya Cloud do seu próprio projeto**. É um projeto **compatível, não oficial**: a Tuya não o faz, revisa nem endossa.
 
-> **Situação dos testes:** esta versão foi testada apenas com testes automáticos e uma Tuya Cloud **falsa**. Ainda não foi executada com conta nem aparelhos reais. O passo a passo abaixo foi conferido na documentação disponível em 30/12/2026, mas não foi refeito clicando no painel; os nomes de menu podem ter mudado.
+> **Situação dos testes: NÃO TESTADO com conta nem aparelhos reais.** Esta versão foi testada apenas com testes automáticos e uma Tuya Cloud **falsa**. Ainda não foi executada com conta nem aparelhos reais. O passo a passo abaixo foi conferido na documentação disponível em 30/12/2026, mas não foi refeito clicando no painel; os nomes de menu podem ter mudado.
 
 ## Antes de começar: termos e limites
 
