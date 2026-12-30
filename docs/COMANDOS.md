@@ -30,7 +30,7 @@ Abre o item com o programa padrão do computador, como um duplo clique. Escolha 
 - pastas comuns (no macOS, pacotes como `.app`, `.workflow` ou `.prefPane` contam como programa);
 - documentos destes formatos: txt, md, log, csv, tsv, pdf, rtf, docx, xlsx, pptx, odt, ods, odp, png, jpg, jpeg, gif, bmp, webp, tif, tiff, heic, mp3, wav, flac, aac, ogg, m4a, mp4, m4v, mov, mkv, webm e avi.
 
-Tudo o mais pede a permissão: programas, scripts, atalhos (`.lnk`, `.url`, `.desktop`), instaladores, arquivos compactados, `html`/`svg`, Office antigo ou com macros, arquivos sem extensão, alias do Finder e, no Windows, caminhos de rede (`\\servidor\...`). A conferência é feita a cada toque, no arquivo de verdade (links simbólicos são seguidos).
+Tudo o mais pede a permissão: programas, scripts, atalhos (`.lnk`, `.url`, `.desktop`), instaladores, arquivos compactados, `html`/`svg`, Office antigo ou com macros, arquivos sem extensão, alias do Finder, no macOS arquivos com "Abrir com" próprio (ex.: Abrir com o Terminal) e textos (txt, md, log, csv, tsv) com permissão de execução (em discos FAT/exFAT e de rede isso pode valer para todos os textos) e, no Windows, caminhos de rede (`\\servidor\...`), que sem a permissão nem chegam a ser consultados. A conferência é feita a cada toque, no arquivo de verdade (links simbólicos são seguidos).
 
 - O caminho vai direto ao sistema (`open`, `xdg-open`, `ShellExecute`), sem shell: espaços e caracteres especiais não precisam de aspas e não são interpretados. Não há como passar argumentos (para isso use "Executar comando").
 - "Abrir" é o que o sistema faria: no Windows um `.ps1` abre no editor, e no Linux um script ou AppImage em geral não é executado. Para executar, use "Executar comando" ou "Abrir um aplicativo".
@@ -60,6 +60,7 @@ O terceiro caso aparece em headsets USB em que o "zero" é apenas o volume mais 
 
 **O que fazer nesse caso:** use o mudo físico do headset, se houver; o mudo do programa de chamada (Discord, Teams, Meet), por atalho ou plugin; ou outro microfone como entrada padrão.
 
+- O volume anterior é guardado por microfone (pelo nome do aparelho): trocar de entrada padrão não aplica o volume de outro. Se o estado do microfone não puder ser lido, um pedido para silenciar não mexe em nada (nunca aumenta o volume).
 - Microfones de volume só por canal (vários headsets USB) são ajustados direto pelo Core Audio.
 - Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo (caso 2): a bolinha volta a ficar verde quando isso acontece.
 - Os casos 1 e 2 passam nos testes automáticos, mas **não foram conferidos em um aparelho** desse tipo; o caso 3 foi conferido no G435.
@@ -67,7 +68,8 @@ O terceiro caso aparece em headsets USB em que o "zero" é apenas o volume mais 
 ## Cronômetro e contagem regressiva
 No grupo "Casa inteligente" (ou "Relógio / Clima" > Mostrar). Funcionam em tecla, botão juntado, carrossel, barra fixa, trecho da faixa e knob do N4 e janela larga do D200.
 
-- **Tocar** começa ou pausa; **segurar** zera. Onde não há "segurar" (carrossel e faixa do N4), tocar de novo até 2 s depois de pausar zera. Depois de terminar, tocar zera.
+- **Tocar** começa ou pausa; **segurar** zera. Onde não há "segurar" (carrossel e faixa do N4), tocar de novo até 2 s depois de pausar zera. Depois de terminar, tocar zera. Um botão que ficou com uma ação "ao segurar" de antes também se comporta assim (segurar faz a ação; a página mostra o campo para removê-la).
+- Apagar o botão, trocar a ação ou o tempo, ou substituir a configuração (importar backup, apagar página ou perfil) descarta a contagem: ela não toca depois. Enquanto existir um botão com ela em qualquer perfil, continua valendo.
 - O tempo é calculado pelo relógio do computador: continua contando ao trocar de página ou de perfil. **Fechar o app zera tudo.** Não funciona no modo autônomo (sem o computador).
 - A contagem aceita de 1 s a 24 h. Ao terminar, o botão pisca em vermelho por 1 minuto (depois fica vermelho) e o computador avisa com som (desligável por botão): notificação no macOS; `notify-send` e `paplay`, se existirem, no Linux; só o som no Windows.
 - A imagem muda uma vez por segundo. N4 e D200 acompanham segundo a segundo; a placa ESP/P4 **por Wi-Fi consulta a cada 1,5 s**, então os segundos podem pular de dois em dois (por cabo, a cada 0,6 s). Não exige firmware novo.

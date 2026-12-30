@@ -30,7 +30,7 @@ Opens the item with the computer's default program, like a double click. Pick it
 - ordinary folders (on macOS, packages such as `.app`, `.workflow` or `.prefPane` count as programs);
 - documents in these formats: txt, md, log, csv, tsv, pdf, rtf, docx, xlsx, pptx, odt, ods, odp, png, jpg, jpeg, gif, bmp, webp, tif, tiff, heic, mp3, wav, flac, aac, ogg, m4a, mp4, m4v, mov, mkv, webm and avi.
 
-Everything else needs the permission: programs, scripts, shortcuts (`.lnk`, `.url`, `.desktop`), installers, archives, `html`/`svg`, legacy or macro-enabled Office files, files without an extension, Finder aliases and, on Windows, network paths (`\\server\...`). The check happens on every press, on the real file (symbolic links are followed).
+Everything else needs the permission: programs, scripts, shortcuts (`.lnk`, `.url`, `.desktop`), installers, archives, `html`/`svg`, legacy or macro-enabled Office files, files without an extension, Finder aliases, on macOS files with their own "Open With" (e.g. open with Terminal) and text files (txt, md, log, csv, tsv) with execute permission (on FAT/exFAT and network drives that may apply to every text file) and, on Windows, network paths (`\\server\...`), which without the permission are not even looked up. The check happens on every press, on the real file (symbolic links are followed).
 
 - The path goes straight to the system (`open`, `xdg-open`, `ShellExecute`), with no shell: spaces and special characters need no quoting and are not interpreted. You cannot pass arguments (use "Run command" for that).
 - "Open" does what the system would do: on Windows a `.ps1` opens in the editor, and on Linux a script or AppImage usually is not executed. To run something, use "Run command" or "Open an application".
@@ -60,6 +60,7 @@ The third case shows up on USB headsets where "zero" is just the lowest volume. 
 
 **What to do then:** use the headset's physical mute, if it has one; the call app's mute (Discord, Teams, Meet) through a shortcut or plugin; or another microphone as the default input.
 
+- The previous volume is kept per microphone (by device name): switching the default input does not apply another one's volume. If the microphone state cannot be read, a mute request changes nothing (it never raises the volume).
 - Microphones with per-channel volume only (several USB headsets) are adjusted directly through Core Audio.
 - Apps with "automatically adjust microphone volume" may raise the volume again (case 2): the dot turns green when that happens.
 - Cases 1 and 2 pass the automated tests but **were not checked on such a device**; case 3 was checked on the G435.
@@ -67,7 +68,8 @@ The third case shows up on USB headsets where "zero" is just the lowest volume. 
 ## Stopwatch and countdown
 In the "Smart home" group (or "Clock / Weather" > Show). They work on keys, merged buttons, carousels, the fixed bar, N4 strip zones and knobs, and the D200 wide window.
 
-- **Tap** starts or pauses; **hold** resets. Where there is no "hold" (carousel and N4 strip), tapping again within 2 s after pausing resets. After it finishes, a tap resets.
+- **Tap** starts or pauses; **hold** resets. Where there is no "hold" (carousel and N4 strip), tapping again within 2 s after pausing resets. After it finishes, a tap resets. A button that still has an earlier "on hold" action behaves the same way (holding runs that action; the page shows the field so you can remove it).
+- Deleting the button, changing its action or duration, or replacing the configuration (importing a backup, deleting a page or profile) discards the countdown: it will not go off later. While a button with it exists in any profile, it still counts.
 - Time comes from the computer clock: it keeps counting when you change pages or profiles. **Closing the app resets everything.** Not available in standalone mode (without the computer).
 - A countdown goes from 1 s to 24 h. When done, the button blinks red for 1 minute (then stays red) and the computer gives a sound warning (can be turned off per button): a notification on macOS; `notify-send` and `paplay`, when present, on Linux; sound only on Windows.
 - The image changes once a second. N4 and D200 follow second by second; the ESP/P4 board **polls every 1.5 s over Wi-Fi**, so seconds may jump by two (every 0.6 s over the cable). No new firmware needed.
