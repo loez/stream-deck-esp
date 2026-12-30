@@ -13,6 +13,7 @@ export const EN: Record<string, string> = {
   "microfone: sem suporte neste sistema": "microphone: not supported on this system",
   "não consegui ler o estado do microfone": "could not read the microphone state",
   "este microfone não deixa o macOS ajustar o volume de entrada": "this microphone does not let macOS adjust its input volume",
+  "este microfone não pode ser silenciado pelo macOS": "macOS cannot mute this microphone",
   "não consegui guardar o volume do microfone": "could not save the microphone volume",
   "microfone reativado em 75% (o volume anterior não era conhecido)": "microphone back on at 75% (the previous volume was unknown)",
   "nenhum microfone encontrado": "no microphone found",

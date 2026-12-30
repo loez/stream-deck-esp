@@ -45,7 +45,7 @@ No grupo "Mídia e volume". Um toque silencia, outro reativa; vale em tecla, "ao
 
 O que cada sistema realmente silencia:
 
-- **macOS:** não existe mudo de entrada; o app **zera o volume de entrada** do dispositivo padrão (Ajustes > Som > Entrada) e, ao reativar, volta ao volume anterior (guardado na pasta de dados; se não houver, usa 75% e avisa). Não afeta um app que esteja usando outro microfone. Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo: a bolinha volta a ficar verde quando isso acontece. Microfones que só têm volume por canal (vários headsets USB) são ajustados direto pelo Core Audio. Se o dispositivo não tem volume de entrada nenhum, o toque dá erro.
+- **macOS:** o sistema não tem um mudo de entrada próprio. O app usa o **mudo do aparelho**, quando ele tem um. Senão, **zera o volume de entrada** e restaura o anterior ao reativar (guardado na pasta de dados; se não houver, usa 75% e avisa), mas só em microfones em que o zero é silêncio (volume mínimo de -60 dB ou menos). Em vários headsets USB o zero **ainda capta** (ex.: -33,5 dB): neles o toque avisa que não dá para silenciar e a tecla não fica vermelha; use o mudo do próprio headset ou do programa de chamada. Não afeta um app que esteja usando outro microfone. Apps com "ajuste automático do volume do microfone" podem aumentar o volume de novo: a bolinha volta a ficar verde quando isso acontece.
 - **Linux:** mudo de verdade na fonte padrão do PulseAudio/PipeWire. Um app que escolheu outro microfone não é afetado.
 - **Windows:** mudo do dispositivo de captura padrão ("console" e "comunicação"). Ainda **não foi validado numa máquina real**.
 

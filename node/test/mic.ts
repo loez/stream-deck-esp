@@ -17,7 +17,8 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-mic-')), file = path.join(tmp, 'mic.json');
   console.log('== macOS (volume de entrada zerado)');
   let vol: string = '62', stuck = false, chan = 'missing value'; const sent: string[] = [];
-  const osa: Run = async (c) => { if (c[1] === '-l') { if (c[4] !== undefined && !stuck) chan = c[4]; return [0, chan + '\n', '']; } const s = c[2]!; sent.push(s); const m = /^set volume input volume (\d+)$/.exec(s); if (m) { if (!stuck) vol = m[1]!; return [0, '', '']; } return [0, vol + '\n', '']; };
+  let devMute: number | null = null, minDb: number | null = -96;
+  const osa: Run = async (c) => { if (c[1] === '-l') { if (c[4] === 'mute' && !stuck) devMute = Number(c[5]); if (c[4] === 'info' || c[4] === 'mute') return [0, JSON.stringify({ mute: devMute, minDb }), '']; if (c[4] !== undefined && !stuck) chan = c[4]; return [0, chan + '\n', '']; } const s = c[2]!; sent.push(s); const m = /^set volume input volume (\d+)$/.exec(s); if (m) { if (!stuck) vol = m[1]!; return [0, '', '']; } return [0, vol + '\n', '']; };
   const mac = macMic(osa, file, 'mic.js');
   check((await mac.micMuted()) === false, 'aberto lido');
   check((await mac.micSetMuted(true))[0] && vol === '0' && (await mac.micMuted()) === true, 'silencia zerando e confere');
@@ -28,6 +29,15 @@ async function main() {
   vol = 'missing value'; check((await mac.micMuted()) === null && !(await mac.micSetMuted(true))[0], 'dispositivo sem controle de volume: sem estado e erro');
   chan = '27'; check((await mac.micMuted()) === false && (await mac.micSetMuted(true))[0] && chan === '0' && (await mac.micMuted()) === true, 'sem controle geral: zera pelos canais e confere');
   check((await mac.micSetMuted(false))[0] && chan === '27', 'sem controle geral: volta ao volume anterior');
+  stuck = false; vol = '40'; devMute = 0;
+  check((await mac.micSetMuted(true))[0] && (devMute as number | null) === 1 && vol === '40' && (await mac.micMuted()) === true, 'aparelho com mudo próprio: usa o mudo e não mexe no volume');
+  check((await mac.micSetMuted(false))[0] && (devMute as number | null) === 0 && (await mac.micMuted()) === false, 'mudo próprio: desliga');
+  devMute = null; minDb = -33.5;
+  const g = await mac.micSetMuted(true); check(!g[0] && g[1].includes('não pode ser silenciado') && vol === '40' && (await mac.micMuted()) === false, 'zero que ainda capta: avisa, não mexe no volume nem marca mudo', g[1]);
+  fs.writeFileSync(file, JSON.stringify({ volume: 27 })); vol = '0';
+  check((await mac.micMuted()) === false && !(await mac.micSetMuted(true))[0] && vol === '27', 'ficou zerado pela versão anterior: mostra aberto e devolve o volume');
+  minDb = null; vol = '40'; check(!(await mac.micSetMuted(true))[0] && vol === '40', 'faixa desconhecida: não promete silêncio');
+  minDb = -96;
   vol = '50'; stuck = true; check(!(await mac.micSetMuted(true))[0], 'o volume não mudou: erro (não confia no código de retorno)');
 
   console.log('\n== Linux (pactl / wpctl)');
