@@ -1,4 +1,4 @@
-# Compila o firmware da ES3C28P no CI e anexa os binários a uma Release existente (os binários compilados na máquina de quem desenvolve embutem caminhos locais; os do CI não).
+# Compila o firmware das placas (ES3C28P e JC1060P470C) no CI e anexa os binários a uma Release existente (os binários compilados na máquina de quem desenvolve embutem caminhos locais; os do CI não).
 # Roda sozinho no fim do workflow `release` (workflow_call) e pode ser disparado à mão: Actions > firmware-release > Run workflow (tag = v1.0.0).
 name: firmware-release
 on:
@@ -25,13 +25,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install platformio
-      - run: pio run
+      - run: pio run -e es3c28p -e jc1060p470
       - name: Reunir os binários
         run: |
           V="${{ inputs.tag }}"; V="${V#v}"
           mkdir out
-          cp .pio/build/es3c28p/firmware.factory.bin "out/stream-deck-esp-firmware-es3c28p-$V-completo.bin"
-          cp .pio/build/es3c28p/firmware.bin "out/stream-deck-esp-firmware-es3c28p-$V-app.bin"
+          for P in es3c28p jc1060p470; do
+            cp ".pio/build/$P/firmware.factory.bin" "out/stream-deck-esp-firmware-$P-$V-completo.bin"
+            cp ".pio/build/$P/firmware.bin" "out/stream-deck-esp-firmware-$P-$V-app.bin"
+          done
           if strings -a out/*.bin | grep -q "/Users/"; then echo "binário com caminho de máquina de desenvolvimento"; exit 1; fi
           (cd out && sha256sum *.bin > SHA256SUMS-firmware.txt && cat SHA256SUMS-firmware.txt)
       - env:
