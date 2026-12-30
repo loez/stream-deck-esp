@@ -1,0 +1,201 @@
+{
+  "id": "com.loez.deck.tocador",
+  "name": "Tocador Remoto",
+  "version": "1.0.0",
+  "author": "Luiz Mello",
+  "description": "Controla o player e mostra o que está tocando. Para Spotify (exige Premium e um Client ID seu). Não é um produto da Spotify.",
+  "icon": "resources/tocar.svg",
+  "main": "plugin/app.js",
+  "actions": [
+    {
+      "id": "com.loez.deck.tocador.tocar",
+      "name": "Tocar / Pausar",
+      "tooltip": "Toca ou pausa; mostra a capa e o nome do que está tocando",
+      "icon": "resources/tocar.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/tocar.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.tocando",
+      "name": "Tocando agora",
+      "tooltip": "Capa, título e artista; tocar abre a faixa na Spotify",
+      "icon": "resources/tocando.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/tocando.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.proxima",
+      "name": "Próxima faixa",
+      "tooltip": "Pula para a próxima",
+      "icon": "resources/proxima.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/proxima.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.anterior",
+      "name": "Faixa anterior",
+      "tooltip": "Volta para a anterior",
+      "icon": "resources/anterior.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/anterior.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.volmais",
+      "name": "Volume +",
+      "tooltip": "Aumenta o volume do aparelho que está tocando",
+      "icon": "resources/volmais.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/volmais.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.volmenos",
+      "name": "Volume -",
+      "tooltip": "Diminui o volume",
+      "icon": "resources/volmenos.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/volmenos.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.volume",
+      "name": "Volume fixo",
+      "tooltip": "Põe o volume num valor escolhido",
+      "icon": "resources/volume.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/volume.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.mudo",
+      "name": "Mudo (knob: volume)",
+      "tooltip": "Silencia e volta; num knob, girar muda o volume",
+      "icon": "resources/mudo.svg",
+      "ui": "pi/index.html",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/mudo.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.curtir",
+      "name": "Curtir",
+      "tooltip": "Salva ou remove das Músicas Curtidas",
+      "icon": "resources/curtir.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/curtir.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.repetir",
+      "name": "Repetir",
+      "tooltip": "Alterna: desligado, tudo, faixa",
+      "icon": "resources/repetir.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/repetir.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.aleatorio",
+      "name": "Aleatório",
+      "tooltip": "Liga ou desliga a ordem aleatória",
+      "icon": "resources/aleatorio.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/aleatorio.svg"
+        }
+      ]
+    },
+    {
+      "id": "com.loez.deck.tocador.playlist",
+      "name": "Tocar playlist",
+      "tooltip": "Começa a playlist escolhida",
+      "icon": "resources/playlist.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/playlist.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Tocador Remoto": "Remote Player",
+      "Controla o player e mostra o que está tocando. Para Spotify (exige Premium e um Client ID seu). Não é um produto da Spotify.": "Controls the player and shows what is playing. For Spotify (requires Premium and your own Client ID). Not a Spotify product.",
+      "Tocar / Pausar": "Play / Pause",
+      "Toca ou pausa; mostra a capa e o nome do que está tocando": "Plays or pauses; shows the cover and name of what is playing",
+      "Tocando agora": "Now playing",
+      "Capa, título e artista; tocar abre a faixa na Spotify": "Cover, title and artist; tap to open the track in Spotify",
+      "Próxima faixa": "Next track",
+      "Pula para a próxima": "Skips to the next one",
+      "Faixa anterior": "Previous track",
+      "Volta para a anterior": "Goes back to the previous one",
+      "Volume +": "Volume +",
+      "Aumenta o volume do aparelho que está tocando": "Raises the volume of the playing device",
+      "Volume -": "Volume -",
+      "Diminui o volume": "Lowers the volume",
+      "Volume fixo": "Set volume",
+      "Põe o volume num valor escolhido": "Sets the volume to a chosen value",
+      "Mudo (knob: volume)": "Mute (knob: volume)",
+      "Silencia e volta; num knob, girar muda o volume": "Mutes and restores; on a knob, turning changes the volume",
+      "Curtir": "Like",
+      "Salva ou remove das Músicas Curtidas": "Saves to or removes from Liked Songs",
+      "Repetir": "Repeat",
+      "Alterna: desligado, tudo, faixa": "Cycles: off, all, track",
+      "Aleatório": "Shuffle",
+      "Liga ou desliga a ordem aleatória": "Turns shuffle on or off",
+      "Tocar playlist": "Play playlist",
+      "Começa a playlist escolhida": "Starts the chosen playlist"
+    }
+  }
+}
