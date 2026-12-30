@@ -1,0 +1,50 @@
+name: Cadastrar plugin / Submit a plugin
+description: Pedir para um plugin aparecer na lista / Ask to list a plugin (docs/PLUGINS.md)
+title: "plugin: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Preencha em português ou inglês. / Fill in Portuguese or English.
+        Regras / Rules: [docs/PLUGINS.md](https://github.com/loez/stream-deck-esp/blob/main/docs/PLUGINS.md) · [docs/en/PLUGINS.md](https://github.com/loez/stream-deck-esp/blob/main/docs/en/PLUGINS.md)
+        **Não cole chaves, tokens ou senhas aqui. / Do not paste keys, tokens or passwords here.**
+  - type: input
+    id: name
+    attributes: { label: "Nome do plugin / Plugin name" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "O que faz / What it does" }
+    validations: { required: true }
+  - type: input
+    id: url
+    attributes:
+      label: "Endereço para instalar / Install address"
+      description: "Repositório público no GitHub, ou a pasta dentro dele. / Public GitHub repository, or a folder inside it."
+      placeholder: "https://github.com/autor/plugin"
+    validations: { required: true }
+  - type: input
+    id: license
+    attributes: { label: "Licença / License", placeholder: "MIT, Apache-2.0, GPL-3.0..." }
+    validations: { required: true }
+  - type: input
+    id: tested
+    attributes:
+      label: "Sistemas e aparelhos testados / Systems and devices tested"
+      placeholder: "macOS; ESP32-S3, MiraBox N4 Pro"
+    validations: { required: true }
+  - type: input
+    id: accounts
+    attributes: { label: "Precisa de conta ou chave? De qual serviço? / Needs an account or key? Which service?" }
+    validations: { required: true }
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: "Confirmo que / I confirm that"
+      options:
+        - label: "O código não leva chave, token, senha nem dado pessoal. / The code ships no key, token, password or personal data."
+          required: true
+        - label: "Não se apresenta como oficial de uma marca e posso distribuir os ícones. / It does not pose as official for a brand and I may distribute its icons."
+          required: true
+        - label: "Entendo que o plugin não é revisado nem mantido por este projeto. / I understand the plugin is not reviewed or maintained by this project."
+          required: true

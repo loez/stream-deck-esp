@@ -1,0 +1,30 @@
+# Plugins
+
+Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar um? Veja [Criar plugin](CRIAR-PLUGIN.md).
+
+**Como instalar:** no app, **Configurações > Plugins de Terceiros > Instalar do GitHub**, e cole o endereço da tabela.
+
+> **Atenção:** um plugin é um programa e roda no seu computador com as mesmas permissões do app. Os da comunidade ficam nos repositórios dos autores e **não são revisados nem mantidos por nós**: estar nesta lista não é garantia de segurança nem de funcionamento. Instale só o que você confia.
+
+## Feitos por nós
+
+| Plugin | O que faz | Endereço para instalar | Testado em | Precisa de conta ou chave |
+|---|---|---|---|---|
+| [Bateria da Placa](PLUGIN-BATERIA.md) | Bateria da placa ESP, brilho, apagar a tela e desligar | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/bateria-esp.deckplugin` | ES3C28P e JC1060P470C (7"), macOS. Na de 7", o nível da bateria ainda não aparece | Não |
+
+## Da comunidade
+
+| Plugin | O que faz | Autor | Endereço para instalar | Sistemas e aparelhos testados | Precisa de conta ou chave |
+|---|---|---|---|---|---|
+| *Ainda não há nenhum. O seu pode ser o primeiro.* | | | | | |
+
+## Para aparecer na lista
+
+O plugin precisa:
+- estar num repositório **público** no GitHub, com **licença** de código aberto;
+- instalar pelo endereço (com `plugin.json` e, se usar dependências, o `node_modules` junto — veja [Instalar e distribuir](CRIAR-PLUGIN.md#12-instalar-e-distribuir));
+- **não** levar chave, token, senha ou dado pessoal no código;
+- **não** se apresentar como oficial de uma marca, nem usar ícones que você não pode distribuir;
+- dizer em que sistemas e aparelhos foi testado.
+
+**[Cadastrar meu plugin](https://github.com/loez/stream-deck-esp/issues/new?template=plugin.yml)** (formulário no GitHub). Quem preferir pode abrir um pull request acrescentando a linha na tabela. Podemos recusar ou retirar da lista um plugin que saia dessas regras.
