@@ -196,8 +196,8 @@ static void evBtn(lv_event_t *e) {
   if (g_ui.t[t].sl) { slEvent(t, c); return; }   // controle deslizante: não é toque de botão
   if (c == LV_EVENT_PRESSED) lv_obj_set_style_bg_opa(g_overlay[t], 120, 0);
   else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) lv_obj_set_style_bg_opa(g_overlay[t], LV_OPA_TRANSP, 0);
-  else if (c == LV_EVENT_LONG_PRESSED) { int idx = g_ui.t[t].i + PRESS_LONG; Serial.printf("[botao] %d segurado\n", g_ui.t[t].i); pressPush(idx, t); }   // segurar: o servidor roda a ação alternativa do botão (ou a normal, se não houver); o LVGL não manda o CLICKED depois
-  else if (c == LV_EVENT_CLICKED) { if (millis() - g_swipeAt < 400) return; int idx = g_ui.t[t].i; Serial.printf("[botao] %d (%s)\n", idx, lv_label_get_text(g_lbl[t])); pressPush(idx, t); }   // o servidor identifica o botão pelo índice do canto superior esquerdo
+  else if (c == LV_EVENT_LONG_PRESSED) { int idx = g_ui.t[t].i + PRESS_LONG; Serial.printf("[botao] %d segurado\n", g_ui.t[t].i); pressPush(idx, t); }   // segurar: o servidor roda a ação alternativa do botão (ou a normal, se não houver)
+  else if (c == LV_EVENT_SHORT_CLICKED) { if (millis() - g_swipeAt < 400) return; int idx = g_ui.t[t].i; Serial.printf("[botao] %d (%s)\n", idx, lv_label_get_text(g_lbl[t])); pressPush(idx, t); }   // o LVGL manda CLICKED também ao soltar depois de segurar; SHORT_CLICKED, só num toque curto; o servidor identifica o botão pelo índice do canto superior esquerdo
 }
 static void flashEnd(lv_timer_t *t) { int i = (int)(intptr_t)lv_timer_get_user_data(t); if (g_btn[i]) lv_obj_set_style_outline_width(g_btn[i], 0, 0); }   // a grade pode ter mudado nesse meio tempo
 static void flashBtn(int i, bool ok) {
