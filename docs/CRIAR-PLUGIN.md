@@ -137,7 +137,7 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 - Sem ícone seu: vale o `states[0].image` da ação (ou o `icon`). Para usar outro estado do manifesto mande a mensagem crua: `plugin.send({ type: 'button.set', id: b.id, image: { state: 1 } })`.
 
 Regras e dicas:
-- Ícone **quadrado**, 144x144 é o padrão; o app ajusta ao botão (em botão **juntado** o ícone cresce com o menor lado). Desenhe com margens: a faixa do nome cobre a parte de baixo quando o botão tem título (ou a de cima, se o usuário escolher o título "Em cima"; o texto enviado pelo plugin segue a mesma escolha).
+- O ícone padrão é quadrado (144x144); o app o ajusta ao botão **mantendo a proporção**, sem cortar nem distorcer (imagem parada ou GIF). Uma imagem larga preenche janelas largas (D200, faixa do N4, botão juntado) e, numa tecla quadrada, fica centrada na área livre. Desenhe com margens: a faixa do nome cobre a parte de baixo quando o botão tem título (ou a de cima, se o usuário escolher o título "Em cima"; o texto enviado pelo plugin segue a mesma escolha).
 - Reenviar o **mesmo** ícone não custa nada (o app compara), mas não mande `set` em alta frequência: cada ícone novo reenvia a imagem à placa. Atualize no máximo uma vez por segundo.
 - **GIF:** no máximo **8 botões animados por página** e ~3 MB de quadros por página (a placa tem pouca RAM; o app reduz quadros se passar); arquivo até 10 MB, 2048×2048 pixels, 600 quadros e 100 milhões de pixels somando os quadros (acima disso o botão fica com o 1º quadro). Prefira poucos quadros e ícone pequeno.
 - Para gerar ícones sem biblioteca, SVG em data URI resolve (veja `plugins-proprios/bateria-esp.deckplugin`, e o PNG de cor sólida do exemplo).
@@ -180,7 +180,7 @@ Seu serviço pode consultar e controlar o app por HTTP em `http://127.0.0.1:${pr
 
 | Chamada | Para quê |
 |---|---|
-| `GET /api/resources` | `{cpu, gpu, ram:{percent, usedGB, totalGB}}` do computador (CPU na 1ª leitura é `null`) |
+| `GET /api/resources` | `{cpu, gpu, ram:{percent, usedGB, totalGB}, disk:{percent, usedGB, totalGB}, net:{downBps, upBps}, battery:{percent, charging}}` do computador. CPU na 1ª leitura é `null`. `disk`: volume da pasta do usuário, GB como o sistema mostra (10^9 no macOS/Linux, 1024^3 no Windows; a RAM é sempre 1024^3). `net`: bytes/s das placas físicas, `null` até haver duas leituras com menos de 30 s entre elas. `battery`: `null` sem bateria. `gpu`, `disk`, `net` e `battery` podem ser `null` |
 | `GET /api/status` | placa conectada, `battery` (`percent`, `volts`), `display` (brilho/tela apagada), página atual |
 | `POST /api/display` `{op: up\|down\|set\|off\|on\|toggle, value?}` | brilho e tela apagada da placa |
 | `GET /api/config` · `GET /api/settings` | páginas, botões e grade |

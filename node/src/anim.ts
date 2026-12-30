@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createCanvas } from '@napi-rs/canvas';
-import { bakedTitle, drawBakedTitle, titleInset } from './render.ts';
+import { bakedTitle, drawBakedTitle, titleInset, iconPlace } from './render.ts';
+import { barFor, displayLabel } from './fit.ts';
 import { UPLOADS } from './env.ts';
 import type { Store, Tile } from './config.ts';
 import { hooks } from './hooks.ts';
@@ -32,17 +33,18 @@ function toRgb565(r: Raster): Buffer {
 }
 
 /** Ícone quadrado (GIF de plugin) no topo do botão, centralizado e sobre o fundo escuro: o mesmo enquadramento do ícone estático de plugin. */
-function containFrame(src: Raster, w: number, h: number, atBottom = false, base?: Uint8ClampedArray): Raster {
-  const ps = Math.min(w, h), sq = pilResize(src, ps, ps, 'bicubic', true), out = new Uint8ClampedArray(w * h * 4), x0 = Math.trunc((w - ps) / 2), y0 = atBottom ? h - ps : 0;
+function containFrame(src: Raster, w: number, h: number, bar = 0, top = false, base?: Uint8ClampedArray): Raster {
+  const p = iconPlace(src.w, src.h, w, h, bar, top), sc = pilResize(src, p.w, p.h, 'bicubic', true), out = new Uint8ClampedArray(w * h * 4);
   if (base) out.set(base); else for (let k = 0; k < out.length; k += 4) { out[k] = 22; out[k + 1] = 22; out[k + 2] = 26; out[k + 3] = 255; }
-  for (let y = 0; y < ps; y++) for (let x = 0; x < ps; x++) {
-    const s = (y * ps + x) * 4, o = ((y0 + y) * w + x0 + x) * 4, a = sq.data[s + 3]! / 255;
-    for (let c = 0; c < 3; c++) out[o + c] = Math.round(sq.data[s + c]! * a + out[o + c]! * (1 - a));
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+    const s = (y * p.w + x) * 4, o = ((p.y + y) * w + p.x + x) * 4, a = sc.data[s + 3]! / 255;
+    for (let c = 0; c < 3; c++) out[o + c] = Math.round(sc.data[s + c]! * a + out[o + c]! * (1 - a));
   }
   return { w, h, data: out };
 }
 
 /** Fundo atrás de cada quadro (RGBA w x h; background.ts: animUnders). */
+export type TitlePlace = { bar: number; top: boolean };
 export type Underlay = { sig: string; data: Uint8ClampedArray };
 /** Faixa do título em cima (só ela é opaca), desenhada sobre cada quadro: a placa não sabe desenhá-la no topo. */
 export type TitleOverlay = { sig: string; data: Uint8ClampedArray; top?: boolean };   // data: RGBA w x h
@@ -58,10 +60,10 @@ function stamp(src: Raster, over: TitleOverlay): Raster {
 
 /** Quadros do GIF no tamanho do botão, prontos para a placa: "cover" (imagem enviada pelo usuário, recorta) ou "contain" (ícone de plugin, quadrado centralizado).
  *  Respeita os limites (se os bytes passarem do teto, usa menos quadros). */
-export function tileFrames(g: GifFrames, w: number, h: number, lim: AnimLimits = DEFAULT_LIMITS, mode: 'cover' | 'contain' | 'fit' = 'cover', over?: TitleOverlay, under?: Underlay): TileAnim {
+export function tileFrames(g: GifFrames, w: number, h: number, lim: AnimLimits = DEFAULT_LIMITS, mode: 'cover' | 'contain' | 'fit' = 'cover', over?: TitleOverlay, under?: Underlay, title?: TitlePlace): TileAnim {
   const per = w * h * 2, byBytes = Math.max(1, Math.floor(lim.maxBytes / per));
   const { idx, delay } = pickFrames(g.frames.map((f) => f.delay), { ...lim, maxFrames: Math.min(lim.maxFrames, byBytes) });
-  const frames = idx.map((i) => { const src: Raster = { w: g.w, h: g.h, data: g.frames[i]!.rgba }; const art = mode === 'contain' ? containFrame(src, w, h, !!over?.top, under?.data) : mode === 'fit' ? fitInside(src, w, h, under?.data) : pilFit(src, w, h, 'bicubic', true); return toRgb565(over ? stamp(art, over) : art); });
+  const frames = idx.map((i) => { const src: Raster = { w: g.w, h: g.h, data: g.frames[i]!.rgba }; const art = mode === 'contain' ? containFrame(src, w, h, title?.bar ?? 0, !!title?.top, under?.data) : mode === 'fit' ? fitInside(src, w, h, under?.data) : pilFit(src, w, h, 'bicubic', true); return toRgb565(over ? stamp(art, over) : art); });
   return { n: frames.length, delays: delay.map((d) => Math.min(65535, d)), frames, bytes: frames.length * per };
 }
 
@@ -74,21 +76,21 @@ export function encodeAnim(a: TileAnim): Buffer {
 // cache dos quadros já no tamanho do botão/limites (pequeno: as animações da página atual); os GIFs decodificados ficam em gifs.ts
 const tiled = new Map<string, TileAnim>();
 const touch = <T>(m: Map<string, T>, k: string, v: T, max: number): T => { m.delete(k); m.set(k, v); while (m.size > max) m.delete(m.keys().next().value!); return v; };
-const tiledKey = (key: string, ver: number, w: number, h: number, lim: AnimLimits, mode: string, over?: TitleOverlay, under?: Underlay): string =>
-  `${key}:${ver}:${mode}:${w}x${h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${over ? `:${over.sig}` : ''}${under ? `:${under.sig}` : ''}`;
+const tiledKey = (key: string, ver: number, w: number, h: number, lim: AnimLimits, mode: string, over?: TitleOverlay, under?: Underlay, title?: TitlePlace): string =>
+  `${key}:${ver}:${mode}:${title?.bar ?? 0}:${!!title?.top}:${w}x${h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${over ? `:${over.sig}` : ''}${under ? `:${under.sig}` : ''}`;
 /** Síncrono (decodifica aqui mesmo se preciso): para testes. O servidor usa warmAnims + tileAnimReady. */
-export function animFor(key: string, ver: number, src: GifFrames | (() => Buffer), w: number, h: number, lim: AnimLimits, mode: 'cover' | 'contain' | 'fit' = 'cover', over?: TitleOverlay, under?: Underlay): TileAnim {
-  const k = tiledKey(key, ver, w, h, lim, mode, over, under), hit = tiled.get(k);
+export function animFor(key: string, ver: number, src: GifFrames | (() => Buffer), w: number, h: number, lim: AnimLimits, mode: 'cover' | 'contain' | 'fit' = 'cover', over?: TitleOverlay, under?: Underlay, title?: TitlePlace): TileAnim {
+  const k = tiledKey(key, ver, w, h, lim, mode, over, under, title), hit = tiled.get(k);
   if (hit) return touch(tiled, k, hit, 24);
   let g: GifFrames;
   if (typeof src !== 'function') g = src;
   else { const side = sideFor(w, h), ready = gifReady(`${key}:${ver}`, side); if (ready) g = ready; else { g = decodeGif(src(), { side }); gifPut(`${key}:${ver}`, side, g); } }
-  return touch(tiled, k, tileFrames(g, w, h, lim, mode, over, under), 24);
+  return touch(tiled, k, tileFrames(g, w, h, lim, mode, over, under, title), 24);
 }
 
 // ---------- botões animados de uma página: orçamento de memória e de preenchimento da tela ----------
 export const MAX_ANIM_TILES = 8, PAGE_ANIM_BYTES = 3_000_000, DEFAULT_FILL = 1_000_000;   // botões animados por página; bytes de quadros por página; pixels/s úteis (a placa informa o dela em fill=)
-export type AnimTile = { slot: number; i: number; w: number; h: number; key: string; mtime: number; src: GifFrames | (() => Buffer); mode: 'cover' | 'contain' | 'fit'; over?: TitleOverlay; under?: Underlay };   // key + mtime (ou versão do plugin) identificam a origem para o cache; src = GIF já decodificado (plugin) ou leitura do arquivo
+export type AnimTile = { slot: number; i: number; w: number; h: number; key: string; mtime: number; src: GifFrames | (() => Buffer); mode: 'cover' | 'contain' | 'fit'; over?: TitleOverlay; under?: Underlay; title?: TitlePlace };   // key + mtime (ou versão do plugin) identificam a origem para o cache; src = GIF já decodificado (plugin) ou leitura do arquivo
 /** Botões animados da página (entre os botões visíveis): GIF enviado pelo usuário ou GIF de plugin (estados tipo 3/4), limitados a MAX_ANIM_TILES. */
 export function animTiles(store: Store, pid: number, tiles: Tile[], unders?: Map<number, Underlay>): AnimTile[] {
   const out: AnimTile[] = [];
@@ -104,7 +106,7 @@ export function animTiles(store: Store, pid: number, tiles: Tile[], unders?: Map
       out.push({ slot: t.slot, i: t.i, w: t.w, h: t.h, key: file, mtime: st.mtimeMs, src: () => fs.readFileSync(file), mode: 'fit', ...(over ? { over } : {}), ...(under ? { under } : {}) });
     } else if (b.action?.type === 'plugin') {
       const pa = hooks.pluginAnim?.(b); if (!pa) continue;
-      out.push({ slot: t.slot, i: t.i, w: t.w, h: t.h, key: `plugin:${String(b.action.actionid)}`, mtime: pa.ver, src: pa.gif, mode: 'contain', ...(over ? { over } : {}), ...(under ? { under } : {}) });
+      out.push({ slot: t.slot, i: t.i, w: t.w, h: t.h, key: `plugin:${String(b.action.actionid)}`, mtime: pa.ver, src: pa.gif, mode: 'contain', title: { bar: displayLabel(b, (id) => store.getPage(id)?.name) ? barFor(b, box) : 0, top: b.labelPos === 'top' }, ...(over ? { over } : {}), ...(under ? { under } : {}) });
     } else continue;
     if (out.length >= MAX_ANIM_TILES) break;
   }
@@ -115,15 +117,15 @@ export function planLimits(list: AnimTile[], fill: number): AnimLimits {
   const area = list.reduce((a, t) => a + t.w * t.h, 0) || 1, f = fill > 0 ? fill : DEFAULT_FILL;
   return { minDelay: Math.max(DEFAULT_LIMITS.minDelay, Math.ceil((1000 * area) / f)), maxFrames: DEFAULT_LIMITS.maxFrames, maxBytes: Math.min(DEFAULT_LIMITS.maxBytes, Math.floor(PAGE_ANIM_BYTES / Math.max(1, list.length))) };
 }
-export const tileAnim = (t: AnimTile, lim: AnimLimits): TileAnim => animFor(t.key, t.mtime, t.src, t.w, t.h, lim, t.mode, t.over, t.under);
+export const tileAnim = (t: AnimTile, lim: AnimLimits): TileAnim => animFor(t.key, t.mtime, t.src, t.w, t.h, lim, t.mode, t.over, t.under, t.title);
 /** Manda decodificar (fora da linha principal) o que a página vai precisar e espera um pouco. */
 export async function warmAnims(list: AnimTile[], lim: AnimLimits, ms = 300): Promise<void> {
-  await gifSettle(list.flatMap((t) => (typeof t.src === 'function' && !tiled.has(tiledKey(t.key, t.mtime, t.w, t.h, lim, t.mode, t.over, t.under)) ? [gifLater(`${t.key}:${t.mtime}`, sideFor(t.w, t.h), t.src)] : [])), ms);
+  await gifSettle(list.flatMap((t) => (typeof t.src === 'function' && !tiled.has(tiledKey(t.key, t.mtime, t.w, t.h, lim, t.mode, t.over, t.under, t.title)) ? [gifLater(`${t.key}:${t.mtime}`, sideFor(t.w, t.h), t.src)] : [])), ms);
 }
 /** Como tileAnim, mas nunca decodifica na linha principal: null = ainda não está pronto (ou não dá para animar). */
 export function tileAnimReady(t: AnimTile, lim: AnimLimits): TileAnim | null {
-  if (typeof t.src === 'function' && !tiled.has(tiledKey(t.key, t.mtime, t.w, t.h, lim, t.mode, t.over, t.under)) && !gifReady(`${t.key}:${t.mtime}`, sideFor(t.w, t.h))) return null;
+  if (typeof t.src === 'function' && !tiled.has(tiledKey(t.key, t.mtime, t.w, t.h, lim, t.mode, t.over, t.under, t.title)) && !gifReady(`${t.key}:${t.mtime}`, sideFor(t.w, t.h))) return null;
   return tileAnim(t, lim);
 }
 /** Versão da animação (inteiro de 31 bits): muda quando o arquivo, o tamanho do botão ou os limites mudam; a placa baixa de novo só quando muda. */
-export const animRev = (t: AnimTile, lim: AnimLimits): number => crypto.createHash('sha1').update(`${t.key}:${t.mtime}:${t.mode}:${t.w}x${t.h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${t.over ? `:${t.over.sig}` : ''}${t.under ? `:${t.under.sig}` : ''}`).digest().readUInt32BE(0) & 0x7fffffff;
+export const animRev = (t: AnimTile, lim: AnimLimits): number => crypto.createHash('sha1').update(`${t.key}:${t.mtime}:${t.mode}:${t.title?.bar ?? 0}:${!!t.title?.top}:${t.w}x${t.h}:${lim.minDelay}:${lim.maxFrames}:${lim.maxBytes}${t.over ? `:${t.over.sig}` : ''}${t.under ? `:${t.under.sig}` : ''}`).digest().readUInt32BE(0) & 0x7fffffff;

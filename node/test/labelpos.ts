@@ -93,6 +93,24 @@ const tiles = store.tiles(pid), frame = () => { const t = animTiles(store, pid, 
 const g0 = frame(); pg.buttons[8]!.labelPos = 'top'; const g1 = frame(), line = W * 2;
 check(!g0.subarray(0, bar * line).equals(g1.subarray(0, bar * line)) && g0.subarray(bar * line).equals(g1.subarray(bar * line)), 'faixa desenhada em cada quadro, só no topo');
 
+console.log('== GIF de plugin na ESP: proporção e posição do título, como na imagem parada');
+const { hooks } = await import('../src/hooks.ts');
+const wbuf = Buffer.alloc(8192), ww = new GifWriter(wbuf, 40, 10, { palette: [0x000000, 0x0000ff, 0x00ff00, 0xff0000] });
+for (const color of [1, 1]) ww.addFrame(0, 0, 40, 10, new Uint8Array(400).fill(color), { delay: 10 });
+const wide = wbuf.subarray(0, ww.end()), still = createCanvas(40, 10), sc = still.getContext('2d'); sc.fillStyle = '#00f'; sc.fillRect(0, 0, 40, 10);
+const { decodeGif } = await import('../src/anim.ts');
+hooks.pluginAnim = () => ({ gif: decodeGif(wide), ver: 1 });
+hooks.pluginIcon = () => ({ w: 40, h: 10, data: sc.getImageData(0, 0, 40, 10).data });
+const BW = store.boxOf(pid, 0).w, blueRows = (blue: (k: number) => boolean) => { const rows: number[] = []; for (let y = 0; y < H; y++) if (blue(y * BW + Math.floor(BW / 2))) rows.push(y); return rows.join(); };
+for (const [label, labelPos] of [['', undefined], ['Nome', undefined], ['Nome', 'top']] as const) {
+  put(9, { label, action: { type: 'plugin', plugin: 'com.x', action: 'com.x.a', actionid: '22222222-2222-2222-2222-222222222222', settings: {} }, ...(labelPos ? { labelPos } : {}) });
+  const t = animTiles(store, pid, store.tiles(pid)).find((x) => x.slot === 9)!, f = tileAnim(t, DEFAULT_LIMITS).frames[0]!;
+  const px = (await renderButton(store, pid, 9)).getContext('2d').getImageData(0, 0, BW, H).data;
+  const anim = blueRows((k) => f.readUInt16LE(k * 2) === 0x001f), stat = blueRows((k) => px[k * 4]! < 8 && px[k * 4 + 1]! < 8 && px[k * 4 + 2]! > 247);
+  check(anim !== '' && anim === stat && anim.split(',').length < H / 2, `${label || 'sem título'}${labelPos ? ' em cima' : ''}: GIF largo não distorce e fica onde fica a imagem parada`, `${anim} | ${stat}`);
+}
+hooks.pluginAnim = undefined; hooks.pluginIcon = undefined;
+
 console.log('== modo autônomo');
 setStandalone({ enabled: true, page: pid }, true);
 const i0 = store.tiles(pid).findIndex((t) => t.slot === 0);

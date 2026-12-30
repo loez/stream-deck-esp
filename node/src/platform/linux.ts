@@ -367,20 +367,26 @@ export function iconSearch(name: string, opts: { theme?: string; bases?: string[
   return null;
 }
 
-/** Soma bytes recebidos/enviados em /proc/net/dev (ignora loopback `lo` e pares virtuais `veth*`). */
-export function parseProcNetDev(text: string): NetCounters | null {
-  let rx = 0, tx = 0, count = 0;
+/** Interfaces que repetem o tráfego de uma placa (VPN, ponte, contêiner, máquina virtual): só valem como reserva quando nenhuma física é reconhecida. */
+const VIRTUAL_NET = /^(veth|docker|br-|virbr|tun|tap|wg|tailscale|zt|vmnet|vboxnet|ppp|bond|dummy|podman|cni|flannel|cali|kube)/;
+/** Bytes recebidos/enviados em /proc/net/dev, só das placas físicas (sem `lo`). Se nenhuma for reconhecida (contêiner), usa as que não têm nome de virtual. */
+export function parseProcNetDev(text: string, isPhysical: (iface: string) => boolean = () => false): NetCounters | null {
+  const all: [string, number, number][] = [];
   for (const raw of text.split(/\r?\n/)) {
     const idx = raw.indexOf(':'); if (idx < 0) continue;
     const iface = raw.slice(0, idx).trim();
-    if (!iface || iface === 'lo' || iface.startsWith('veth')) continue;
+    if (!iface || iface === 'lo') continue;
     const cols = raw.slice(idx + 1).trim().split(/\s+/);
     if (cols.length < 9) continue;
     const r = Number(cols[0]), t = Number(cols[8]);
-    if (Number.isFinite(r) && Number.isFinite(t)) { rx += r; tx += t; count++; }
+    if (Number.isFinite(r) && Number.isFinite(t)) all.push([iface, r, t]);
   }
-  return count ? { rx, tx } : null;
+  const phys = all.filter(([n]) => isPhysical(n)), use = phys.length ? phys : all.filter(([n]) => !VIRTUAL_NET.test(n));
+  if (!use.length) return null;
+  return { rx: use.reduce((a, x) => a + x[1], 0), tx: use.reduce((a, x) => a + x[2], 0), ifaces: Object.fromEntries(use.map(([n, r, t]) => [n, [r, t] as [number, number]])) };
 }
+/** Placa de verdade (PCI, USB...): o kernel liga a interface a um dispositivo; as virtuais não têm. */
+const hasNetDevice = (iface: string): boolean => fs.existsSync(`/sys/class/net/${iface}/device`);
 /** Lê a bateria do computador em /sys/class/power_supply (ignora periféricos com scope=Device, como mouse/fone). */
 export function readLinuxBattery(powerDir = '/sys/class/power_supply'): BatteryInfo | null {
   let entries: string[];
@@ -392,8 +398,8 @@ export function readLinuxBattery(powerDir = '/sys/class/power_supply'): BatteryI
     if (type !== 'Battery') continue;
     const scope = readText(path.join(dir, 'scope')).trim();
     if (scope && scope !== 'System') continue;   // periféricos USB/Bluetooth (hidpp_battery_*, etc.)
-    const cap = Number(readText(path.join(dir, 'capacity')).trim());
-    if (!Number.isFinite(cap)) continue;
+    const txt = readText(path.join(dir, 'capacity')).trim(), cap = Number(txt);
+    if (!txt || !Number.isFinite(cap)) continue;   // sem leitura não é 0%
     pcts.push(Math.max(0, Math.min(100, Math.round(cap))));
     if (/^charging$/i.test(readText(path.join(dir, 'status')).trim())) charging = true;
   }
@@ -513,7 +519,7 @@ const linux: Platform = {
     } catch { /* sem /sys/class/drm */ }
     let ramUsed: number | null = null;
     try { const m = fs.readFileSync('/proc/meminfo', 'utf8'), kb = (k: string) => Number(new RegExp('^' + k + ':\\s+(\\d+)', 'm').exec(m)?.[1]); const t = kb('MemTotal'), a = kb('MemAvailable'); if (t && Number.isFinite(a)) ramUsed = (t - a) * 1024; } catch { /* genérico */ }
-    const net = want?.net === false ? undefined : parseProcNetDev(readText('/proc/net/dev'));
+    const net = want?.net === false ? undefined : parseProcNetDev(readText('/proc/net/dev'), hasNetDevice);
     const battery = want?.battery === false ? undefined : readLinuxBattery();
     return { gpu, ramUsed, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },

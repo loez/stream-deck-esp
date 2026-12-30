@@ -14,7 +14,8 @@ const { default: win, sendKeysString, psCmd, psStr, parseWinResources } = await 
 const { default: linux, isOldYdotool, ydotoolOldKey, needsPaste, xdotoolKey, wtypeKeyArgs, ydotoolKeyArgs, parseHyprFront, parseSwayFront, parseDesktop, execName, iconBases, detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch, parseProcNetDev, readLinuxBattery } = await import('../src/platform/linux.ts');
 const { default: mac, keystrokeScript, parseMacNetstat, parsePmsetBatt } = await import('../src/platform/mac.ts');
 const { parseHotkey, cleanAction, ACTIONS } = await import('../src/actions.ts');
-const { readDisk, formatRate, formatDiskSize, resKey, _setLastResourcesForTest } = await import('../src/resources.ts');
+const { readDisk, diskFromStat, netRate, readResources, NET_GAP_MS, formatRate, formatDiskSize, resKey, _setLastResourcesForTest } = await import('../src/resources.ts');
+const { platform } = await import('../src/platform/index.ts');
 const { resourcesCanvas } = await import('../src/render.ts');
 const { effectiveLabel } = await import('../src/fit.ts');
 const { appForProfile, PROFILES } = await import('../src/blocks.ts');
@@ -271,8 +272,14 @@ const procNet = `Inter-|   Receive                                              
  veth1: 5000000      50    0    0    0     0          0         0  5000000      50    0    0    0     0       0          0
   eth0: 1000000      10    0    0    0     0          0         0   250000       5    0    0    0     0       0          0
  wlan0:  500000       8    0    0    0     0          0         0   125000       4    0    0    0     0       0          0`;
-eq(parseProcNetDev(procNet), { rx: 1500000, tx: 375000 }, 'Linux /proc/net/dev soma interfaces reais e ignora lo e veth');
+eq(parseProcNetDev(procNet), { rx: 1500000, tx: 375000, ifaces: { eth0: [1000000, 250000], wlan0: [500000, 125000] } }, 'Linux /proc/net/dev sem placa reconhecida: ignora lo e veth');
 eq(parseProcNetDev('Inter-|\n    lo: 10 1 0 0 0 0 0 0 10 1 0 0 0 0 0 0\n'), null, 'Linux /proc/net/dev só com lo devolve null');
+const vpnNet = procNet + `
+docker0: 700000 1 0 0 0 0 0 0 700000 1 0 0 0 0 0 0
+br-ab12: 700000 1 0 0 0 0 0 0 700000 1 0 0 0 0 0 0
+  tun0: 900000 1 0 0 0 0 0 0 900000 1 0 0 0 0 0 0`;
+eq(parseProcNetDev(vpnNet)?.rx, 1500000, 'Linux sem placa reconhecida: VPN, docker0 e br-* não somam');
+eq(parseProcNetDev(vpnNet, (n) => n === 'eth0'), { rx: 1000000, tx: 250000, ifaces: { eth0: [1000000, 250000] } }, 'Linux conta só as placas físicas');
 // Linux: /sys/class/power_supply
 const pwrTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-pwr-'));
 check(readLinuxBattery(pwrTmp) === null, 'Linux sem bateria (desktop) devolve null');
@@ -281,6 +288,10 @@ fs.writeFileSync(path.join(pwrTmp, 'hidpp_battery_0', 'type'), 'Battery\n');
 fs.writeFileSync(path.join(pwrTmp, 'hidpp_battery_0', 'scope'), 'Device\n');
 fs.writeFileSync(path.join(pwrTmp, 'hidpp_battery_0', 'capacity'), '55\n');
 check(readLinuxBattery(pwrTmp) === null, 'Linux ignora bateria de periférico (scope=Device)');
+fs.mkdirSync(path.join(pwrTmp, 'BAT9'));
+fs.writeFileSync(path.join(pwrTmp, 'BAT9', 'type'), 'Battery\n');
+fs.writeFileSync(path.join(pwrTmp, 'BAT9', 'capacity'), '\n');
+check(readLinuxBattery(pwrTmp) === null, 'Linux: capacity vazio não vira bateria 0%');
 fs.mkdirSync(path.join(pwrTmp, 'BAT0'));
 fs.writeFileSync(path.join(pwrTmp, 'BAT0', 'type'), 'Battery\n');
 fs.writeFileSync(path.join(pwrTmp, 'BAT0', 'scope'), 'System\n');
@@ -299,22 +310,53 @@ const macNet = `Name       Mtu   Network       Address            Ipkts Ierrs   
 lo0        16384 <Link#1>                         12345     0   12345678    12345     0   12345678     0
 en0        1500  <Link#6>      aa:bb:cc:dd:ee:ff  98765     0  200000000    54321     0   50000000     0
 en0        1500  192.168.1/24  192.168.1.10       98765     -  200000000    54321     -   50000000     -
-utun0      1380  <Link#12>                          100     0    1000000       50     0     500000     0`;
-eq(parseMacNetstat(macNet), { rx: 201000000, tx: 50500000 }, 'macOS netstat -ibn soma <Link#> (com ou sem Address), ignora lo0 e não duplica IPv4');
+utun0      1380  <Link#12>                          100     0    1000000       50     0     500000     0
+bridge0    1500  <Link#13>   aa:bb:cc:dd:ee:00    100     0    7000000       50     0    7000000     0
+en5*       1500  <Link#14>   aa:bb:cc:dd:ee:01      0     0          0        0     0          0     0`;
+eq(parseMacNetstat(macNet), { rx: 200000000, tx: 50000000, ifaces: { en0: [200000000, 50000000], en5: [0, 0] } }, 'macOS netstat -ibn conta só en*, sem VPN/ponte/lo e sem duplicar IPv4');
 eq(parsePmsetBatt("Now drawing from 'AC Power'\n -InternalBattery-0 (id=123)\t84%; charging; 0:42 remaining present: true\n"), { percent: 84, charging: true }, 'macOS pmset: carregando');
 eq(parsePmsetBatt("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=123)\t37%; discharging; 3:10 remaining present: true\n"), { percent: 37, charging: false }, 'macOS pmset: na bateria');
 eq(parsePmsetBatt("Now drawing from 'AC Power'\n -InternalBattery-0 (id=123)\t100%; AC attached; not charging present: true\n"), { percent: 100, charging: false }, 'macOS pmset: conectado sem carregar');
 eq(parsePmsetBatt("Now drawing from 'AC Power'\n"), null, 'macOS pmset sem bateria (Mac de mesa) devolve null');
 
 // Windows: saída combinada do PowerShell
-eq(parseWinResources('GPU=35\nNET=4000000,1500000\nBAT=64,1\n'), { gpu: 35, ramUsed: null, net: { rx: 4000000, tx: 1500000 }, battery: { percent: 64, charging: true } }, 'Windows parseWinResources lê GPU, NET e BAT');
-eq(parseWinResources('GPU=12\nNET=100,200\n'), { gpu: 12, ramUsed: null, net: { rx: 100, tx: 200 } }, 'Windows desktop sem bateria omite BAT');
+eq(parseWinResources('GPU=35\nNET=4000000,1500000,Ethernet\nNET=1,2,Wi-Fi, 2\nBAT=64,1\n'), { gpu: 35, ramUsed: null, net: { rx: 4000001, tx: 1500002, ifaces: { Ethernet: [4000000, 1500000], 'Wi-Fi, 2': [1, 2] } }, battery: { percent: 64, charging: true } }, 'Windows parseWinResources lê GPU, NET e BAT');
+eq(parseWinResources('GPU=12\nNET=100,200,Ethernet\n'), { gpu: 12, ramUsed: null, net: { rx: 100, tx: 200, ifaces: { Ethernet: [100, 200] } } }, 'Windows desktop sem bateria omite BAT');
 
 // Formatação, disco real, ações e desenho (quadrado e janela larga)
-const dk = readDisk();
+const dk = await readDisk();
 check(dk !== null && dk.percent >= 0 && dk.percent <= 100 && dk.totalGB > 0, 'readDisk lê o disco principal via statfsSync', JSON.stringify(dk));
 eq([formatRate(null), formatRate(200), formatRate(48 * 1024), formatRate(12.4 * 1024 * 1024), formatRate(125 * 1024 * 1024)], ['--', '0 KB/s', '48 KB/s', '12.4 MB/s', '125 MB/s'], 'formatRate formata taxa de rede e evita ruído ocioso');
-eq([formatDiskSize(312.4, 512.0), formatDiskSize(1240, 2000)], ['312/512 GB', '1.2/2.0 TB'], 'formatDiskSize formata GB e TB');
+eq([formatDiskSize(312.4, 512.0, 1000), formatDiskSize(1240, 2000, 1000)], ['312/512 GB', '1.2/2.0 TB'], 'formatDiskSize formata GB e TB');
+eq([formatDiskSize(1000, 1000, 1024), formatDiskSize(1024, 2048, 1024)], ['1000/1000 GB', '1.0/2.0 TB'], 'formatDiskSize no Windows usa TB binário');
+// reserva do root (bfree > bavail): 1000 blocos, 400 livres, 350 para o usuário -> usado 600, percentual 600/950, como o df
+eq(diskFromStat({ blocks: 1000, bfree: 400, bavail: 350, bsize: 1e9 }, 1000), { percent: 63, usedGB: 600, totalGB: 1000 }, 'disco: a reserva do root não conta como usada');
+eq(await readDisk('/x', async () => { throw new Error('sem acesso'); }), null, 'readDisk: erro vira null');
+const n1 = { rx: 100, tx: 10, ifaces: { eth0: [100, 10] as [number, number] } };
+eq(netRate(n1, { rx: 9e9 + 300, tx: 30, ifaces: { eth0: [300, 30], usb0: [9e9, 0] } }, 2), { downBps: 100, upBps: 10 }, 'rede: interface que aparece não vira pico');
+eq(netRate(n1, { rx: 5, tx: 5, ifaces: { eth0: [5, 5] } }, 2), null, 'rede: contador zerado não dá taxa');
+{   // leitura em andamento sem rede/bateria não pode responder a quem pede rede/bateria; amostra velha só vira base
+  const real = platform.resources, realNow = Date.now; let clock = realNow() + 100_000, rx = 1000;
+  Date.now = () => clock;
+  platform.resources = async (want) => { await new Promise((r) => setTimeout(r, 20)); rx += 2000; return { gpu: null, ramUsed: null, ...(want?.net ? { net: { rx, tx: rx } } : {}), ...(want?.battery ? { battery: { percent: 50, charging: false } } : {}) }; };
+  try {
+    const a = readResources({ net: false, battery: false }), b = readResources({ net: true, battery: true });
+    await a; const rb = await b;
+    eq(rb.battery, { percent: 50, charging: false }, 'readResources: pedido de bateria durante outra leitura não volta null');
+    clock += 2000; eq((await readResources()).net, { downBps: 1000, upBps: 1000 }, 'rede: taxa entre duas amostras próximas');
+    clock += NET_GAP_MS + 1; eq((await readResources()).net, null, 'rede: depois de uma pausa não mostra a média do intervalo');
+    clock += 2000; eq((await readResources()).net, { downBps: 1000, upBps: 1000 }, 'rede: volta a medir na amostra seguinte');
+  } finally { platform.resources = real; Date.now = realNow; _setLastResourcesForTest(null); }
+}
+// texto da rede: não passa das bordas nem sobre as setas, mesmo com o maior valor
+_setLastResourcesForTest({ cpu: 1, gpu: 1, ram: { percent: 1, usedGB: 1, totalGB: 8 }, disk: null, net: { downBps: 1023 * 1024, upBps: 99.9 * 1024 * 1024 }, battery: null });
+for (const [w, h] of [[176, 112], [112, 112], [96, 96], [196, 196], [458, 196], [224, 112]] as const) {
+  const d = resourcesCanvas('net', w, h).getContext('2d').getImageData(0, 0, w, h).data, wide = w >= h * 2;
+  const pad = wide ? 3 : Math.round(w * 0.07), arrowEnd = wide ? 0 : pad + Math.max(5, Math.round(Math.min(w, h) * 0.085)) * 1.25;
+  let bad = 0, white = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = (y * w + x) * 4; if (d[k]! > 225 && d[k + 1]! > 225 && d[k + 2]! > 225) { white++; if (x < Math.max(pad, arrowEnd) || x > w - pad + 1 || (wide && Math.abs(x - w / 2) < 3)) bad++; } }
+  check(white > 20 && bad === 0, `rede ${w}x${h}: texto inteiro, sem invadir setas nem bordas`, `brancos=${white} fora=${bad}`);
+}
 const sampleRes = { cpu: 25, gpu: 40, ram: { percent: 50, usedGB: 16, totalGB: 32 }, disk: { percent: 64, usedGB: 312, totalGB: 512 }, net: { downBps: 12.4 * 1024 * 1024, upBps: 256 * 1024 }, battery: { percent: 84, charging: true } };
 eq([resKey('disk', sampleRes), resKey('net', sampleRes), resKey('battery', sampleRes)], ['64|312/512 GB', '12.4 MB/s|256 KB/s', '84|1'], 'resKey gera chaves estáveis para disco, rede e bateria');
 check(['disk', 'net', 'battery'].every((k) => cleanAction({ type: 'resources', res: k })?.res === k), 'cleanAction aceita disk, net e battery');

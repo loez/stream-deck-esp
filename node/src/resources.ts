@@ -22,15 +22,45 @@ let diskCache: { at: number; value: DiskInfo | null } = { at: 0, value: null };
 let batCache: { at: number; value: BatteryInfo | null } = { at: 0, value: null };
 let prevNet: (NetCounters & { at: number }) | null = null, lastNet: NetRate | null = null, netAt = 0;
 const GB = 1024 ** 3, round1 = (n: number) => Math.round(n * 10) / 10;
+/** Base das unidades do DISCO, a mesma que o sistema mostra: decimal no macOS/Linux (GB = 10^9), binária no Windows (GB = 1024^3). RAM é sempre binária. */
+export const DISK_UNIT = process.platform === 'win32' ? 1024 : 1000;
+/** Acima disso, a amostra anterior de rede é velha demais: a taxa seria a média da pausa, então só se guarda a nova base. */
+export const NET_GAP_MS = 30_000;
+const DISK_WAIT_MS = 500;
 
-/** Lê uso do disco da pasta do usuário (no macOS lê o volume de dados, no Linux respeita `/home` separado e no Windows lê a unidade do perfil) via fs.statfsSync. */
-export function readDisk(target = os.homedir() || '/'): DiskInfo | null {
-  try {
-    const st = fs.statfsSync(target), total = st.blocks * st.bsize, free = st.bavail * st.bsize;
-    if (!Number.isFinite(total) || total <= 0) return null;
-    const used = Math.max(0, total - Math.max(0, free));
-    return { percent: Math.min(100, Math.max(0, Math.round(100 * used / total))), usedGB: round1(used / GB), totalGB: round1(total / GB) };
-  } catch { return null; }
+type StatFs = { blocks: number; bfree: number; bavail: number; bsize: number };
+/** Como o `df`: usado = total - livre; a reserva do root (bfree - bavail) não conta como usada, e o percentual é usado / (usado + disponível). */
+export function diskFromStat(st: StatFs, unit = DISK_UNIT): DiskInfo | null {
+  const total = st.blocks * st.bsize, used = Math.max(0, (st.blocks - st.bfree) * st.bsize), avail = Math.max(0, st.bavail * st.bsize);
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(used + avail) || used + avail <= 0) return null;
+  return { percent: Math.min(100, Math.max(0, Math.round((100 * used) / (used + avail)))), usedGB: round1(used / unit ** 3), totalGB: round1(total / unit ** 3) };
+}
+
+/** Lê uso do disco da pasta do usuário (no macOS o volume de dados, no Linux o `/home` separado, no Windows a unidade do perfil). Assíncrono: pasta em disco de rede pode travar. */
+export async function readDisk(target = os.homedir() || '/', statfs: (p: string) => Promise<StatFs> = fs.promises.statfs): Promise<DiskInfo | null> {
+  try { return diskFromStat(await statfs(target)); } catch { return null; }
+}
+
+/** Atualiza o cache do disco (15 s). Espera no máximo meio segundo e nunca abre uma segunda leitura enquanto a primeira está presa. */
+let diskJob: Promise<void> | null = null;
+async function refreshDisk(): Promise<void> {
+  if (!diskJob && (diskCache.at === 0 || Date.now() - diskCache.at >= 15_000)) diskJob = readDisk().then((value) => { diskCache = { at: Date.now(), value }; }).finally(() => { diskJob = null; });
+  if (!diskJob) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([diskJob, new Promise<void>((r) => { timer = setTimeout(r, DISK_WAIT_MS); })]);
+  clearTimeout(timer);
+}
+
+/** Taxa entre duas amostras. Com contadores por interface, só conta as presentes nas duas (uma que aparece ou reaparece não vira pico). */
+export function netRate(prev: NetCounters, cur: NetCounters, sec: number): NetRate | null {
+  let rx = 0, tx = 0, n = 0;
+  if (prev.ifaces && cur.ifaces) {
+    for (const [name, [r, t]] of Object.entries(cur.ifaces)) {
+      const p = prev.ifaces[name]; if (!p || r < p[0] || t < p[1]) continue;
+      rx += r - p[0]; tx += t - p[1]; n++;
+    }
+  } else if (cur.rx >= prev.rx && cur.tx >= prev.tx) { rx = cur.rx - prev.rx; tx = cur.tx - prev.tx; n = 1; }
+  return n && sec > 0 ? { downBps: Math.round(rx / sec), upBps: Math.round(tx / sec) } : null;
 }
 
 /** Formata taxa de rede em KB/s ou MB/s (< 512 B/s vira "0 KB/s" para não redesenhar a tela com ruído ocioso). */
@@ -44,11 +74,12 @@ export function formatRate(bps: number | null | undefined): string {
 }
 
 /** Formata tamanho em GB ou TB de forma compacta para caber nos botões. */
-export function formatDiskSize(usedGB: number, totalGB: number): string {
-  if (totalGB >= 1000) return `${(usedGB / 1000).toFixed(1)}/${(totalGB / 1000).toFixed(1)} TB`;
+export function formatDiskSize(usedGB: number, totalGB: number, unit = DISK_UNIT): string {
+  if (totalGB >= unit) return `${(usedGB / unit).toFixed(1)}/${(totalGB / unit).toFixed(1)} TB`;
   return `${Math.round(usedGB)}/${Math.round(totalGB)} GB`;
 }
 
+let flight = { net: false, battery: false };   // o que a leitura em andamento está consultando
 /** Leitura atual (cache de 1,5 s; disco e bateria em cache de 15 s). `want` evita consultar rede/bateria quando nenhum botão os usa. */
 export function readResources(want: ResourceWant = { net: true, battery: true }): Promise<Resources> {
   const now = Date.now();
@@ -56,23 +87,28 @@ export function readResources(want: ResourceWant = { net: true, battery: true })
   const freshNet = !needNet || (netAt > 0 && now - netAt < 1500);
   const freshBat = !needBat || (batCache.at > 0 && now - batCache.at < 15_000);
   if (last && now - at < 1500 && freshNet && freshBat) return Promise.resolve(last);
-  inflight ??= (async () => {
+  if (inflight) {   // a leitura em andamento não cobre o pedido: espera e lê de novo
+    if ((!needNet || flight.net) && (!needBat || flight.battery)) return inflight;
+    return inflight.then(() => readResources(want), () => readResources(want));
+  }
+  flight = { net: needNet, battery: needBat };
+  inflight = (async () => {
     try {
       const t = times(), dt = t.total - prev.total;
       if (dt > 0 && now - at > 200) { cpu = Math.min(100, Math.max(0, Math.round(100 * (1 - (t.idle - prev.idle) / dt)))); prev = t; }
       const queryBat = needBat && (batCache.at === 0 || now - batCache.at >= 15_000);
-      const extra = await platform.resources({ net: needNet, battery: queryBat }).catch(() => ({ gpu: null, ramUsed: null, net: null, battery: null }));
+      const [extra] = await Promise.all([
+        platform.resources({ net: needNet, battery: queryBat }).catch(() => ({ gpu: null, ramUsed: null, net: null, battery: null })),
+        refreshDisk(),
+      ]);
       const total = os.totalmem(), used = extra.ramUsed ?? total - os.freemem();
-      if (diskCache.at === 0 || now - diskCache.at >= 15_000) diskCache = { at: now, value: readDisk() };
       if (queryBat && extra.battery !== undefined) batCache = { at: now, value: extra.battery };
       if (needNet) {
         netAt = now;
         if (extra.net) {
-          if (prevNet && now - prevNet.at > 200 && extra.net.rx >= prevNet.rx && extra.net.tx >= prevNet.tx) {
-            const sec = (now - prevNet.at) / 1000;
-            lastNet = { downBps: Math.max(0, Math.round((extra.net.rx - prevNet.rx) / sec)), upBps: Math.max(0, Math.round((extra.net.tx - prevNet.tx) / sec)) };
-          }
-          prevNet = { rx: extra.net.rx, tx: extra.net.tx, at: now };
+          const age = prevNet ? now - prevNet.at : 0;
+          if (!prevNet || age > NET_GAP_MS) { lastNet = null; prevNet = { ...extra.net, at: now }; }
+          else if (age > 200) { lastNet = netRate(prevNet, extra.net, age / 1000); prevNet = { ...extra.net, at: now }; }
         } else if (extra.net === null) { lastNet = null; prevNet = null; }
       }
       last = {

@@ -137,7 +137,7 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 - With no icon of your own: the action's `states[0].image` (or its `icon`) applies. To use another manifest state send the raw message: `plugin.send({ type: 'button.set', id: b.id, image: { state: 1 } })`.
 
 Rules and tips:
-- **Square** icon, 144x144 is the default; the app fits it to the button (on a **merged** button the icon grows with the shorter side). Draw with margins: the name strip covers the bottom when the button has a title (or the top, if the user sets the title to "Top"; text sent by the plugin follows the same choice).
+- The default icon is square (144x144); the app fits it to the button **keeping its proportions**, without cropping or distorting (still image or GIF). A wide image fills wide windows (D200, N4 strip, merged button) and, on a square key, is centered in the free area. Draw with margins: the name strip covers the bottom when the button has a title (or the top, if the user sets the title to "Top"; text sent by the plugin follows the same choice).
 - Re-sending the **same** icon costs nothing (the app compares), but don't send `set` at a high frequency: every new icon re-sends the image to the board. Update at most once per second.
 - **GIF:** at most **8 animated buttons per page** and ~3 MB of frames per page (the board has little RAM; the app drops frames if it goes over); file up to 10 MB, 2048×2048 pixels, 600 frames and 100 million pixels across all frames (beyond that the button keeps the first frame). Prefer few frames and a small icon.
 - To generate icons without a library, an SVG data URI does it (see `plugins-proprios/bateria-esp.deckplugin`, and the solid-color PNG in the example).
@@ -180,7 +180,7 @@ Your service can query and control the app over HTTP at `http://127.0.0.1:${proc
 
 | Call | What for |
 |---|---|
-| `GET /api/resources` | `{cpu, gpu, ram:{percent, usedGB, totalGB}}` of the computer (CPU on the first reading is `null`) |
+| `GET /api/resources` | `{cpu, gpu, ram:{percent, usedGB, totalGB}, disk:{percent, usedGB, totalGB}, net:{downBps, upBps}, battery:{percent, charging}}` of the computer. CPU on the first reading is `null`. `disk`: volume of the user folder, GB as the system shows it (10^9 on macOS/Linux, 1024^3 on Windows; RAM is always 1024^3). `net`: bytes/s of the physical adapters, `null` until there are two readings less than 30 s apart. `battery`: `null` without a battery. `gpu`, `disk`, `net` and `battery` may be `null` |
 | `GET /api/status` | board connected, `battery` (`percent`, `volts`), `display` (brightness/screen off), current page |
 | `POST /api/display` `{op: up\|down\|set\|off\|on\|toggle, value?}` | the board's brightness and screen off |
 | `GET /api/config` · `GET /api/settings` | pages, buttons and grid |

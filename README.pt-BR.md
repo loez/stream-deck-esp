@@ -17,7 +17,7 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **Executar comando** (desligado por padrão, macOS/Windows/Linux): veja [docs/COMANDOS.md](docs/COMANDOS.md).
 - **Na placa:** segurar um botão executa uma ação alternativa; deslizar o dedo troca de página; controles deslizantes (volume).
 - **Fundo atrás dos botões:** uma imagem por página ou para todas, dentro dos botões; no MiraBox N4 Pro, imagem, GIF ou vídeo como uma imagem só atrás das teclas e da faixa. Nas placas ESP e no D200, cada botão também pode ter a própria imagem.
-- **Widgets:** relógio, clima, tocando agora (capa, título, artista), monitor de recursos (CPU/GPU/RAM). Botões mostram estado (luz ligada/desligada, mudo).
+- **Widgets:** relógio, clima, tocando agora (capa, título, artista), monitor de recursos (CPU, GPU, RAM, disco, rede e bateria). Botões mostram estado (luz ligada/desligada, mudo).
 - **Carrossel (opcional):** um botão alterna entre 2 a 8 widgets, monitores ou plugins, ao tocar, ao segurar ou sozinho ([detalhes](docs/CARROSSEL.md)).
 - **Biblioteca de ícones offline:** ~2.100 ícones de interface (Lucide) e ~3.500 logos de marcas (Simple Icons) embutidos, com busca e filtros — nada é buscado na internet.
 - **Modo autônomo:** com o computador desligado, a placa vira relógio/clima de mesa e ainda executa botões de webhook / Home Assistant / MQTT sozinha.

@@ -211,8 +211,10 @@ export function resourcesCanvas(kind: string, W: number, H: number, layout = 'au
       o.beginPath(); o.moveTo(cx - s * 0.55, cy + d * s * 0.15); o.lineTo(cx, cy + d * s * 0.8); o.lineTo(cx + s * 0.55, cy + d * s * 0.15); o.closePath(); o.fill();
       o.restore();
     };
-    if (W >= H * 1.5) {   // botão largo (ex.: janela larga do D200): download à esquerda, upload à direita
-      const half = W / 2, big = Math.max(12, Math.round(H * 0.22)), lbl = Math.max(9, Math.round(H * 0.11)), as = Math.max(6, Math.round(H * 0.085));
+    const fitPx = (txt: string, px: number, max: number) => { o.font = `bold ${px}px MontserratDeck`; const w = o.measureText(txt).width; return w > max ? Math.floor((px * max) / w) : px; };
+    if (W >= H * 2) {   // botão largo (ex.: janela larga do D200): download à esquerda, upload à direita. Menos que isso (faixa do N4, 176x112) não cabe lado a lado
+      const half = W / 2, lbl = Math.max(9, Math.round(H * 0.11)), as = Math.max(6, Math.round(H * 0.085)), max = half - 2 * Math.max(4, Math.round(half * 0.08));
+      const big = Math.min(fitPx(downTxt, Math.max(12, Math.round(H * 0.22)), max), fitPx(upTxt, Math.max(12, Math.round(H * 0.22)), max));
       o.strokeStyle = '#374151'; o.lineWidth = Math.max(1, Math.round(H * 0.01)); o.beginPath(); o.moveTo(half, H * 0.16); o.lineTo(half, H * 0.84); o.stroke();
       const cols: [number, boolean, string, string, string][] = [[half * 0.5, true, '#22c55e', 'DOWN', downTxt], [half * 1.5, false, '#38bdf8', 'UP', upTxt]];
       for (const [cx, down, col, tag, txt] of cols) {
@@ -222,8 +224,9 @@ export function resourcesCanvas(kind: string, W: number, H: number, layout = 'au
       }
       return out;
     }
-    // tecla quadrada: download em cima, upload embaixo
-    const pad = Math.round(W * 0.09), fs = Math.max(10, Math.round(sz * 0.175)), as = Math.max(5, Math.round(sz * 0.085));
+    // tecla: download em cima, upload embaixo; o texto encolhe para não passar sobre a seta
+    const pad = Math.round(W * 0.07), as = Math.max(5, Math.round(sz * 0.085)), max = W - 2 * pad - Math.ceil(as * 1.5) - 3, base = Math.max(10, Math.round(sz * 0.175));
+    const fs = Math.min(fitPx(downTxt, base, max), fitPx(upTxt, base, max));
     o.strokeStyle = '#374151'; o.lineWidth = 1; o.beginPath(); o.moveTo(pad, H / 2); o.lineTo(W - pad, H / 2); o.stroke();
     const rows: [number, boolean, string, string][] = [[H * 0.28, true, '#22c55e', downTxt], [H * 0.74, false, '#38bdf8', upTxt]];
     for (const [cy, down, col, txt] of rows) {
@@ -360,6 +363,12 @@ export function boardLabel(store: Store, pid: number, i: number, box: FitBox): {
   const f = labelFit(store.view(pid, i)!, (id) => store.getPage(id)?.name, box);
   return { label: bakedTitle(store, pid, i, box) ? '' : f.text, fs: f.fs };
 }
+/** Onde o icone de plugin (w x h) fica no botao W x H: inteiro, sem distorcer. `bar` = altura da faixa do titulo (0 = sem titulo). Vale para a imagem parada e para os quadros de GIF. */
+export function iconPlace(w: number, h: number, W: number, H: number, bar: number, top: boolean): { x: number; y: number; w: number; h: number } {
+  const k = Math.min(W / w, H / h), dw = Math.max(1, Math.round(w * k)), dh = Math.max(1, Math.round(h * k)), free = H - bar;
+  const y = !bar ? Math.trunc((H - dh) / 2) : top ? (dh <= free ? bar + Math.trunc((free - dh) / 2) : H - dh) : Math.max(0, Math.trunc((free - dh) / 2));
+  return { x: Math.trunc((W - dw) / 2), y, w: dw, h: dh };
+}
 const D200_ICON = 1.75;   // as teclas do D200 têm 196 px em poucos milímetros: os tamanhos fixos (ícone 44/56 px) crescem junto
 /** `under` = o pedaço do fundo atrás do botão (background.ts): o cartão fica translúcido sobre ele. Um `under` vazio (transparente) devolve a camada para compor depois.
  *  O fundo do próprio botão (button.bg) vale mais que `under`. Sobre um fundo, o botão é desenhado como camada transparente (card.ts: overBg). */
@@ -403,9 +412,8 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
     if (!under) { o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); }
     const r = hooks.pluginIcon?.(b);
     if (r) {
-      const k = Math.min(W / r.w, H / r.h), dw = Math.max(1, Math.round(r.w * k)), dh = Math.max(1, Math.round(r.h * k));
-      const y = top ? H - dh : named ? 0 : Math.trunc((H - dh) / 2);   // título em cima: encosta embaixo; embaixo: encosta em cima; sem título: centrado
-      o.drawImage(toCanvas(pilResize(r, dw, dh, 'lanczos', true)), Math.trunc((W - dw) / 2), y);
+      const p = iconPlace(r.w, r.h, W, H, named ? bar : 0, top);
+      o.drawImage(toCanvas(pilResize(r, p.w, p.h, 'lanczos', true)), p.x, p.y);
     } else { const g = glyphCanvas((c) => centerText(c, '...', 84)); o.drawImage(toCanvas(pilResize(toRaster(g), isz, isz, 'lanczos', true)), Math.trunc((W - isz) / 2), iy + oy); }
     return out;
   }

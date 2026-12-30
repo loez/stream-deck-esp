@@ -32,19 +32,19 @@ export const macShell = (env: NodeJS.ProcessEnv = process.env): string => [env.S
 /** pbcopy/pbpaste leem o texto pela localidade: aberto pelo Finder ou no login o app não tem LANG, e os acentos saíam trocados. */
 export const UTF8 = ['env', '-u', 'LC_ALL', 'LC_CTYPE=UTF-8'];
 
-/** Soma Ibytes/Obytes das linhas `<Link#...>` do `netstat -ibn` no macOS (ignora `lo*` e evita contar IPv4/IPv6 duas vezes). */
+/** Ibytes/Obytes das linhas `<Link#...>` do `netstat -ibn`, só de `en*` (Ethernet, Wi-Fi, adaptadores): VPN (utun), ponte e AWDL repetiriam o tráfego. */
 export function parseMacNetstat(text: string): NetCounters | null {
-  let rx = 0, tx = 0; const seen = new Set<string>();
+  let rx = 0, tx = 0; const ifaces: Record<string, [number, number]> = {};
   for (const raw of text.split(/\r?\n/)) {
     const cols = raw.trim().split(/\s+/);
     if (cols.length < 10) continue;
-    const name = cols[0]!, network = cols[2]!;
-    if (!network.startsWith('<Link#') || /^lo\d*$/.test(name) || seen.has(name)) continue;
+    const name = cols[0]!.replace(/\*$/, ''), network = cols[2]!;   // "*" = interface desligada
+    if (!network.startsWith('<Link#') || !/^en\d+$/.test(name) || ifaces[name]) continue;
     // Últimas 7 colunas de `netstat -ibn`: Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll (independe de Address estar vazio)
     const r = Number(cols[cols.length - 5]), t = Number(cols[cols.length - 2]);
-    if (Number.isFinite(r) && Number.isFinite(t)) { seen.add(name); rx += r; tx += t; }
+    if (Number.isFinite(r) && Number.isFinite(t)) { ifaces[name] = [r, t]; rx += r; tx += t; }
   }
-  return seen.size ? { rx, tx } : null;
+  return Object.keys(ifaces).length ? { rx, tx, ifaces } : null;
 }
 /** Lê porcentagem e estado de carregamento da saída de `pmset -g batt` no macOS (null em Macs de mesa sem bateria). */
 export function parsePmsetBatt(text: string): BatteryInfo | null {

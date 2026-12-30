@@ -11,7 +11,7 @@ export type NowPlaying = { app: string; state: 'playing' | 'paused'; title: stri
 export type ShellOpts = { timeout: number; maxBytes: number };
 export type ShellResult = { code: number; out: string; err: string; timedOut: boolean };
 export type BatteryInfo = { percent: number; charging: boolean };
-export type NetCounters = { rx: number; tx: number };
+export type NetCounters = { rx: number; tx: number; ifaces?: Record<string, [number, number]> };   // ifaces: nome da placa física -> [rx, tx]
 export type ResourceWant = { net?: boolean; battery?: boolean };
 export type PlatformResources = { gpu: number | null; ramUsed: number | null; net?: NetCounters | null; battery?: BatteryInfo | null };
 

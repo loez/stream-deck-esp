@@ -17,7 +17,7 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 - **Run command** (off by default, macOS/Windows/Linux): see [docs/en/COMMANDS.md](docs/en/COMMANDS.md).
 - **On the board:** hold a button for an alternate action; swipe sideways to change page; sliders (volume).
 - **Background behind the buttons:** one image per page or for all pages, shown inside the buttons; on the MiraBox N4 Pro, image, GIF or video as a single picture behind keys and strip. Each button on ESP boards and the D200 can also have its own image.
-- **Widgets:** clock, weather, now playing (cover, title, artist), resource monitor (CPU/GPU/RAM). Buttons can show state (light on/off, muted).
+- **Widgets:** clock, weather, now playing (cover, title, artist), resource monitor (CPU, GPU, RAM, disk, network and battery). Buttons can show state (light on/off, muted).
 - **Carousel (optional):** one button cycles through 2 to 8 widgets, monitors or plugins, on tap, on hold or on a timer ([details](docs/en/CAROUSEL.md)).
 - **Offline icon library:** ~2,100 interface icons (Lucide) and ~3,500 brand logos (Simple Icons) bundled, with search and filters — nothing is fetched online.
 - **Standalone mode:** if the computer is off, the board shows a desk clock/weather and still runs webhook / Home Assistant / MQTT buttons by itself.

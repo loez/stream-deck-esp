@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { platform } from '../src/platform/index.ts';
-import { SMTC, psCmd, parseNowPlaying } from '../src/platform/win.ts';
+import { SMTC, PS_NET, PS_BAT, psCmd, parseNowPlaying, parseWinResources } from '../src/platform/win.ts';
 import { runCmd } from '../src/exec.ts';
 
 let checks = 0; const fails: string[] = [];
@@ -25,6 +25,13 @@ async function main() {
   const b = await platform.media('brightup'); check(Array.isArray(b) && typeof b[0] === 'boolean' && typeof b[1] === 'string', 'brilho (WMI) responde sem travar (falha esperada sem tela interna)', String(b));
   check((await platform.media('inexistente'))[0] === false, 'tecla inexistente é recusada');
   const m = await platform.muted?.(); check(m === null || typeof m === 'boolean', 'Mudo: leitura responde (null sem placa de som)', String(m));
+
+  console.log('\n== Monitor de Recursos: rede e bateria (PowerShell real)');
+  const [nrc, nout, nerr] = await runCmd(psCmd(PS_NET.replace('catch {}', 'catch { [Console]::Error.WriteLine($_); exit 1 }')), undefined, 30_000);
+  const net = parseWinResources(nout).net;
+  check(nrc === 0 && !!net && net.rx > 0, 'o script de rede lê as placas físicas do runner', `${nrc} ${nout.slice(0, 120)} ${nerr.slice(0, 200)}`);
+  const [brc, bout, berr] = await runCmd(psCmd(PS_BAT), undefined, 30_000);
+  check(brc === 0 && (bout.trim() === '' || /^BAT=\d+,[01]$/.test(bout.trim())), 'o script de bateria roda (runner sem bateria: sem saída)', `${brc} ${bout.slice(0, 80)} ${berr.slice(0, 200)}`);
 
   console.log('\n== Tocando agora (SMTC)');
   const [rc, out, err] = await runCmd(psCmd(`$want = 0; ${SMTC}`), undefined, 20_000);

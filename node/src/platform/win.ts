@@ -163,17 +163,27 @@ export function winShellArgs(command: string): string[] {
 }
 const killTree = (pid: number): void => { spawn('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true }).on('error', () => {}); };
 
-/** Interpreta a saída combinada (GPU=, NET=, BAT=) do PowerShell em win.resources(). */
+/** Interpreta a saída combinada (GPU=, NET=rx,tx,nome por placa, BAT=) do PowerShell em win.resources(). */
 export function parseWinResources(text: string): PlatformResources {
   let gpu: number | null = null, net: NetCounters | null | undefined, battery: BatteryInfo | null | undefined;
   for (const raw of text.split(/\r?\n/)) {
     const l = raw.trim();
     if (l.startsWith('GPU=')) { const v = Number(l.slice(4)); if (Number.isFinite(v)) gpu = Math.min(100, Math.max(0, v)); }
-    else if (l.startsWith('NET=')) { const [r, t] = l.slice(4).split(',').map(Number); net = Number.isFinite(r) && Number.isFinite(t) ? { rx: r!, tx: t! } : null; }
-    else if (l.startsWith('BAT=')) { const [p, c] = l.slice(4).split(',').map(Number); battery = Number.isFinite(p) ? { percent: Math.min(100, Math.max(0, Math.round(p!))), charging: c === 1 } : null; }
+    else if (l.startsWith('NET=')) {
+      const [a, b, ...rest] = l.slice(4).split(','), r = a ? Number(a) : NaN, t = b ? Number(b) : NaN;
+      if (!Number.isFinite(r) || !Number.isFinite(t)) continue;
+      const n: NetCounters = net ?? { rx: 0, tx: 0, ifaces: {} };
+      n.rx += r; n.tx += t; n.ifaces![rest.join(',')] = [r, t]; net = n;
+    }
+    else if (l.startsWith('BAT=')) { const [p, c] = l.slice(4).split(','); battery = p && Number.isFinite(Number(p)) ? { percent: Math.min(100, Math.max(0, Math.round(Number(p)))), charging: c === '1' } : null; }
   }
   return { gpu, ramUsed: null, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
 }
+
+/** Rede só das placas físicas (VPN e adaptadores virtuais repetiriam o tráfego). */
+export const PS_NET = `try { $p = @(Get-NetAdapter -Physical -ErrorAction Stop | ForEach-Object { $_.Name }); Get-NetAdapterStatistics -ErrorAction Stop | Where-Object { $p -contains $_.Name } | ForEach-Object { [Console]::Out.WriteLine("NET=$([long]$_.ReceivedBytes),$([long]$_.SentBytes),$($_.Name)") } } catch {}`;
+/** "Carregando" vem de root\\wmi BatteryStatus.Charging: na tomada, Win32_Battery costuma dizer só "2" (ligado à rede), que fica como reserva sem o raio. */
+export const PS_BAT = `try { $b = Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1; if ($b -and $null -ne $b.EstimatedChargeRemaining) { $w = $null; try { $w = @(Get-CimInstance -Namespace root\\wmi -ClassName BatteryStatus -ErrorAction Stop) } catch {}; $ch = if ($w) { if (@($w | Where-Object { $_.Charging }).Count) { 1 } else { 0 } } elseif ($b.BatteryStatus -in 6,7,8,9) { 1 } else { 0 }; [Console]::Out.WriteLine("BAT=$([int]$b.EstimatedChargeRemaining),$ch") } } catch {}`;
 
 const win: Platform = {
   id: 'win32', osName: 'Windows',
@@ -199,11 +209,11 @@ const win: Platform = {
     }
     return [false, 'tecla de mídia inválida'];
   },
-  async resources(want) {   // GPU (motor 3D), rede (Get-NetAdapterStatistics) e bateria (Win32_Battery) numa chamada PowerShell só; RAM: genérico do Node
+  async resources(want) {   // GPU (motor 3D), rede (placas físicas) e bateria numa chamada PowerShell só; RAM: genérico do Node
     const parts = [
       `try { $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples | Measure-Object -Property CookedValue -Sum; [Console]::Out.WriteLine('GPU=' + [int]$s.Sum) } catch {}`,
-      ...(want?.net === false ? [] : [`try { $a = @(Get-NetAdapterStatistics -ErrorAction Stop); if ($a.Count) { $rx = ($a | Measure-Object -Property ReceivedBytes -Sum).Sum; $tx = ($a | Measure-Object -Property SentBytes -Sum).Sum; [Console]::Out.WriteLine("NET=$([long]$rx),$([long]$tx)") } } catch {}`]),
-      ...(want?.battery === false ? [] : [`try { $b = Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1; if ($b -and $null -ne $b.EstimatedChargeRemaining) { $ch = if ($b.BatteryStatus -in 6,7,8,9) { 1 } else { 0 }; [Console]::Out.WriteLine("BAT=$([int]$b.EstimatedChargeRemaining),$ch") } } catch {}`]),
+      ...(want?.net === false ? [] : [PS_NET]),
+      ...(want?.battery === false ? [] : [PS_BAT]),
     ];
     const [rc, o] = await ps(parts.join('; '), false, 8000);
     if (rc !== 0 && !o.trim()) return { gpu: null, ramUsed: null, ...(want?.net === false ? {} : { net: null }), ...(want?.battery === false ? {} : { battery: null }) };

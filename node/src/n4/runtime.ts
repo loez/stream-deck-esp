@@ -21,7 +21,8 @@ import { tr } from '../i18n.ts';
 import { UPLOADS } from '../env.ts';
 import { CTL, keySlot } from '../layout.ts';
 import { holdButton } from '../items.ts';
-import { drawDots } from '../render.ts';
+import { drawDots, iconPlace } from '../render.ts';
+import { displayLabel, barFor } from '../fit.ts';
 import type { Button } from '../config.ts';
 import { bgOf, bgSource, frameAt, n4Rect, n4Screen } from '../background.ts';
 import type { BgSource } from '../background.ts';
@@ -482,8 +483,9 @@ export class Runtime {
     const { w: W, h: H } = this.store.boxOf(a.pid, a.slot), cv = createCanvas(W, H), o = cv.getContext('2d');
     if (!a.over) { o.fillStyle = BG; o.fillRect(0, 0, W, H); }
     const src = toCanvas({ w: a.gif.w, h: a.gif.h, data: a.gif.frames[a.idx[a.frame]!]!.rgba });
-    const s = a.upload ? Math.min(W / a.gif.w, H / a.gif.h) : Math.min(W, H) / Math.max(a.gif.w, a.gif.h), w = a.gif.w * s, h = a.gif.h * s;
-    o.drawImage(src, (W - w) / 2, a.upload ? (H - h) / 2 : 0, w, h);
+    const bb = this.store.view(a.pid, a.slot)!, named = !!displayLabel(bb, (id) => this.store.getPage(id)?.name), s = Math.min(W / a.gif.w, H / a.gif.h);
+    const p = a.upload ? { x: (W - a.gif.w * s) / 2, y: (H - a.gif.h * s) / 2, w: a.gif.w * s, h: a.gif.h * s } : iconPlace(a.gif.w, a.gif.h, W, H, named ? barFor(bb, this.store.boxOf(a.pid, a.slot)) : 0, bb.labelPos === 'top');
+    o.drawImage(src, p.x, p.y, p.w, p.h);
     drawStateDot(o, this.store, a.pid, a.slot, W, H, a.over);
     const car = this.store.view(a.pid, a.slot); if (car?.dots) drawDots(o, car.dots, W, H, car.labelPos === 'top');
     drawLabel(o, this.store, a.pid, a.slot, 1, a.over);
