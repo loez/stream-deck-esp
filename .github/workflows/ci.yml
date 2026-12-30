@@ -35,12 +35,13 @@ jobs:
       - run: pio run -e es3c28p -e jc1060p470
   linux-midia:   # validação REAL no Linux: PulseAudio virtual + player MPRIS falso (volume, mudo, play/pausa, próxima, anterior, "Tocando agora")
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults: { run: { working-directory: node } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: node/package-lock.json }
-      - run: sudo apt-get update && sudo apt-get install -y pulseaudio pulseaudio-utils playerctl dbus xdotool python3-venv
+      - run: sudo apt-get update && sudo apt-get install -y pulseaudio pulseaudio-utils playerctl dbus xdotool python3-venv xvfb x11-utils xdg-utils
       - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install dbus-next
       - run: npm ci --no-audit --no-fund
       - run: PYBIN=/tmp/v/bin/python dbus-run-session -- bash test/linux/executar.sh
