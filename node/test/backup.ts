@@ -62,5 +62,5 @@ async function main() {
   check((await req('POST', '/api/backup', evil)).json?.ok === true && (await req('GET', '/api/config')).json.pages[0].buttons[3].action === null, 'ação inválida do arquivo é descartada (não executa nada estranho)');
 }
 
-main().then(() => { srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true }); console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0); })
+main().then(() => { srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0); })
   .catch((e) => { srv?.kill(); console.error(e); process.exit(1); });

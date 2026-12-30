@@ -49,6 +49,6 @@ let k = await press('win+d'); check(k.res[0] && /Super_L\)/.test(k.ev) && state(
 k = await press('cmd+d'); check(state(k.ev, 'd') === '0x4' && !/Super/.test(k.ev), 'cmd+d continua sendo Ctrl+D', [k.res, state(k.ev, 'd')]);
 xev.kill();
 allowCommands(false);
-fs.rmSync(TMP, { recursive: true, force: true });
+fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log(`\n${checks} verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);

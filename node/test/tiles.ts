@@ -107,7 +107,7 @@ async function main() {
   srv.kill(); await new Promise((r) => setTimeout(r, 400)); await start();
   d = await deck('tiles'); check(d.buttons.some((b: any) => b.w === 152) && (await cfg()).pages[0].buttons.some((b: any) => b.span?.c === 2), 'as mesclagens sobrevivem ao reinício');
 
-  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); srv?.kill(); process.exit(1); });

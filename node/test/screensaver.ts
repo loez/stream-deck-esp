@@ -188,6 +188,6 @@ try {
 } catch (e) { fails.push('erro: ' + (e instanceof Error ? e.stack : e)); log(e); }
 finally { srv?.kill(); }
 
-fs.rmSync(TMP, { recursive: true, force: true });
+fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); for (const f of fails) log(' - ' + f);
 process.exit(fails.length ? 1 : 0);

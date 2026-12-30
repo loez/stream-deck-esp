@@ -70,7 +70,7 @@ async function main() {
   check((await req('GET', '/api/profiles')).json.profiles.length === 2 && quarantined(DATA, 'profiles.json').length === 1, 'volta a lista pela cópia; o original fica guardado');
   await stop(); truncate(reg); fs.rmSync(reg + '.bak'); await start();
   check((await req('GET', '/api/profiles')).json.profiles.some((p: any) => p.id === other.id), 'sem cópia: a lista é refeita pelas pastas em profiles/');
-  await stop(); fs.rmSync(DATA, { recursive: true, force: true }); await start();
+  await stop(); fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); await start();
 
   section('backup sem segredos');
   const hook = { type: 'webhook', url: 'http://SEG-USUARIO:SEG-SENHA@ha.local/api/x?token=SEG-QUERY&luz=sala', method: 'POST', body: '{"a":1}', headers: 'X-Auth-Token: SEG-CAB\nX-Meu-Secret: SEG-CAB2\nAccept: text/plain' };
@@ -133,6 +133,6 @@ async function main() {
 }
 
 main().catch((e) => { console.error(e); fails.push('erro: ' + e); }).finally(async () => {
-  await stop(); fs.rmSync(TMP, { recursive: true, force: true });
+  await stop(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 });

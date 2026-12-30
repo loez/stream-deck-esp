@@ -155,7 +155,7 @@ async function main() {
   const del = await req('DELETE', '/api/plugins/' + encodeURIComponent(ID));
   check(del.status === 200 && del.json.cleared >= 1 && !fs.existsSync(path.join(PLUGINS, 'teste.deckplugin')), 'apagar o plugin remove a pasta e limpa os botões', JSON.stringify(del.json));
 
-  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log('\n' + '='.repeat(60)); console.log(`${checks} verificações, ${fails.length} falha(s)`);
   if (fails.length) { for (const f of fails) console.log('  FALHA:', f); process.exit(1); }
 }

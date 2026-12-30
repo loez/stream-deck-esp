@@ -146,6 +146,6 @@ try {
   await req('PUT', '/api/button/1/0', { label: 'Topo 2' }); check((await conf())[0].labelPos === 'top', 'PUT sem o campo mantém a posição');
   await req('POST', '/api/swap/1/0/1'); check((await conf())[1].labelPos === 'top' && !('labelPos' in (await conf())[0]), 'mover o botão leva a posição junto');
   await req('PUT', '/api/button/1/1', { label: 'Topo', labelPos: 'bottom' }); check(!('labelPos' in (await conf())[1]), '"bottom" não é gravado');
-} finally { srv.kill(); if (srv.exitCode === null && srv.signalCode === null) await new Promise((r) => srv.once('exit', r)); fs.rmSync(TMP, { recursive: true, force: true }); }
+} finally { srv.kill(); if (srv.exitCode === null && srv.signalCode === null) await new Promise((r) => srv.once('exit', r)); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 console.log(`\n${checks} verificações, ${fails.length} falhas`);
 process.exit(fails.length ? 1 : 0);

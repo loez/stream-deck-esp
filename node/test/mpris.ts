@@ -26,6 +26,6 @@ fs.writeFileSync(path.join(dir, 'recusa'), '');
 r = await linux.media('next'); c = calls();
 check(!r[0] && c.join('|') === '-p spotify next', 'player recusou: devolve o erro, sem comando para outro player', JSON.stringify([r, c]));
 
-fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log(fails ? `${fails} falha(s)` : '2/2 verificações passaram');
 process.exit(fails ? 1 : 0);

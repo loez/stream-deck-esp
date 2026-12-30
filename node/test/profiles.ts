@@ -92,5 +92,5 @@ const st2 = new Store(CFG_FILE, SETTINGS_FILE), pf2 = new Profiles(st2, TMP);
 check(pf2.active.id === id2 && st2.file === pf2.files(id2).cfg && st2.settings.screen.w === 320, 'depois de reiniciar o servidor, o perfil ativo é carregado', st2.file);
 
 console.log('\n' + '='.repeat(60) + `\n${total} verificações, ${fails} falha(s)`);
-fs.rmSync(TMP, { recursive: true, force: true });
+fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 process.exit(fails ? 1 : 0);

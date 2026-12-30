@@ -338,5 +338,5 @@ async function main() {
 }
 main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => {
   srv?.kill('SIGTERM'); try { execSync(`pkill -f "${TMP}"`); } catch { /* nada a matar */ }
-  setTimeout(() => { fs.rmSync(TMP, { recursive: true, force: true }); process.exit(fails.length ? 1 : 0); }, 600);
+  setTimeout(() => { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); process.exit(fails.length ? 1 : 0); }, 600);
 });

@@ -124,4 +124,4 @@ async function main() {
 
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); fails.forEach((f) => console.log(' -', f));
 }
-main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => { srv?.kill('SIGTERM'); setTimeout(() => { fs.rmSync(TMP, { recursive: true, force: true }); process.exit(fails.length ? 1 : 0); }, 500); });
+main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => { srv?.kill('SIGTERM'); setTimeout(() => { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); process.exit(fails.length ? 1 : 0); }, 500); });

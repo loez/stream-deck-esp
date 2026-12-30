@@ -90,7 +90,7 @@ async function main() {
   check((await req('POST', '/api/button/1/1/favicon', { url: 'file:///etc/passwd' })).status === 400, 'file: é recusado');
 }
 main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => {
-  srv?.kill(); site.close(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv?.kill(); site.close(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`);
   if (fails.length) { for (const x of fails) console.log('  FALHA: ' + x); process.exit(1); }
 });

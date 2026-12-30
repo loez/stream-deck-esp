@@ -96,5 +96,5 @@ async function main() {
 }
 main().catch((e) => { console.error(e); fails.push(String(e)); }).finally(() => {
   try { srv?.kill(); } catch { /* */ }
-  console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(fails.length ? 1 : 0);
+  console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); process.exit(fails.length ? 1 : 0);
 });

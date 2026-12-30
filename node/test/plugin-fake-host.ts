@@ -32,7 +32,7 @@ export async function fakeHost(name: string, o: { env?: Record<string, string>; 
     ui(id: string, payload: object) { host.send({ type: 'message', ...buttons.get(id), payload }); },
     clear() { got.length = 0; },
     face: (id: string) => svgOf(got.filter((m) => m.type === 'button.set' && m.id === id).at(-1)),
-    stop() { child.kill(); wss.close(); fs.rmSync(dir, { recursive: true, force: true }); },
+    stop() { child.kill(); wss.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); },
   };
   wss.on('connection', (ws) => { sock = ws; ws.on('message', (raw) => {
     const m = JSON.parse(raw.toString()); got.push(m);

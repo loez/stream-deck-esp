@@ -109,7 +109,7 @@ async function main() {
   check((await req('POST', '/api/n4', { enabled: false })).status === 200, 'desliga o uso do N4');
   await expect('n4', 'uso desligado pelo usuário: continua no seletor para religar');
 
-  await stop(); fs.rmSync(TMP, { recursive: true, force: true });
+  await stop(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch(async (e) => { console.error(e); await stop(); process.exit(1); });

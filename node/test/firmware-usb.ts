@@ -14,6 +14,6 @@ let status = 1;
 try {
   const build = spawnSync(cxx, ['-std=c++17', '-Wall', '-o', bin, src], { stdio: 'inherit' });
   if (build.status === 0) status = spawnSync(bin, { stdio: 'inherit' }).status ?? 1;
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+} finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 console.log(status ? 'firmware-usb: FALHOU' : 'firmware-usb: ok');
 process.exit(status);

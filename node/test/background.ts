@@ -156,5 +156,5 @@ try {
 } finally { srv.kill(); }
 
 console.log(`\n${n} verificações, ${fails} falha(s)`);
-fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 process.exit(fails ? 1 : 0);

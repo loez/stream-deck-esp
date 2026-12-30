@@ -224,7 +224,7 @@ check(isLinuxAutostartEnabled(autoEnv, autoHome) === false, 'Hidden=true conta c
 check(syncLinuxAutostart({ execPath: '/opt/outro/app', env: autoEnv, home: autoHome }) === false, 'sync não reativa quando Hidden=true');
 setLinuxAutostart(false, { env: autoEnv, home: autoHome });
 check(!fs.existsSync(autostartFile(autoEnv, autoHome)), 'desativar remove o .desktop');
-fs.rmSync(autoHome, { recursive: true, force: true });
+fs.rmSync(autoHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 console.log('\n== Linux: temas de ícones (detectIconTheme, activeIconTheme, resolveIconThemes, parseThemeDirs, iconSearch)');
 const iconTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-icons-'));
@@ -284,7 +284,7 @@ eq(iconSearch('antigo', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: ico
 eq(iconSearch('../etc/passwd', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), null, 'recusa nome de ícone com .. ou /');
 eq(iconSearch('sub/icon', { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), null, 'recusa nome de ícone com barra');
 eq(iconSearch(pixOnly, { theme: 'Papirus-Dark', bases: [iconBase], pixmaps: iconPix }), pixOnly, 'caminho absoluto em Icon= continua aceito');
-fs.rmSync(iconTmp, { recursive: true, force: true });
+fs.rmSync(iconTmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 console.log('\n== Monitor de Recursos: disco, rede (up/down) e bateria (Linux, macOS, Windows)');
 // Linux: /proc/net/dev
@@ -325,7 +325,7 @@ fs.writeFileSync(path.join(pwrTmp, 'BAT1', 'type'), 'Battery\n');
 fs.writeFileSync(path.join(pwrTmp, 'BAT1', 'capacity'), '60\n');
 fs.writeFileSync(path.join(pwrTmp, 'BAT1', 'status'), 'Discharging\n');
 eq(readLinuxBattery(pwrTmp), { percent: 71, charging: true }, 'Linux faz média quando há duas baterias do sistema');
-fs.rmSync(pwrTmp, { recursive: true, force: true });
+fs.rmSync(pwrTmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // macOS: netstat -ibn e pmset -g batt
 const macNet = `Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll

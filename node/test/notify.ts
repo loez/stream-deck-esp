@@ -81,7 +81,7 @@ async function main() {
   check(t2 !== tk && (await post({ title: 'a' })).status === 401 && (await post({ title: 'a' }, { 'X-Deck-Notify': t2 })).status === 200, 'gerar nova chave invalida a antiga');
 }
 main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => {
-  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`);
   if (fails.length) { for (const x of fails) console.log('  FALHA: ' + x); process.exit(1); }
   process.exit(0);

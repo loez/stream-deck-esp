@@ -101,7 +101,7 @@ async function main() {
   check(after.every((v, i) => v > before[i]!), 'ESP, N4 e D200 redesenham', `${before} -> ${after}`);
   await stop();
 
-  fs.rmSync(TMP, { recursive: true, force: true });
+  fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); srv?.kill(); process.exit(1); });

@@ -117,5 +117,5 @@ check(p.cfg.current === 20001 && p.cfg.pages[0]!.buttons.length === 24 && p.cfg.
 esp.cfg.pages[0]!.buttons[0] = emptyButton(); esp.save();
 check(fs.readFileSync(path.join(TMP, 'config.json'), 'utf8') === espBefore, 'config do ESP intacta');
 
-fs.rmSync(TMP, { recursive: true, force: true });
+fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);

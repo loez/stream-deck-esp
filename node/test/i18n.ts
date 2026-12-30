@@ -82,7 +82,7 @@ async function main() {
   r = await req('GET', '/api/i18n'); check(r.json.lang === 'en' && (JSON.parse(fs.readFileSync(path.join(DATA, 'settings.json'), 'utf8')).lang === 'en'), 'a escolha persiste ao reiniciar (settings.json)');
   check((await req('PUT', '/api/settings', { lang: 'pt' })).status === 200 && (await req('GET', '/api/nada')).json.erro === 'não encontrado', 'voltar ao português');
 
-  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); srv?.kill(); process.exit(1); });

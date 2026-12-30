@@ -333,7 +333,7 @@ const until = async (f: () => boolean) => { for (let k = 0; k < 300 && !f(); k++
 }
 
 console.log = realLog;
-fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log(`${total} verificações, ${fails} falha(s)`);
 if (fails) { console.error(logs.slice(-40).join('\n')); process.exit(1); }
 process.exit(0);

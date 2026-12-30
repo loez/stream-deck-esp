@@ -47,7 +47,7 @@ async function main() {
   store.getButton(1, 3)!.action = cleanAction({ type: 'multi', mode: 'cycle', steps: [{ type: 'url', url: 'https://a.example' }, { type: 'url', url: 'https://b.example' }] });
   store.getButton(1, 3)!.label = 'Fixo'; await runAction(store, 1, 3); check(displayLabel(store.view(1, 3)!, none) === 'Fixo', '"Alternar" sem aparência continua como era');
 
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${checks - fails.length}/${checks} ok`); process.exit(fails.length ? 1 : 0);
 }
 void main();

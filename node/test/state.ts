@@ -50,6 +50,6 @@ async function main() {
 
   console.log('\n== limpeza');
   await stateRefresh([]); check(stateOf(act) === null, 'botões que saíram da página são esquecidos');
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 main().then(() => { ha.close(); console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0); }).catch((e) => { ha.close(); console.error(e); process.exit(1); });

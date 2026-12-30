@@ -103,7 +103,7 @@ async function main() {
   check(fs.readdirSync(path.join(DATA, 'uploads')).filter((f) => f.endsWith('.gif')).length === 0 && (await getDeck('cap=tiles,anim&fill=1000000')).buttons[0].anim === undefined, 'remover a imagem apaga o GIF e a animação some');
   void STR;
 
-  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   section('GIF inteiro no botão (sem cortar)');
   { const { fitInside } = await import('../src/resample.ts'); const W = 40, H = 40, src = { w: 20, h: 10, data: new Uint8ClampedArray(20 * 10 * 4).fill(255) };
     const o = fitInside(src, W, H), px = (x: number, y: number) => o.data[(y * W + x) * 4]!;

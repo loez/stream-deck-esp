@@ -105,5 +105,5 @@ check(n4.display!.set({ led: 30 }) && n4.display!.get().led === 30 && !n4.displa
 check(JSON.parse(fs.readFileSync(path.join(TMP, 'n4', 'display.json'), 'utf8')).led === 30, 'persiste em n4/display.json');
 check(!esp.cfg.pages.some((p) => p.buttons.length > 48), 'ESP continua sem slots de controle');
 
-fs.rmSync(TMP, { recursive: true, force: true });
+fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);

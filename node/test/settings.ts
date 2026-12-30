@@ -175,7 +175,7 @@ async function main() {
   const qimg = await raw(5); check(qimg.length === 73 * 96 * 2, 'imagem do botão "fechar aplicativo" (ícone do app com selo)');
   void np2;
 
-  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); srv?.kill(); process.exit(1); });

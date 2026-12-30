@@ -85,7 +85,7 @@ async function main() {
   await Promise.all([runAction(store, 1, 0), runAction(store, 1, 0)]); check(mic === true, 'dois toques seguidos alternam duas vezes');
   mic = null; const no = await runAction(store, 1, 0); await stateRefresh([act]); check(!no[0] && stateOf(act) === null, 'sem leitura: erro e sem marca', no[1]);
 
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${checks - fails.length}/${checks} ok`); if (fails.length) { console.log(fails.join('\n')); process.exit(1); }
   process.exit(0);
 }

@@ -129,6 +129,6 @@ sock.close();
 const code = await Promise.race([exited, sleep(3000).then(() => 'timeout')]);
 check(code === 0, 'fechar a conexão do host encerra o plugin (código 0)', String(code));
 
-child.kill(); wss.close(); fs.rmSync(TMP, { recursive: true, force: true });
+child.kill(); wss.close(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log('\n' + '='.repeat(60)); console.log(`${checks} verificações, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  FALHA:', f); process.exit(1); }

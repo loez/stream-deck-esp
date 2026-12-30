@@ -70,7 +70,7 @@ async function main() {
   const pl = (await req('GET', '/api/profiles')).json.profiles; const main = pl.find((x: any) => x.id === 'main');
   check(d.cols === 4 && d.rows === 2 && d.w === 73 && d.h === 96 && s.cols === 4 && main && main.grid === '7x5' && pl.length === 2, 'tela menor: a placa pequena ganha a PRÓPRIA cópia (4x2, botões compactados) e o perfil da tela grande continua 7x5', JSON.stringify({ cols: d.cols, rows: d.rows, w: d.w, h: d.h, pl }));
 
-  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);
 }
 main().catch((e) => { console.error(e); srv?.kill(); process.exit(1); });

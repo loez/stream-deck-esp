@@ -89,7 +89,7 @@ async function main() {
     const bad = await (await fetch(`http://127.0.0.1:${PORT}/api/deck`, { headers: { 'X-Deck': 'errado' } })).status;
     check(bad === 401, 'sem o token do servidor continua 401');
     s2.end();
-  } finally { srv.kill(); fs.rmSync(TMP, { recursive: true, force: true }); }
+  } finally { srv.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 
   console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`);
   if (fails.length) { for (const x of fails) console.log('  FALHA: ' + x); process.exit(1); }

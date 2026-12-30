@@ -151,7 +151,7 @@ async function main() {
   const pick = new Function('document', 'page', 'isN4', 'sel', 'cpFilled', `${fn}; return freeSlot();`)(doc, () => ({ buttons: [{ label: 'x' }, {}, {}] }), () => false, 0, (b: any) => !!b.label);
   check(pick === 2, 'pula a célula da barra fixa', pick);
 
-  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${checks - fails.length}/${checks} ok`); process.exit(fails.length ? 1 : 0);
 }
 void main().catch((e) => { console.error(e); srv?.kill(); process.exit(1); });

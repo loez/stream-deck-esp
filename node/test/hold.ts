@@ -55,5 +55,5 @@ async function main() {
   await req('POST', '/api/swipe/prev', undefined, true); check((await cur()) === first, 'deslizar para a direita = página anterior');
   await req('POST', '/api/swipe/prev', undefined, true); check((await cur()) !== first, 'anterior da primeira dá a volta (ciclo)');
 }
-main().then(() => { srv?.kill(); hook.close(); fs.rmSync(TMP, { recursive: true, force: true }); console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0); })
+main().then(() => { srv?.kill(); hook.close(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0); })
   .catch((e) => { srv?.kill(); hook.close(); console.error(e); process.exit(1); });

@@ -90,7 +90,7 @@ async function main() {
   await runAction(store, store.cfg.current, 4); await runAction(store, store.cfg.current, 4); await runAction(store, store.cfg.current, 4);
   check(view(sw).phase === 'idle', 'como segurar faz outra coisa, tocar de novo logo depois de pausar zera', view(sw).phase);
 
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log(`\n${checks - fails.length}/${checks} ok`); process.exit(fails.length ? 1 : 0);
 }
 void main();

@@ -113,7 +113,7 @@ async function main() {
   check((await req('GET', '/api/sa', undefined, BOARD)).status === 404 && (await req('GET', '/api/deck?cap=tiles', undefined, BOARD)).json.sa === '0', 'desligar: sem perfil e sa = "0"');
 }
 main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => {
-  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`);
   if (fails.length) { for (const x of fails) console.log('  FALHA: ' + x); process.exit(1); }
   process.exit(0);

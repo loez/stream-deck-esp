@@ -160,5 +160,5 @@ mm.setEnabled(true); await wait();
 check(mm.status().state === 'connected' && mm.status().model === 'D200H', 'manager com o aparelho virtual');
 await mm.stop();
 
-fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`); process.exit(fails.length ? 1 : 0);

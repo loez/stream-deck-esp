@@ -84,6 +84,6 @@ for (const [file, en] of [[path.join(docs, 'APARELHOS.md'), false], [path.join(d
   else if (text.slice(a, z) === want) console.log(`  ✓ ${path.basename(file)}: tabelas de resolução iguais ao código`);
   else { console.log(`  ✗ ${path.basename(file)}: tabelas desatualizadas; rode: node test/devices-doc.ts --write`); fails++; }
 }
-fs.rmSync(TMP, { recursive: true, force: true });
+fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 console.log(`\n2 verificações, ${fails} falha(s)`);
 process.exit(fails ? 1 : 0);

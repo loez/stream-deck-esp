@@ -164,6 +164,6 @@ async function unitTests() {
 
 try { if (!process.env.AUDIT_HTTP) await unitTests(); await httpTests(); }
 catch (e) { fails.push('erro no teste'); console.log(e); }
-finally { if (srv) await stop(); fs.rmSync(TMP, { recursive: true, force: true }); }
+finally { if (srv) await stop(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 console.log(`\n${'='.repeat(60)}\n${checks} verificações, ${fails.length} falha(s)`); fails.forEach((f) => console.log(' -', f));
 process.exit(fails.length ? 1 : 0);

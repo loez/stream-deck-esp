@@ -132,7 +132,7 @@ async function main() {
   check(r.status === 200 && /arraste/.test(r.json.msg), 'tocar (sem arrastar) só explica como usar');
 }
 main().catch((e) => { console.error('ERRO NO TESTE:', e); fails.push('erro: ' + e); }).finally(() => {
-  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true });
+  srv?.kill(); fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   console.log('\n' + '='.repeat(60) + `\n${checks} verificações, ${fails.length} falha(s)`);
   if (fails.length) { for (const x of fails) console.log('  FALHA: ' + x); process.exit(1); }
 });
