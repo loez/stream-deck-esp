@@ -1,4 +1,5 @@
-# Publicação do Stream Deck ESP: gera os pacotes (Mac Apple Silicon e Intel, Windows, Linux) e cria a Release no GitHub.
+# Publicação do Stream Deck ESP: gera os pacotes de Windows e Linux e cria a Release no GitHub; o do Mac Intel é anexado depois, sem segurar a publicação.
+# O do Mac Apple Silicon é gerado fora daqui: `tools/mac-local.sh vX.Y.Z` (o runner de macOS demorava ou era cancelado sem ser alocado).
 # Dispara ao empurrar uma tag `v*` (ex.: git tag v1.0.0 && git push origin v1.0.0) ou manualmente (Actions > release > Run workflow).
 # macOS sem conta da Apple: o app vai com assinatura ad hoc (sem notarização); veja docs/INSTALAR.md.
 name: release
@@ -10,7 +11,7 @@ jobs:
   pacotes:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest, macos-15-intel, windows-latest, ubuntu-latest] }
+      matrix: { os: [windows-latest, ubuntu-latest] }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -22,13 +23,10 @@ jobs:
         working-directory: app
       - run: npm run release
         working-directory: app
-      # Testes no mesmo runner que empacota: a publicação não passa a depender de nenhuma máquina a mais (nem de outro macOS). Depois do pacote pronto,
-      # para nada gerado pelos testes entrar nele. O Mac Intel não repete (o CI não o testa; o macOS é coberto pelo Apple Silicon).
-      - if: matrix.os != 'macos-15-intel'
-        run: npm run typecheck
+      # Testes no mesmo runner que empacota, depois do pacote pronto, para nada gerado por eles entrar nele.
+      - run: npm run typecheck
         working-directory: node
-      - if: matrix.os != 'macos-15-intel'
-        run: npm run test:ci
+      - run: npm run test:ci
         working-directory: node
       - uses: actions/upload-artifact@v4
         with:
@@ -57,6 +55,22 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" pacotes/* --repo "${{ github.repository }}" --title "Stream Deck ESP ${{ github.ref_name }}" \
             --notes "Mac: veja docs/INSTALAR.md (app sem assinatura da Apple: um comando libera). Windows: extraia o zip e abra Stream Deck ESP.exe. Linux: extraia o tar.gz. Firmware da placa ES3C28P: arquivos stream-deck-esp-firmware-* (como gravar: docs/FIRMWARE.md)."
+  mac-intel:   # roda depois da Release criada: se o runner demorar ou for cancelado, o resto já está publicado (repetir: Re-run failed jobs)
+    needs: publicar
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --no-audit --no-fund
+        working-directory: node
+      - run: npm ci --no-audit --no-fund
+        working-directory: app
+      - run: npm run release
+        working-directory: app
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release upload "${{ github.ref_name }}" app/dist/*.dmg app/dist/*.zip --repo "${{ github.repository }}" --clobber
   firmware:   # compila o firmware no CI e anexa à Release depois que ela existe
     needs: publicar
     if: startsWith(github.ref, 'refs/tags/v')
