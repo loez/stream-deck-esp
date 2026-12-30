@@ -16,6 +16,8 @@ Uma linha (embaixo ou em cima) ou coluna (esquerda ou direita) da grade que apar
 ## Blocos prontos
 Selecione um botão **vazio** e escolha em "Bloco pronto" (barra abaixo da grade): relógio 2x2, clima 2x2, Tocando agora 3x3, monitor de recursos, notificações, volume/brilho (deslizante alto ou largo) e o **mixer de áudio**. O servidor usa o maior tamanho que couber a partir daquele canto e nunca invade a barra fixa.
 
+O **monitor de recursos** mostra, do computador: CPU, GPU, RAM, disco, rede (download e upload), bateria ou o resumo CPU/GPU/RAM (a partir da v1.8.0 para disco, rede e bateria). Escolha em **Mostrar**, no painel do botão. Sem bateria (PC de mesa) ou sem leitura da GPU, aparece `--`.
+
 ## Modelos de página ("+")
 - **Painel (dashboard)**: Tocando agora, relógio, clima, volume, recursos, notificações e brilho, encaixados na grade atual.
 - **Mixer de áudio**: um deslizante por app (veja abaixo) mais Tocando agora e relógio.

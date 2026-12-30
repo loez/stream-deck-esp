@@ -29,10 +29,6 @@ Suporte ao N4 Pro (USB `5548:1021`; `1023` e `1008` também são reconhecidos, s
 - Com as telas apagadas, o primeiro toque, giro ou aperto só acorda o aparelho.
 - Segurar um knob (e girar apertado) depende de o aparelho avisar quando o knob é solto; sem esse aviso, vale como um toque. Ainda a conferir no aparelho.
 
-As telas só mostram mensagem quando uma ação dá errado. Girar um knob de volume ou brilho mostra o nível.
-
-Quando o computador vai dormir ou a tela é bloqueada, o app apaga o N4; ao acordar e desbloquear, reconecta (acordar ainda bloqueado mantém apagado). (Vale para o app de desktop; rodando o servidor direto, não. No Linux, o bloqueio depende do `dbus-monitor` e da interface `ScreenSaver` da sessão.)
-
 Os knobs também podem [executar um comando](COMANDOS.md) ao girar (`%d` = passos girados).
 
 ## Página de configuração
@@ -52,6 +48,11 @@ Em **Configurações > Aparelho e tela > Fundo**: escolha **Esta página** ou **
 - A moldura do aparelho esconde o que fica entre as teclas.
 
 Nas placas ESP o mesmo bloco aceita imagem, que aparece dentro dos botões (um GIF mostra o primeiro quadro). Não exige gravar firmware; os vãos e a barra de status continuam escuros.
+
+## Resposta e mensagens
+Quando o computador vai dormir ou a tela é bloqueada, o app de desktop apaga o N4 e reconecta quando ele estiver acordado e desbloqueado (rodando o servidor direto, não). No Linux, o bloqueio depende do `dbus-monitor` e da interface D-Bus `ScreenSaver` da sessão.
+
+Uma tecla sem ação de segurar age já no aperto; com ela, age ao soltar. As telas só mostram mensagem quando uma ação dá errado; girar um knob de volume ou brilho mostra o nível.
 
 ## Plugins
 Num knob só entram ações de plugin declaradas para knob (`"controllers": ["Encoder"]`); em teclas, trechos e deslizar, as de tecla. Um plugin do Ulanzi adaptado antes do suporte a knobs precisa ter o SDK atualizado (`node sdk/adaptar-plugin.mjs "<pasta>" --atualizar`, ver [PROTOCOLO-PLUGIN.md](PROTOCOLO-PLUGIN.md)).

@@ -205,11 +205,12 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 - **D200H:** deixou a tecla ou a janela larga **vazia quando recebia uma imagem com nome repetido**; o servidor dá um nome novo a cada envio (visto no aparelho). Não reaproveite nomes.
 - **D200:** a imagem precisa ter o tamanho exato (menor vira um quadrado de cor sólida, relato da comunidade, **não medido**).
 
-## O que foi e o que não foi conferido em aparelho (estado na 1.7.2)
+## O que foi e o que não foi conferido em aparelho (estado na 1.8.0)
 - **ES3C28P:** tela, toque e Wi-Fi conferidos em versões anteriores; as correções da 1.7.1 em diante compilam, mas **não foram testadas** nela.
 - **JC1060P470C:** testada; bateria não identificada (o monitor de bateria da placa não funciona).
 - **N4 Pro:** testado só no macOS.
 - **D200H / D200:** D200H testado no macOS; D200 testado por um colaborador no Linux (Manjaro / KDE Plasma Wayland): regra udev, 13 teclas, janela larga (458×196), barra fixa (embaixo — linha inteira e só as 3 teclas), carrossel, plugins nativos, bloqueio de tela via D-Bus e ações no Wayland (`ydotool`, `kdotool`). Suspensão, uso prolongado, Windows e outros ambientes Linux **não testados** no aparelho.
-- Disco, rede e proporção de ícones de plugin (posteriores à 1.7.2, ainda sem Release): testados por um colaborador no D200 no Linux, antes dos ajustes finais. A bateria no monitor (o teste foi num PC desktop), esses ajustes e os demais aparelhos: conferidos só por testes automáticos.
+- **Correções da 1.7.2:** passam nos testes automáticos e o firmware compila, mas **não foram confirmadas em aparelho**.
+- **Novidades da 1.8.0** (disco, rede e bateria no monitor; proporção dos ícones de plugin): não foram confirmadas nos aparelhos do autor. Um colaborador testou disco, rede e proporção num D200 no Linux, antes dos ajustes finais. A bateria no monitor (o teste dele foi num PC desktop), esses ajustes e os demais aparelhos: só testes automáticos.
 
 Mais detalhes: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CRIAR-PLUGIN.md](CRIAR-PLUGIN.md) · [ADAPTAR-PLACA.md](ADAPTAR-PLACA.md)

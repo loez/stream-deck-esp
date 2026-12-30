@@ -205,11 +205,12 @@ The font is Montserrat (the same on the server and the board). The title uses th
 - **D200H:** it left a key or the wide window **empty when it received an image with a repeated name**; the server uses a new name on every send (seen on the device). Do not reuse names.
 - **D200:** the image must have the exact size (a smaller one becomes a solid color square, community report, **not measured**).
 
-## What was and was not checked on a device (as of 1.7.2)
+## What was and was not checked on a device (as of 1.8.0)
 - **ES3C28P:** display, touch and Wi-Fi checked in earlier versions; the fixes from 1.7.1 on compile but **were not tested** on it.
 - **JC1060P470C:** tested; battery pin not identified (the board battery monitor does not work).
 - **N4 Pro:** tested on macOS only.
 - **D200H / D200:** D200H tested on macOS; D200 tested by a contributor on Linux (Manjaro / KDE Plasma Wayland): udev rule, 13 keys, wide window (458×196), fixed bar (bottom — full row and 3 keys only), carousel, native plugins, D-Bus screen lock and Wayland actions (`ydotool`, `kdotool`). Sleep/resume, long-running use, Windows and other Linux desktops **not tested** on the device.
-- Disk, network and plugin icon proportions (after 1.7.2, not released yet): tested by a contributor on a D200 on Linux, before the final adjustments. Battery in the monitor (the test was on a desktop PC), those adjustments and all other devices: checked by automated tests only.
+- **1.7.2 fixes:** they pass the automated tests and the firmware builds, but **were not confirmed on a device**.
+- **New in 1.8.0** (disk, network and battery in the monitor; plugin icon proportions): not confirmed on the author's devices. A contributor tested disk, network and proportions on a D200 on Linux, before the final adjustments. Battery in the monitor (his test was on a desktop PC), those adjustments and all other devices: automated tests only.
 
 More: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CREATE-PLUGIN.md](CREATE-PLUGIN.md) · [ADAPT-BOARD.md](ADAPT-BOARD.md)

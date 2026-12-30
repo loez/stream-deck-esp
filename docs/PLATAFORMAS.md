@@ -20,6 +20,7 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 | Abrir .zip de plugin | `ditto` (reserva: JS) | JS puro | JS puro |
 | Importar do Ulanzi Studio | `~/Library/Application Support/Ulanzi/...` | `%APPDATA%\Ulanzi\...` | (não existe) |
 | Anúncio mDNS para a placa | `dns-sd` (no app) | `bonjour-service` (JS, no servidor) | `bonjour-service` (JS, no servidor) |
+| Monitor de recursos: GPU, rede e bateria do computador (CPU, RAM e disco vêm do Node) | `ioreg`, `netstat`, `pmset` | contadores do Windows, `Get-NetAdapterStatistics`, `Win32_Battery` (PowerShell) | `nvidia-smi` ou `/sys/class/drm` (AMD), `/proc/net/dev`, `/sys/class/power_supply` |
 | Bateria, brilho e apagar a tela **da placa** | igual | igual | igual |
 | [Executar comando](COMANDOS.md) | shell de login (`-lc`) | `cmd.exe` (`.ps1` pelo PowerShell) | shell de login (`-lc`) |
 
@@ -63,7 +64,7 @@ Com o app de desktop no macOS, no Windows ou no Linux (no Linux, via `dbus-monit
 - `npm run test:platform`: a camada de sistema (atalhos, `.desktop`, scripts do PowerShell sem injeção, comandos gerados nos três sistemas).
 
 ## Estado da validação
-- macOS: tudo testado na máquina real.
+- macOS: é onde o projeto é desenvolvido e testado; o que ainda falta confirmar em aparelho está em [APARELHOS.md](APARELHOS.md).
 - Linux: servidor e testes (`test:ci`) no CI e num container Linux; empacotamento do app conferido nos dois. Em desktop real, testado por um contribuidor no **Manjaro / KDE Plasma Wayland** com um **Ulanzi D200**: app empacotado, início automático XDG (`--hidden`), tema de ícones ativo, regra udev, atalhos (`ydotool`), app em foco (`kdotool`), executar comando, bloqueio de tela via D-Bus, plugins nativos e monitor de recursos (exceto bateria, por ser desktop). Outros ambientes Linux (GNOME, X11, Hyprland, Sway) e suspensão ainda não foram testados em máquina real.
 - Windows: servidor, testes (`test:ci`) e empacotamento do app passam no runner Windows do CI (o CI achou e corrigiu um bug real: o filtro de `.git` na importação de plugins só entendia `/`).
   Os scripts do PowerShell foram validados pelo parser do PowerShell, mas **atalhos, mídia, troca por app em foco e lista do Menu Iniciar ainda não foram exercitados numa máquina Windows real**: teste-os antes de confiar.

@@ -4,7 +4,7 @@
 
 > **Experimental.** Tested only on macOS, with a single N4 Pro. Windows and Linux have not been tested with the device.
 
-Personal-use support for the N4 Pro (USB `5548:1021`; `1023` and `1008` are also recognized, untested): the server talks to the device over the cable, without the official app. This is an independent implementation, not related to MiraBox. The ESP and the N4 can run together, each with its own pages and profiles.
+Support for the N4 Pro (USB `5548:1021`; `1023` and `1008` are also recognized, untested): the server talks to the device over the cable, without the official app. This is an independent implementation, not related to MiraBox. The ESP and the N4 can run together, each with its own pages and profiles.
 
 **Carousel:** a key or a strip zone can cycle through several widgets, monitors or plugins; the strip has no hold ([guide](CAROUSEL.md)).
 
@@ -36,6 +36,24 @@ Pick **N4 Pro** at the top (the switcher appears once the N4 has been seen). Dra
 
 Pages, subfolders, the fixed bar (bottom row, 5 keys), profiles, backup and app linking work as on the board, kept separate from it. There is no button merging, standalone mode or pairing. **Settings > Device and screen** holds: turn N4 support on or off, screen brightness (default 80%) and LED brightness (60%), turn the screen off after an idle time (10 minutes; can be "never"), title font and fixed bar.
 
+## Background (image, GIF or video)
+From v1.5.0 on.
+In **Settings > Device and screen > Background**: pick **This page** or **All pages**, the area (**Keys and strip** or **Strip only**) and the file.
+
+- Uses the N4's own background layer: a single 800×480 picture behind keys and strip, kept only in its RAM (gone when the app closes). Icons are sent with transparency on top.
+- GIF and video animate the whole background (up to ~12 frames/s); only the background is re-sent, icons stay.
+- Video is converted into frames by the page itself, without sound, up to 20 s (no ffmpeg needed). Before applying, the **Crop to fit** window lets you drag and zoom a frame with the screen's proportions (800×480, or 800×134 for the strip only) and, for video, pick the clip (up to 20 s). Cancelling applies nothing. Use MP4 (H.264) or WebM; ProRes and AVI are not supported. Animated WebP and APNG are converted when the browser can; HEIC must become JPEG or PNG (Safari converts it).
+- **Limits:** GIF up to **10 MB**, 2048×2048 pixels, 600 frames and 100 million pixels across all frames (e.g. 480×480 with 430 frames); the chosen video file up to **100 MB** (only the converted clip, up to 20 s, is sent). A larger file is refused with the limit in the message. A heavier GIF saved before this version is not deleted: it keeps animating if it fits the dimensions, frames and pixels (up to 25 MB) and otherwise shows as a still image. The same GIF limits apply to buttons.
+- A page can have its own background, use the one for all pages or have none. With a background (image, GIF or video) no key is tinted: the background shows as is; names, widgets and knobs have no plate and stay readable thanks to an outline and shadow. **Cards and bars over the background** brings back a neutral plate (25, 50 or 75%). Short notices keep their plate. The N4 has no per-button background (ESP boards and the D200 do: [button background](LARGE-SCREEN.md#button-background)). For uploaded images the file's transparency applies and the flat card of downloaded icons is removed; without a background the look is unchanged. Opaque photos and plugin icons with their own background stay opaque.
+- The device bezel hides what falls between the keys.
+
+On ESP boards the same block accepts an image, shown inside the buttons (a GIF shows its first frame). No firmware flashing is needed; gaps and the status bar stay dark.
+
+## Responsiveness and messages
+When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off and reconnects once it is awake and unlocked (not when running the server directly). On Linux, screen locking relies on `dbus-monitor` and the session `ScreenSaver` D-Bus interface.
+
+A key with no hold action fires as soon as it is pressed; with one, it fires on release. The screens only show a message when an action fails; turning a volume or brightness knob shows the level.
+
 ## Plugins
 A knob only takes plugin actions declared for knobs (`"controllers": ["Encoder"]`); keys, segments and swipes take key actions. A Ulanzi plugin adapted before knob support needs its SDK updated (`node sdk/adaptar-plugin.mjs "<folder>" --atualizar`, see [PLUGIN-PROTOCOL.md](PLUGIN-PROTOCOL.md)).
 
@@ -54,24 +72,6 @@ With the official app closed:
 5. Unplug and replug the cable; suspend and resume the computer.
 
 If the screen freezes, unplug and replug the cable. Do not update the firmware because of this.
-
-## Background (image, GIF or video)
-From v1.5.0 on.
-In **Settings > Device and screen > Background**: pick **This page** or **All pages**, the area (**Keys and strip** or **Strip only**) and the file.
-
-- Uses the N4's own background layer: a single 800×480 picture behind keys and strip, kept only in its RAM (gone when the app closes). Icons are sent with transparency on top.
-- GIF and video animate the whole background (up to ~12 frames/s); only the background is re-sent, icons stay.
-- Video is converted into frames by the page itself, without sound, up to 20 s (no ffmpeg needed). Before applying, the **Crop to fit** window lets you drag and zoom a frame with the screen's proportions (800×480, or 800×134 for the strip only) and, for video, pick the clip (up to 20 s). Cancelling applies nothing. Use MP4 (H.264) or WebM; ProRes and AVI are not supported. Animated WebP and APNG are converted when the browser can; HEIC must become JPEG or PNG (Safari converts it).
-- **Limits:** GIF up to **10 MB**, 2048×2048 pixels, 600 frames and 100 million pixels across all frames (e.g. 480×480 with 430 frames); the chosen video file up to **100 MB** (only the converted clip, up to 20 s, is sent). A larger file is refused with the limit in the message. A heavier GIF saved before this version is not deleted: it keeps animating if it fits the dimensions, frames and pixels (up to 25 MB) and otherwise shows as a still image. The same GIF limits apply to buttons.
-- A page can have its own background, use the one for all pages or have none. With a background (image, GIF or video) no key is tinted: the background shows as is; names, widgets and knobs have no plate and stay readable thanks to an outline and shadow. **Cards and bars over the background** brings back a neutral plate (25, 50 or 75%). Short notices keep their plate. The N4 has no per-button background (ESP boards and the D200 do: [button background](LARGE-SCREEN.md#button-background)). For uploaded images the file's transparency applies and the flat card of downloaded icons is removed; without a background the look is unchanged. Opaque photos and plugin icons with their own background stay opaque.
-- The device bezel hides what falls between the keys.
-
-On ESP boards the same block accepts an image, shown inside the buttons (a GIF shows its first frame). No firmware flashing is needed; gaps and the status bar stay dark.
-
-## Responsiveness and messages
-When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off, and reconnects once it is awake and unlocked (not when running the server directly). On Linux, screen locking relies on `dbus-monitor` and the session `ScreenSaver` D-Bus interface.
-
-A key with no hold action fires as soon as it is pressed; with one, it fires on release. The screens only show a message when an action fails; turning a volume or brightness knob shows the level.
 
 ## References
 The code is our own, written in TypeScript; nothing was copied from the projects below. They were consulted to understand the USB protocol, together with tests on the device and observation of the official app. Thanks to their authors.

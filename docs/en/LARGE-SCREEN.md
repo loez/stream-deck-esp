@@ -16,6 +16,8 @@ A row (bottom or top) or column (left or right) of the grid that shows on **ever
 ## Ready-made blocks
 Select an **empty** button and pick a "Ready-made block" (bar under the grid): clock 2x2, weather 2x2, Now playing 3x3, resource monitor, notifications, volume/brightness (tall or wide slider) and the **audio mixer**. The server uses the largest size that fits from that corner and never covers the fixed bar.
 
+The **resource monitor** shows, for the computer: CPU, GPU, RAM, disk, network (download and upload), battery or the CPU/GPU/RAM summary (disk, network and battery from v1.8.0 on). Pick it under **Show** in the button panel. With no battery (desktop PC) or no GPU reading it shows `--`.
+
 ## Page templates ("+")
 - **Dashboard**: Now playing, clock, weather, volume, resources, notifications and brightness, packed into the current grid.
 - **Audio mixer**: one slider per app (see below) plus Now playing and clock.

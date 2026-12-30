@@ -20,6 +20,7 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 | Open a plugin .zip | `ditto` (fallback: JS) | plain JS | plain JS |
 | Import from Ulanzi Studio | `~/Library/Application Support/Ulanzi/...` | `%APPDATA%\Ulanzi\...` | (does not exist) |
 | mDNS announcement for the board | `dns-sd` (in the app) | `bonjour-service` (JS, in the server) | `bonjour-service` (JS, in the server) |
+| Resource monitor: computer GPU, network and battery (CPU, RAM and disk come from Node) | `ioreg`, `netstat`, `pmset` | Windows performance counters, `Get-NetAdapterStatistics`, `Win32_Battery` (PowerShell) | `nvidia-smi` or `/sys/class/drm` (AMD), `/proc/net/dev`, `/sys/class/power_supply` |
 | Battery, brightness and screen-off **of the board** | same | same | same |
 | [Run command](COMMANDS.md) | login shell (`-lc`) | `cmd.exe` (`.ps1` through PowerShell) | login shell (`-lc`) |
 
@@ -62,7 +63,7 @@ With the desktop app on macOS, Windows or Linux (on Linux, through `dbus-monitor
 - `npm run test:platform`: the system layer (shortcuts, `.desktop`, PowerShell scripts without injection, commands generated for the three systems).
 
 ## Validation status
-- macOS: everything tested on a real machine.
+- macOS: this is where the project is developed and tested; what still needs checking on a device is listed in [DEVICES.md](DEVICES.md).
 - Linux: server and tests (`test:ci`) in CI and in a Linux container; app packaging checked on both. On a real desktop, tested by a contributor on **Manjaro / KDE Plasma Wayland** with an **Ulanzi D200**: packaged app, XDG autostart (`--hidden`), active icon theme, udev rule, shortcuts (`ydotool`), focused app (`kdotool`), run command, D-Bus screen lock, native plugins and resource monitor (except battery, tested on a desktop PC). Other Linux desktops (GNOME, X11, Hyprland, Sway) and sleep/resume have not been tested on a real machine yet.
 - Windows: server, tests (`test:ci`) and app packaging pass on the CI Windows runner (CI found and fixed a real bug: the `.git` filter in plugin import only understood `/`).
   The PowerShell scripts were checked by the PowerShell parser, but **shortcuts, media, focused-app switching and the Start Menu app list have not been exercised on a real Windows machine yet**: test them before relying on them.
