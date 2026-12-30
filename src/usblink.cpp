@@ -22,6 +22,7 @@ static CmdStream g_cmd;
 Stream &usbCmd() { return g_cmd; }
 
 static volatile uint32_t g_alive = 0, g_lastRx = 0;   // millis da última prova de vida do servidor (HELLO/RES) e do último byte recebido
+static volatile uint32_t g_resAt = 0;   // millis do último byte da resposta esperada (0 = ainda não começou)
 bool usbActive() { uint32_t a = g_alive; return a && millis() - a < 5000; }
 
 // ---- envio: um Serial.write por quadro (o HWCDC segura um mutex durante a chamada: não se mistura com os logs de outras tasks) ----
@@ -44,12 +45,15 @@ int usbRequest(uint8_t method, const char *path, uint8_t *hdr, size_t hdrLen, ui
   xSemaphoreTake(g_doneSem, 0);
   g_pend.id = id; g_pend.hdr = hdr; g_pend.hdrLen = hdrLen; g_pend.dst = dst; g_pend.cap = cap; g_pend.body = 0; g_pend.status = -1; g_pend.active = true;
   uint8_t p[1 + 301]; p[0] = method; memcpy(p + 1, path, pl);
-  const uint32_t t0 = millis(); g_lastRx = t0;
+  const uint32_t t0 = millis(); g_lastRx = t0; g_resAt = 0;
   sendFrame(T_REQ, id, p, 1 + pl);
   bool done = false;
   while (!done) {
     if (xSemaphoreTake(g_doneSem, pdMS_TO_TICKS(100)) == pdTRUE) { done = true; break; }
-    if (millis() - g_lastRx > timeoutMs || !usbActive()) break;   // nada chegou por timeoutMs, ou o servidor sumiu
+    // o HELLO chega a cada 1 s e não conta: se o pedido ou a resposta se perder no cabo, só ele continua chegando
+    const uint32_t at = g_resAt;
+    const bool late = at ? millis() - at > timeoutMs : millis() - t0 > (method == 2 ? (uint32_t)16000 : timeoutMs + 3000);   // antes de começar: um toque (POST) pode demorar (a ação roda antes da resposta, até 15 s)
+    if (late || !usbActive()) break;   // a resposta não veio/parou, ou o servidor sumiu
   }
   g_pend.active = false;
   int code = done ? g_pend.status : -1; *bodyLen = g_pend.body;
@@ -64,7 +68,7 @@ static const char *NAME = "streamdeck-esp";
 static void frameStart() { matched = ftype == T_RES && g_pend.active && fid == g_pend.id; if (matched) { g_pend.body = 0; } if (ftype == T_HELLO) g_alive = millis(); }
 static void frameData(const uint8_t *p, size_t n, uint32_t off) {   // n bytes do payload a partir do deslocamento off
   if (!matched) return;
-  g_alive = millis();
+  g_alive = millis(); g_resAt = millis() | 1;
   while (n && off < 2) { g_pend.st[off++] = *p++; n--; }
   if (!n) return;
   size_t b = off - 2;   // posição no corpo
