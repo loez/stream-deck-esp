@@ -12,7 +12,7 @@ import { DRY } from '../env.ts';
 import { killGroup, runShellProcess } from './shell.ts';
 import { sleep, strip } from '../util.ts';
 import { keyName } from './types.ts';
-import type { AppInfo, Key, NowPlaying, Platform, Result } from './types.ts';
+import type { AppInfo, BatteryInfo, Key, NetCounters, NowPlaying, Platform, Result } from './types.ts';
 
 const out = (cmd: string, args: string[]) => new Promise<string>((r) => execFile(cmd, args, { timeout: 3000 }, (e, o) => r(e ? '' : String(o))));
 const missing = (tool: string, how: string): Result => [false, `instale ${tool}${how ? ` (${how})` : ''}`];
@@ -341,6 +341,40 @@ export function iconSearch(name: string, opts: { theme?: string; bases?: string[
   return null;
 }
 
+/** Soma bytes recebidos/enviados em /proc/net/dev (ignora loopback `lo` e pares virtuais `veth*`). */
+export function parseProcNetDev(text: string): NetCounters | null {
+  let rx = 0, tx = 0, count = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const idx = raw.indexOf(':'); if (idx < 0) continue;
+    const iface = raw.slice(0, idx).trim();
+    if (!iface || iface === 'lo' || iface.startsWith('veth')) continue;
+    const cols = raw.slice(idx + 1).trim().split(/\s+/);
+    if (cols.length < 9) continue;
+    const r = Number(cols[0]), t = Number(cols[8]);
+    if (Number.isFinite(r) && Number.isFinite(t)) { rx += r; tx += t; count++; }
+  }
+  return count ? { rx, tx } : null;
+}
+/** Lê a bateria do computador em /sys/class/power_supply (ignora periféricos com scope=Device, como mouse/fone). */
+export function readLinuxBattery(powerDir = '/sys/class/power_supply'): BatteryInfo | null {
+  let entries: string[];
+  try { entries = fs.readdirSync(powerDir); } catch { return null; }
+  const pcts: number[] = []; let charging = false;
+  for (const name of entries) {
+    const dir = path.join(powerDir, name);
+    const type = readText(path.join(dir, 'type')).trim();
+    if (type !== 'Battery') continue;
+    const scope = readText(path.join(dir, 'scope')).trim();
+    if (scope && scope !== 'System') continue;   // periféricos USB/Bluetooth (hidpp_battery_*, etc.)
+    const cap = Number(readText(path.join(dir, 'capacity')).trim());
+    if (!Number.isFinite(cap)) continue;
+    pcts.push(Math.max(0, Math.min(100, Math.round(cap))));
+    if (/^charging$/i.test(readText(path.join(dir, 'status')).trim())) charging = true;
+  }
+  if (!pcts.length) return null;
+  return { percent: Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length), charging };
+}
+
 /** Shell de LOGIN do usuário (-l): aberto pelo menu do sistema, o app tem um PATH mais curto que o do terminal. */
 export const linuxShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/bash', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
 
@@ -440,7 +474,7 @@ const linux: Platform = {
     }
     return res;
   },
-  async resources() {   // GPU: nvidia-smi (NVIDIA) ou gpu_busy_percent do kernel (AMD); RAM: MemTotal - MemAvailable
+  async resources(want) {   // GPU: nvidia-smi (NVIDIA) ou gpu_busy_percent do kernel (AMD); RAM: MemTotal - MemAvailable; rede e bateria via /proc e /sys
     let gpu: number | null = null;
     const [rc, o] = await runCmd(['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'], undefined, 3000);
     if (rc === 0) { const v = o.split(/\r?\n/).map(Number).filter(Number.isFinite); if (v.length) gpu = Math.max(...v); }
@@ -451,7 +485,9 @@ const linux: Platform = {
     } catch { /* sem /sys/class/drm */ }
     let ramUsed: number | null = null;
     try { const m = fs.readFileSync('/proc/meminfo', 'utf8'), kb = (k: string) => Number(new RegExp('^' + k + ':\\s+(\\d+)', 'm').exec(m)?.[1]); const t = kb('MemTotal'), a = kb('MemAvailable'); if (t && Number.isFinite(a)) ramUsed = (t - a) * 1024; } catch { /* genérico */ }
-    return { gpu, ramUsed };
+    const net = want?.net === false ? undefined : parseProcNetDev(readText('/proc/net/dev'));
+    const battery = want?.battery === false ? undefined : readLinuxBattery();
+    return { gpu, ramUsed, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
   async muted() {   // PulseAudio/PipeWire; senão ALSA
     let [rc, o] = await runCmd(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'], undefined, 3000);

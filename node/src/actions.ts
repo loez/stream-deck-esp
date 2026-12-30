@@ -7,7 +7,7 @@ import { effectiveLabel, MEDIA_KEYS, sanitizeGlyphs } from './fit.ts';
 import { hooks } from './hooks.ts';
 import { frontIsSelf } from './focus.ts';
 import { tr } from './i18n.ts';
-import { RES_KINDS, readResources } from './resources.ts';
+import { RES_KINDS, readResources, formatRate, formatDiskSize } from './resources.ts';
 import { SLIDER_MODES, cleanApp } from './slider.ts';
 import { DIAL_TYPES, ROTATE_MODES } from './dial.ts';
 import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts';
@@ -130,9 +130,13 @@ export const ACTIONS: Record<string, ActionFn> = {
     if (!hooks.pluginPress || !ctx.btn) return [false, 'plugins desativados'];
     return hooks.pluginPress(ctx.btn[0], ctx.btn[1]);
   },
-  /** Monitor de Recursos: o botão mostra CPU/GPU/RAM ao vivo (desenhado em render.ts); tocar lê na hora e mostra os números na faixa da placa. */
-  async resources() {
-    const r = await readResources(), f = (v: number | null) => (v === null ? '--' : v + '%');
+  /** Monitor de Recursos: o botão mostra CPU/GPU/RAM/disco/rede/bateria ao vivo (desenhado em render.ts); tocar lê na hora e mostra os números na faixa da placa. */
+  async resources(a) {
+    const kind = String(a.res ?? 'all');
+    const r = await readResources({ net: kind === 'net', battery: kind === 'battery' }), f = (v: number | null) => (v === null ? '--' : v + '%');
+    if (kind === 'disk') return [true, r.disk ? `${tr('Disco')} ${r.disk.percent}% (${formatDiskSize(r.disk.usedGB, r.disk.totalGB)})` : `${tr('Disco')} --`];
+    if (kind === 'net') return [true, `${tr('Rede')} ↓ ${formatRate(r.net?.downBps)} · ↑ ${formatRate(r.net?.upBps)}`];
+    if (kind === 'battery') return [true, r.battery ? `${tr('Bateria')} ${r.battery.percent}%${r.battery.charging ? ` (${tr('carregando')})` : ''}` : `${tr('Bateria')} --`];
     return [true, `CPU ${f(r.cpu)} · GPU ${f(r.gpu)} · RAM ${r.ram.percent}%`];
   },
   /** Casa inteligente: webhook HTTP(S), Home Assistant e MQTT (netactions.ts). A placa também executa estes tipos sozinha no modo autônomo. */

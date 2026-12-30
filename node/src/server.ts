@@ -199,10 +199,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   /** Monitor de Recursos: enquanto existir algum botão desse tipo, lê o sistema a cada 2 s e, quando o valor que um botão mostra muda, sobe a versão dele (a placa e a prévia redesenham). */
   const resSeen = new Map<string, string>();
   const resTick = async () => {
-    const slots: { store: Store; pid: number; slot: number; kind: string }[] = []; let any = false;   // carrossel: lê mesmo com o item escondido (para já aparecer com o valor)
-    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => { if (itemsOf(b).some((x) => x.action?.type === 'resources')) any = true; const a = viewOf(b).action; if (a?.type === 'resources') slots.push({ store, pid: pg.id, slot, kind: String(a.res ?? 'all') }); });
+    const slots: { store: Store; pid: number; slot: number; kind: string }[] = []; let any = false, needNet = false, needBat = false;   // carrossel: lê mesmo com o item escondido (para já aparecer com o valor)
+    for (const { store } of workspaces.all()) for (const pg of store.cfg.pages) pg.buttons.forEach((b, slot) => {
+      for (const x of itemsOf(b)) if (x.action?.type === 'resources') { any = true; if (x.action.res === 'net') needNet = true; else if (x.action.res === 'battery') needBat = true; }
+      const a = viewOf(b).action; if (a?.type === 'resources') slots.push({ store, pid: pg.id, slot, kind: String(a.res ?? 'all') });
+    });
     if (!any) { resSeen.clear(); return; }
-    const r = await readResources().catch(() => null); if (!r) return;
+    const r = await readResources({ net: needNet, battery: needBat }).catch(() => null); if (!r) return;
     const changed = new Set<Store>();
     for (const { store, pid, slot, kind } of slots) {
       const k = `${pid}:${slot}`, key = resKey(kind, r);

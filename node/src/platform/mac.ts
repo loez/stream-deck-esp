@@ -8,7 +8,7 @@ import { unzipTo, checkZipSize } from './unzip.ts';
 import { axError, runCmd } from '../exec.ts';
 import { killGroup, runShellProcess } from './shell.ts';
 import { slice, sleep, strip } from '../util.ts';
-import type { AppInfo, Front, Key, NowPlaying, Platform, Result } from './types.ts';
+import type { AppInfo, BatteryInfo, Front, Key, NetCounters, NowPlaying, Platform, Result } from './types.ts';
 
 const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const run = (cmd: string, args: string[], timeout: number) => new Promise<boolean>((res) => execFile(cmd, args, { timeout }, (e) => res(!e)));
@@ -28,6 +28,34 @@ const bundleCache = new Map<string, string>();
 
 /** Shell de LOGIN do usuário (-l): o app aberto pelo Finder tem um PATH mínimo. */
 export const macShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/zsh', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
+
+/** Soma Ibytes/Obytes das linhas `<Link#...>` do `netstat -ibn` no macOS (ignora `lo*` e evita contar IPv4/IPv6 duas vezes). */
+export function parseMacNetstat(text: string): NetCounters | null {
+  let rx = 0, tx = 0; const seen = new Set<string>();
+  for (const raw of text.split(/\r?\n/)) {
+    const cols = raw.trim().split(/\s+/);
+    if (cols.length < 10) continue;
+    const name = cols[0]!, network = cols[2]!;
+    if (!network.startsWith('<Link#') || /^lo\d*$/.test(name) || seen.has(name)) continue;
+    // Últimas 7 colunas de `netstat -ibn`: Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll (independe de Address estar vazio)
+    const r = Number(cols[cols.length - 5]), t = Number(cols[cols.length - 2]);
+    if (Number.isFinite(r) && Number.isFinite(t)) { seen.add(name); rx += r; tx += t; }
+  }
+  return seen.size ? { rx, tx } : null;
+}
+/** Lê porcentagem e estado de carregamento da saída de `pmset -g batt` no macOS (null em Macs de mesa sem bateria). */
+export function parsePmsetBatt(text: string): BatteryInfo | null {
+  for (const line of text.split(/\r?\n/)) {
+    if (!/InternalBattery/i.test(line)) continue;
+    const m = /(\d+)%;\s*([^;\n]+)/.exec(line);
+    if (!m) continue;
+    const pct = Math.max(0, Math.min(100, Number(m[1])));
+    const st = m[2]!;
+    const charging = /\bcharging\b/i.test(st) && !/\b(discharging|not charging)\b/i.test(st);
+    return { percent: pct, charging };
+  }
+  return null;
+}
 
 const mac: Platform = {
   id: 'darwin', osName: 'macOS',
@@ -79,13 +107,15 @@ const mac: Platform = {
     lastAsn = asn; lastFront = bundle ? { bundle, name } : null;
     return lastFront;
   },
-  async resources() {   // GPU: ioreg (IOAccelerator, sem sudo; Apple Silicon e AMD/Intel). RAM como o Monitor de Atividade: anônima + fixa (wired) + comprimida
+  async resources(want) {   // GPU: ioreg (IOAccelerator, sem sudo; Apple Silicon e AMD/Intel). RAM como o Monitor de Atividade: anônima + fixa (wired) + comprimida
     const gpuTxt = await out('ioreg', ['-r', '-d', '1', '-w0', '-c', 'IOAccelerator']);
     const g = [...gpuTxt.matchAll(/"Device Utilization %"=(\d+)/g)].map((m) => Number(m[1]));
     const vm = await out('vm_stat', []), page = Number(/page size of (\d+) bytes/.exec(vm)?.[1] ?? 0);
     const n = (k: string) => Number(new RegExp(k + ':\\s+(\\d+)').exec(vm)?.[1] ?? NaN);
     const pages = n('Anonymous pages') + n('Pages wired down') + n('Pages occupied by compressor');
-    return { gpu: g.length ? Math.min(100, Math.max(...g)) : null, ramUsed: page && Number.isFinite(pages) ? pages * page : null };
+    const net = want?.net === false ? undefined : parseMacNetstat(await out('netstat', ['-ibn']));
+    const battery = want?.battery === false ? undefined : parsePmsetBatt(await out('pmset', ['-g', 'batt']));
+    return { gpu: g.length ? Math.min(100, Math.max(...g)) : null, ramUsed: page && Number.isFinite(pages) ? pages * page : null, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
   },
   async muted() { const [rc, o] = await runCmd(['osascript', '-e', 'output muted of (get volume settings)']); return rc === 0 ? strip(o) === 'true' : null; },
   async nowPlaying() {   // Spotify e Music, só se já estiverem abertos (nunca abre); prefere o que está tocando

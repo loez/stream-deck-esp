@@ -19,7 +19,7 @@ Before creating a plugin, check whether the app already does it. **Native featur
 | Open / close an app, open a website, keyboard shortcut, type text, media and volume | system actions (cross-platform) |
 | Multi-action (sequence, all at once, cycle, random) | several actions on one button |
 | Pages, subfolders, automatic page switching by the focused app | navigation |
-| **Resource Monitor** (CPU, GPU, RAM; ring or summary in bars/line) | live numbers from the computer, updates by itself |
+| **Resource Monitor** (CPU, GPU, RAM, disk, network and battery; ring, network or summary in bars/line) | live numbers from the computer, updates by itself |
 | **Slider** (system volume, Spotify/Apple Music volume, brightness, timeline) | a merged button dragged with a finger; [`SLIDERS.md`](SLIDERS.md) |
 | Your own image or **GIF** on a button | icon/animation chosen by the user |
 

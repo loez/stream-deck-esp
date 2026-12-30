@@ -2,7 +2,8 @@
 // Título em cima (button.labelPos): o firmware só sabe desenhar a faixa embaixo, então o servidor a desenha na própria imagem e manda o nome vazio (boardLabel).
 // Equivalente ao render() do servidor Python, com o canvas do Skia no lugar do Pillow. Texto: paridade exata; imagens: paridade perceptual (ver test/parity.ts).
 import { fillCard, imageOverBg, overBg, outlined, plateColor, textShadow } from './card.ts';
-import { lastResources, resVer } from './resources.ts';
+import { lastResources, resVer, formatRate, formatDiskSize } from './resources.ts';
+import { tr } from './i18n.ts';
 import { notifCanvas } from './notify.ts';
 import { isAbsolute, levelOf, sliderAxis, sliderColor } from './slider.ts';
 import { widgetCanvas } from './widgets.ts';
@@ -192,14 +193,45 @@ export async function pageIconFile(store: Store, pid: number): Promise<string | 
   return null;
 }
 
-/** Monitor de Recursos: anel (CPU, GPU ou RAM) ou três barras (resumo), com a leitura mais recente. Verde < 70%, amarelo 70-89%, vermelho >= 90%, cinza sem leitura. */
-function resourcesCanvas(kind: string, W: number, H: number, layout = 'auto', under: Canvas | null = null): Canvas {
+/** Monitor de Recursos: anel (CPU, GPU, RAM, disco, bateria), rede (down/up) ou três barras/anéis (resumo). Exportado para testes. */
+export function resourcesCanvas(kind: string, W: number, H: number, layout = 'auto', under: Canvas | null = null): Canvas {
   const out = createCanvas(W, H), o = out.getContext('2d'), r = lastResources();
   fillCard(o, W, H, under);
   const color = (v: number | null | undefined) => (v === null || v === undefined ? '#6b7280' : v >= 90 ? '#ef4444' : v >= 70 ? '#f59e0b' : '#22c55e');
-  const val = (k: string) => (!r ? null : k === 'ram' ? r.ram.percent : (r as any)[k] as number | null);
+  const batColor = (v: number | null | undefined) => (v === null || v === undefined ? '#6b7280' : v < 20 ? '#ef4444' : v < 50 ? '#f59e0b' : '#22c55e');
+  const val = (k: string) => (!r ? null : k === 'ram' ? r.ram.percent : k === 'disk' ? (r.disk?.percent ?? null) : k === 'battery' ? (r.battery?.percent ?? null) : (r as any)[k] as number | null);
   const sz = Math.min(W, H);
   o.textAlign = 'center'; o.textBaseline = 'middle';
+  if (kind === 'net') {   // rede: download (verde) e upload (azul) com setas vetoriais (independe de glifos da fonte)
+    const downTxt = formatRate(r?.net?.downBps), upTxt = formatRate(r?.net?.upBps);
+    const arrow = (cx: number, cy: number, s: number, down: boolean, col: string) => {
+      o.save(); o.strokeStyle = col; o.fillStyle = col; o.lineWidth = Math.max(2, s * 0.24); o.lineCap = 'round'; o.lineJoin = 'round';
+      const d = down ? 1 : -1;
+      o.beginPath(); o.moveTo(cx, cy - d * s * 0.75); o.lineTo(cx, cy + d * s * 0.55); o.stroke();
+      o.beginPath(); o.moveTo(cx - s * 0.55, cy + d * s * 0.15); o.lineTo(cx, cy + d * s * 0.8); o.lineTo(cx + s * 0.55, cy + d * s * 0.15); o.closePath(); o.fill();
+      o.restore();
+    };
+    if (W >= H * 1.5) {   // botão largo (ex.: janela larga do D200): download à esquerda, upload à direita
+      const half = W / 2, big = Math.max(12, Math.round(H * 0.22)), lbl = Math.max(9, Math.round(H * 0.11)), as = Math.max(6, Math.round(H * 0.085));
+      o.strokeStyle = '#374151'; o.lineWidth = Math.max(1, Math.round(H * 0.01)); o.beginPath(); o.moveTo(half, H * 0.16); o.lineTo(half, H * 0.84); o.stroke();
+      const cols: [number, boolean, string, string, string][] = [[half * 0.5, true, '#22c55e', 'DOWN', downTxt], [half * 1.5, false, '#38bdf8', 'UP', upTxt]];
+      for (const [cx, down, col, tag, txt] of cols) {
+        arrow(cx - lbl * 1.7, H * 0.32, as, down, col);
+        o.fillStyle = col; o.font = `bold ${lbl}px MontserratDeck`; o.textAlign = 'center'; o.fillText(tag, cx + as * 0.7, H * 0.32);
+        o.fillStyle = '#f9fafb'; o.font = `bold ${big}px MontserratDeck`; o.fillText(txt, cx, H * 0.64);
+      }
+      return out;
+    }
+    // tecla quadrada: download em cima, upload embaixo
+    const pad = Math.round(W * 0.09), fs = Math.max(10, Math.round(sz * 0.175)), as = Math.max(5, Math.round(sz * 0.085));
+    o.strokeStyle = '#374151'; o.lineWidth = 1; o.beginPath(); o.moveTo(pad, H / 2); o.lineTo(W - pad, H / 2); o.stroke();
+    const rows: [number, boolean, string, string][] = [[H * 0.28, true, '#22c55e', downTxt], [H * 0.74, false, '#38bdf8', upTxt]];
+    for (const [cy, down, col, txt] of rows) {
+      arrow(pad + as * 0.7, cy, as, down, col);
+      o.fillStyle = '#f9fafb'; o.font = `bold ${fs}px MontserratDeck`; o.textAlign = 'right'; o.fillText(txt, W - pad, cy);
+    }
+    return out;
+  }
   if (kind === 'all' && (layout === 'line' || (layout !== 'rows' && W >= H * 1.5))) {   // em linha: três anéis lado a lado (automático: botão largo)
     const cw = W / 3, R = Math.max(6, Math.min(cw * 0.36, H * 0.3)), lw = Math.max(4, R * 0.28), cy = H * 0.44, big = Math.max(8, Math.round(R * 0.7)), small = Math.max(7, Math.round(R * 0.42));
     ['cpu', 'gpu', 'ram'].forEach((k, n) => {
@@ -223,10 +255,21 @@ function resourcesCanvas(kind: string, W: number, H: number, layout = 'auto', un
     return out;
   }
   const v = val(kind), cx = W / 2, cy = H * 0.46, R = sz * 0.34, lw = Math.max(5, sz * 0.09);
+  const ringCol = kind === 'battery' ? batColor(v) : color(v);
   o.lineWidth = lw; o.lineCap = 'round'; o.strokeStyle = '#374151'; o.beginPath(); o.arc(cx, cy, R, 0, Math.PI * 2); o.stroke();
-  if (v !== null && v > 0) { o.strokeStyle = color(v); o.beginPath(); o.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(100, v) / 100); o.stroke(); }
+  if (v !== null && v > 0) { o.strokeStyle = ringCol; o.beginPath(); o.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(100, v) / 100); o.stroke(); }
   o.fillStyle = '#f9fafb'; o.font = `bold ${Math.round(sz * 0.25)}px MontserratDeck`; o.fillText(v === null ? '--' : v + '%', cx, cy);
+  if (kind === 'battery' && r?.battery?.charging) {   // raio vetorial discreto quando carregando
+    const bs = Math.max(5, sz * 0.075), bx = cx, by = cy + R * 0.56;
+    o.fillStyle = '#38bdf8'; o.beginPath();
+    o.moveTo(bx + bs * 0.15, by - bs); o.lineTo(bx - bs * 0.55, by + bs * 0.05); o.lineTo(bx, by + bs * 0.05);
+    o.lineTo(bx - bs * 0.15, by + bs); o.lineTo(bx + bs * 0.55, by - bs * 0.05); o.lineTo(bx, by - bs * 0.05);
+    o.closePath(); o.fill();
+  }
   if (kind === 'ram' && r) { o.fillStyle = '#9ca3af'; o.font = `bold ${Math.max(8, Math.round(sz * 0.12))}px MontserratDeck`; o.fillText(`${r.ram.usedGB}/${r.ram.totalGB} GB`, cx, cy + R + lw * 1.1); }
+  else if (kind === 'disk' && r?.disk) { o.fillStyle = '#9ca3af'; o.font = `bold ${Math.max(8, Math.round(sz * 0.12))}px MontserratDeck`; o.fillText(formatDiskSize(r.disk.usedGB, r.disk.totalGB), cx, cy + R + lw * 1.1); }
+  else if (kind === 'disk') { o.fillStyle = '#9ca3af'; o.font = `bold ${Math.max(8, Math.round(sz * 0.13))}px MontserratDeck`; o.fillText(tr('Disco').toUpperCase(), cx, cy + R + lw * 1.1); }
+  else if (kind === 'battery') { o.fillStyle = '#9ca3af'; o.font = `bold ${Math.max(8, Math.round(sz * 0.12))}px MontserratDeck`; o.fillText((r?.battery?.charging ? tr('carregando') : tr('Bateria')).toUpperCase(), cx, cy + R + lw * 1.1); }
   else { o.fillStyle = '#9ca3af'; o.font = `bold ${Math.max(8, Math.round(sz * 0.13))}px MontserratDeck`; o.fillText(kind.toUpperCase(), cx, cy + R + lw * 1.1); }
   return out;
 }
