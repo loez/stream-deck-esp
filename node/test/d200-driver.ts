@@ -137,6 +137,18 @@ await check('eventos de tecla', async () => {
   t.inject(encodeInputForTest({ t: 'key', i: 13, down: true })); t.inject(Buffer.alloc(1024)); t.inject(encodeInputForTest({ t: 'key', i: 13, down: false }));
   assert.deepEqual(events, [{ t: 'key', i: 13, down: true }, { t: 'key', i: 13, down: false }]); await d.close();
 });
+await check('janela larga (13): reenvia modo 2 (0x0006) na hora; tecla comum e aparelho dormindo não', async () => {
+  const { t, d } = await open();
+  t.inject(encodeInputForTest({ t: 'key', i: 0, down: true })); t.inject(encodeInputForTest({ t: 'key', i: 0, down: false }));
+  await sleep(10); assert.equal(t.writes.length, 0);
+  t.inject(encodeInputForTest({ t: 'key', i: 13, down: true })); await sleep(10);
+  let s = trace(t.writes); assert.equal(s.length, 1); assert.equal(s[0]!.cmd, 6); assert.match(s[0]!.text, /^2\|0\|0\|\d\d:\d\d:\d\d\|0\|24H\|$/);
+  t.writes.length = 0; t.inject(encodeInputForTest({ t: 'key', i: 13, down: false })); await sleep(10);
+  s = trace(t.writes); assert.equal(s.length, 1); assert.equal(s[0]!.cmd, 6);
+  await d.sleep(); t.writes.length = 0;
+  t.inject(encodeInputForTest({ t: 'key', i: 13, down: true })); await sleep(10);
+  assert.equal(t.writes.length, 0); await d.close();
+});
 await check('cabo puxado no meio: onClose uma vez, nada lança, nada mais é escrito', async () => {
   const { t, d } = await open({ maxImageBytes: 1_000_000 }, new Slow());
   let closed = 0; d.onClose(() => closed++);
