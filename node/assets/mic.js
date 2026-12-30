@@ -1,7 +1,7 @@
 // Microfone padrão pelo CoreAudio, para o que o AppleScript não alcança: mudo do próprio aparelho, faixa do volume em dB
 // e volume por canal (headsets USB sem controle geral). Uso: osascript -l JavaScript mic.js [volume 0-100 | info | mute 0|1]
 //   sem argumento ou com número: imprime o maior volume dos canais (0-100), depois de ajustar; "missing value" se não houver.
-//   info: {"mute": 0|1|null, "minDb": n|null} - mudo do aparelho (null = não tem) e quanto o volume zero ainda deixa passar.
+//   info: {"dev": nome|null, "mute": 0|1|null, "minDb": n|null} - aparelho, mudo do aparelho (null = não tem) e quanto o volume zero ainda deixa passar.
 //   mute: liga/desliga o mudo do aparelho e imprime o mesmo que info.
 ObjC.import('CoreAudio');
 ObjC.import('Foundation');
@@ -49,7 +49,9 @@ function info(id, set) {
     var v = get(id, a, 16);   // dois doubles: mínimo e máximo
     return v ? new DataView(new Uint8Array(v).buffer).getFloat64(0, true) : null;
   }).filter(function (n) { return n !== null; });
+  var name = get(id, address('name', 'glob', 0), 256);   // nome do aparelho (bytes até o zero): o volume guardado é de cada um
   return JSON.stringify({
+    dev: name && name[0] ? String.fromCharCode.apply(null, name.slice(0, name.indexOf(0) < 0 ? name.length : name.indexOf(0))) : null,
     mute: states.length ? Math.min.apply(null, states) : null,
     minDb: mins.length ? Math.max.apply(null, mins) : null,
   });

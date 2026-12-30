@@ -23,41 +23,50 @@ export function macMic(run: Run, file: string, script: string): Mic {
     return v ?? parse(await channels());
   };
   const write = (v: number) => (perChannel ? channels(String(Math.round(v))) : run(['osascript', '-e', `set volume input volume ${Math.round(v)}`]));
-  const saved = (): number | null => { try { const v = Number(JSON.parse(fs.readFileSync(file, 'utf8')).volume); return Number.isFinite(v) && v > 0 && v <= 100 ? v : null; } catch { return null; } };
+  // o volume guardado é de cada aparelho de entrada (pelo nome): trocar de microfone não devolve o volume de outro. `volume` = o último, para quando o nome não é conhecido
+  type Saved = { volume?: unknown; devices?: Record<string, unknown> };
+  const stored = (): Saved => { try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return j && typeof j === 'object' ? j as Saved : {}; } catch { return {}; } };
+  const saved = (dev: string | null): number | null => {
+    const j = stored(), v = Number(dev !== null && j.devices ? (Object.hasOwn(j.devices, dev) ? j.devices[dev] : NaN) : j.volume);
+    return Number.isFinite(v) && v > 0 && v <= 100 ? v : null;
+  };
+  const save = (dev: string | null, v: number): void => fs.writeFileSync(file, JSON.stringify({ volume: v, ...(dev !== null || stored().devices ? { devices: { ...stored().devices, ...(dev !== null ? { [dev]: v } : {}) } } : {}) }));
   const NOCTL = 'este microfone não deixa o macOS ajustar o volume de entrada';
   const NOMUTE = 'este microfone não pode ser silenciado pelo macOS';
-  const device = async (...args: string[]): Promise<{ mute: number | null; minDb: number | null }> => {
+  const device = async (...args: string[]): Promise<{ mute: number | null; minDb: number | null; dev: string | null; failed?: boolean }> => {
     const [rc, o] = await channels(...(args.length ? args : ['info']));
-    try { const d = JSON.parse(o); if (rc === 0) return { mute: d.mute ?? null, minDb: d.minDb ?? null }; } catch { /* sem leitura */ }
-    return { mute: null, minDb: null };
+    try { const d = JSON.parse(o); if (rc === 0) return { mute: d.mute ?? null, minDb: d.minDb ?? null, dev: typeof d.dev === 'string' && d.dev ? d.dev : null }; } catch { /* sem leitura */ }
+    return { mute: null, minDb: null, dev: null, failed: true };
   };
   const zeroIsSilent = (d: { minDb: number | null }): boolean => d.minDb !== null && d.minDb <= MIC_SILENT_DB;   // sem saber a faixa, não promete silêncio
-  const restore = async (): Promise<[boolean, string]> => {   // volume zerado volta ao de antes
-    const back = saved(); await write(back ?? MIC_DEFAULT_VOL);
+  const restore = async (dev: string | null): Promise<[boolean, string]> => {   // volume zerado volta ao de antes
+    const back = saved(dev); await write(back ?? MIC_DEFAULT_VOL);
     const now = await read(); if (!now) return [false, NOCTL];
     return [true, back === null ? `microfone reativado em ${MIC_DEFAULT_VOL}% (o volume anterior não era conhecido)` : 'ok'];
   };
   return {
     async micMuted() {
-      const d = await device(); if (d.mute === 1) return true;
+      const d = await device(); if (d.failed) return null;
+      if (d.mute === 1) return true;
       const v = await read();
       if (v === null) return d.mute === null ? null : false;
       return v === 0 && (d.mute !== null || zeroIsSilent(d));   // zero que ainda capta não conta como mudo
     },
     async micSetMuted(muted) {
       const d = await device();
+      if (d.failed && (muted || (await read()) !== 0)) return [false, 'não consegui ler o estado do microfone'];   // sem saber o que o aparelho faz, silenciar não mexe no volume (e reativar só desfaz um zero)
       if (d.mute !== null) {   // 1º: o mudo do próprio aparelho (o volume não é tocado)
         if ((await device('mute', muted ? '1' : '0')).mute !== (muted ? 1 : 0)) return [false, 'o microfone não mudou de estado'];
-        return !muted && (await read()) === 0 ? restore() : [true, 'ok'];
+        return !muted && (await read()) === 0 ? restore(d.dev) : [true, 'ok'];
       }
       const v = await read(); if (v === null) return [false, NOCTL];
-      if (!muted) return v > 0 ? [true, 'ok'] : restore();
+      if (!muted) return v > 0 ? [true, 'ok'] : restore(d.dev);
       if (!zeroIsSilent(d)) {   // 3º: nem mudo nem silêncio no zero: não finge (e devolve o volume, se estava zerado)
-        if (v === 0) await restore();
+        if (v === 0 && d.minDb !== null) await restore(d.dev);   // só com a faixa lida (sabemos que o zero capta); sem leitura, silenciar nunca aumenta o volume
         return [false, NOMUTE];
       }
       if (v === 0) return [true, 'ok'];   // 2º: o zero é silêncio
-      try { fs.writeFileSync(file, JSON.stringify({ volume: v })); } catch { return [false, 'não consegui guardar o volume do microfone']; }   // sem guardar, não zera: o volume se perderia
+      try { save(d.dev, v); } catch { return [false, 'não consegui guardar o volume do microfone']; }   // sem guardar, não zera: o volume se perderia
       await write(0);
       return (await read()) === 0 ? [true, 'ok'] : [false, NOCTL];
     },

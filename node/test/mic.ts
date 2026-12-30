@@ -17,8 +17,8 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-mic-')), file = path.join(tmp, 'mic.json');
   console.log('== macOS (volume de entrada zerado)');
   let vol: string = '62', stuck = false, chan = 'missing value'; const sent: string[] = [];
-  let devMute: number | null = null, minDb: number | null = -96;
-  const osa: Run = async (c) => { if (c[1] === '-l') { if (c[4] === 'mute' && !stuck) devMute = Number(c[5]); if (c[4] === 'info' || c[4] === 'mute') return [0, JSON.stringify({ mute: devMute, minDb }), '']; if (c[4] !== undefined && !stuck) chan = c[4]; return [0, chan + '\n', '']; } const s = c[2]!; sent.push(s); const m = /^set volume input volume (\d+)$/.exec(s); if (m) { if (!stuck) vol = m[1]!; return [0, '', '']; } return [0, vol + '\n', '']; };
+  let devMute: number | null = null, minDb: number | null = -96, broken = false, dev: string | null = 'Mesa';
+  const osa: Run = async (c) => { if (c[1] === '-l') { if (c[4] === 'mute' && !stuck) devMute = Number(c[5]); if (c[4] === 'info' || c[4] === 'mute') return broken ? [1, '', 'falhou'] : [0, JSON.stringify({ dev, mute: devMute, minDb }), '']; if (c[4] !== undefined && !stuck) chan = c[4]; return [0, chan + '\n', '']; } const s = c[2]!; sent.push(s); const m = /^set volume input volume (\d+)$/.exec(s); if (m) { if (!stuck) vol = m[1]!; return [0, '', '']; } return [0, vol + '\n', '']; };
   const mac = macMic(osa, file, 'mic.js');
   check((await mac.micMuted()) === false, 'aberto lido');
   check((await mac.micSetMuted(true))[0] && vol === '0' && (await mac.micMuted()) === true, 'silencia zerando e confere');
@@ -39,6 +39,20 @@ async function main() {
   minDb = null; vol = '40'; check(!(await mac.micSetMuted(true))[0] && vol === '40', 'faixa desconhecida: não promete silêncio');
   minDb = -96;
   vol = '50'; stuck = true; check(!(await mac.micSetMuted(true))[0], 'o volume não mudou: erro (não confia no código de retorno)');
+
+  console.log('\n== macOS: leitura falha e volume por aparelho');
+  stuck = false; devMute = null; minDb = -96; fs.writeFileSync(file, JSON.stringify({ volume: 80 }));
+  broken = true; vol = '0'; let n = sent.length;
+  const bad = await mac.micSetMuted(true); check(!bad[0] && vol === '0' && !sent.slice(n).some((s) => s.startsWith('set volume')), 'info falhou: silenciar não mexe no volume (nem reabre o que estava zerado)', `${bad[1]} ${vol}`);
+  check((await mac.micMuted()) === null, 'info falhou: sem estado');
+  vol = '40'; n = sent.length; check(!(await mac.micSetMuted(false))[0] && !sent.slice(n).some((s) => s.startsWith('set volume')), 'info falhou: reativar um volume aberto não afirma nada');
+  vol = '0'; check((await mac.micSetMuted(false))[0] && vol === '80', 'info falhou: reativar ainda desfaz o zero');
+  broken = false; minDb = null; vol = '0'; n = sent.length; check(!(await mac.micSetMuted(true))[0] && vol === '0' && !sent.slice(n).some((s) => s.startsWith('set volume')), 'faixa não lida: silenciar não aumenta o volume', vol);
+  minDb = -96; fs.rmSync(file); dev = 'Mesa'; vol = '62'; await mac.micSetMuted(true); dev = 'Headset'; vol = '30'; await mac.micSetMuted(true);
+  dev = 'Mesa'; vol = '0'; await mac.micSetMuted(false); check(vol === '62', 'cada microfone volta ao próprio volume', vol);
+  dev = 'Headset'; vol = '0'; await mac.micSetMuted(false); check(vol === '30', 'inclusive o segundo', vol);
+  dev = 'Outro'; vol = '0'; const unk = await mac.micSetMuted(false); check(unk[0] && vol === String(MIC_DEFAULT_VOL) && unk[1].includes('75%'), 'microfone sem volume guardado não herda o de outro', vol);
+  dev = null; vol = '0'; await mac.micSetMuted(false); check(vol === '30', 'sem nome do aparelho: o último guardado', vol);
 
   console.log('\n== Linux (pactl / wpctl)');
   let muted = false, source = 'alsa_input.mic', pactl = true;
