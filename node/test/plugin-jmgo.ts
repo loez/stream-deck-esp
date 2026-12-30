@@ -81,7 +81,8 @@ const CODE_NONCE = '1A2B';
 let shownCode = '', pairedClient = '';
 const keys: number[] = [], sockets: tls.TLSSocket[] = [];
 const serverOpts = { cert: tv.cert, key: tv.key, requestCert: true, rejectUnauthorized: false };
-const pairingServer = tls.createServer(serverOpts, (s) => {
+// Como o JMGO real, não fecha a conexão depois de aceitar o código (allowHalfOpen: ignora o fim vindo do plugin)
+const pairingServer = tls.createServer({ ...serverOpts, allowHalfOpen: true }, (s) => {
   const client = s.getPeerCertificate().raw;
   const reply = (no: number, f: unknown[] = []) => s.write(P.frame([[1, 2], [2, 200], [no, f]]));
   s.on('error', () => {});

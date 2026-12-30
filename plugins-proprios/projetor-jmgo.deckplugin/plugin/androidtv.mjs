@@ -58,7 +58,7 @@ export function startPairing({ host, port = PAIRING_PORT, onWaitingCode, timeout
       if (m.has(11)) write(20, [[1, HEX], [3, 1]]);                                    // Option: entramos com o código
       else if (m.has(20)) write(30, [[1, HEX], [2, 1]]);                               // Configuration
       else if (m.has(31)) { waiting = true; onWaitingCode?.(); }
-      else if (m.has(41)) { paired = true; socket.end(); }                             // SecretAck
+      else if (m.has(41)) { paired = true; socket.destroy(); }                         // SecretAck: o JMGO não fecha do lado dele, então fechamos na hora
     }, () => socket.destroy()));
     socket.setTimeout(timeoutMs, () => { failure = 'rede'; socket.destroy(); });
     socket.on('error', (e) => { if (e.code && !waiting) failure = 'rede'; });
