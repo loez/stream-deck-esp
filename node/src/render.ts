@@ -355,13 +355,15 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
     if (up) { const gif = /\.gif$/i.test(b.image), art = toCanvas(gif ? fitInside(up, W, H) : pilFit(up, W, H, 'lanczos')); return top && !gif ? clearTop(art, bar) : art; }   // GIF: inteiro no botão (sem cortar)   // ImageOps.fit(.convert("RGB"), (W, H), LANCZOS)
   }
   const act: Action = b.action || ({} as Action); let icon: Raster | null = null, base: RGB | null = null;
-  if (act.type === 'plugin') {   // ícone enviado pelo plugin: ocupa a largura do botão (a faixa do nome da placa cobre a parte de baixo); cantos transparentes sobre fundo escuro
+  if (act.type === 'plugin') {   // ícone enviado pelo plugin: mantém a proporção dentro do botão (quadrado fica centrado; largo preenche janelas largas como o D200/N4); cantos transparentes sobre fundo escuro
     const out = createCanvas(W, H), o = out.getContext('2d');
     if (!under) { o.fillStyle = '#16161a'; o.fillRect(0, 0, W, H); }
     const r = hooks.pluginIcon?.(b);
-    const ps = Math.min(W, H);   // ícone do plugin: quadrado do tamanho do botão (a menor medida)
-    if (r) o.drawImage(toCanvas(pilResize(r, ps, ps, 'lanczos', true)), Math.trunc((W - ps) / 2), top ? H - ps : 0);   // título em cima: o ícone do plugin encosta embaixo
-    else { const g = glyphCanvas((c) => centerText(c, '...', 84)); o.drawImage(toCanvas(pilResize(toRaster(g), isz, isz, 'lanczos', true)), Math.trunc((W - isz) / 2), iy + oy); }
+    if (r) {
+      const k = Math.min(W / r.w, H / r.h), dw = Math.max(1, Math.round(r.w * k)), dh = Math.max(1, Math.round(r.h * k));
+      const y = top ? H - dh : named ? 0 : Math.trunc((H - dh) / 2);   // título em cima: encosta embaixo; embaixo: encosta em cima; sem título: centrado
+      o.drawImage(toCanvas(pilResize(r, dw, dh, 'lanczos', true)), Math.trunc((W - dw) / 2), y);
+    } else { const g = glyphCanvas((c) => centerText(c, '...', 84)); o.drawImage(toCanvas(pilResize(toRaster(g), isz, isz, 'lanczos', true)), Math.trunc((W - isz) / 2), iy + oy); }
     return out;
   }
   const see = under;
