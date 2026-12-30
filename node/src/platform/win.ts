@@ -10,7 +10,7 @@ import { runCmd } from '../exec.ts';
 import { runShellProcess } from './shell.ts';
 import { strip } from '../util.ts';
 import { keyName } from './types.ts';
-import type { AppInfo, Front, Key, NowPlaying, Platform, Result } from './types.ts';
+import type { AppInfo, BatteryInfo, Front, Key, NetCounters, NowPlaying, Platform, PlatformResources, Result } from './types.ts';
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 /** Valor de texto dentro de um script PowerShell (decodificado em tempo de execução). */
@@ -163,6 +163,18 @@ export function winShellArgs(command: string): string[] {
 }
 const killTree = (pid: number): void => { spawn('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true }).on('error', () => {}); };
 
+/** Interpreta a saída combinada (GPU=, NET=, BAT=) do PowerShell em win.resources(). */
+export function parseWinResources(text: string): PlatformResources {
+  let gpu: number | null = null, net: NetCounters | null | undefined, battery: BatteryInfo | null | undefined;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (l.startsWith('GPU=')) { const v = Number(l.slice(4)); if (Number.isFinite(v)) gpu = Math.min(100, Math.max(0, v)); }
+    else if (l.startsWith('NET=')) { const [r, t] = l.slice(4).split(',').map(Number); net = Number.isFinite(r) && Number.isFinite(t) ? { rx: r!, tx: t! } : null; }
+    else if (l.startsWith('BAT=')) { const [p, c] = l.slice(4).split(',').map(Number); battery = Number.isFinite(p) ? { percent: Math.min(100, Math.max(0, Math.round(p!))), charging: c === 1 } : null; }
+  }
+  return { gpu, ramUsed: null, ...(net !== undefined ? { net } : {}), ...(battery !== undefined ? { battery } : {}) };
+}
+
 const win: Platform = {
   id: 'win32', osName: 'Windows',
   runShell(command, o) { return runShellProcess(process.env.ComSpec || 'cmd.exe', winShellArgs(command), o, killTree, true); },
@@ -187,10 +199,16 @@ const win: Platform = {
     }
     return [false, 'tecla de mídia inválida'];
   },
-  async resources() {   // GPU: contadores de desempenho "GPU Engine" (qualquer fabricante, Windows 10 1709+): soma do motor 3D; RAM: genérico do Node
-    const [rc, o] = await ps(`$s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples | Measure-Object -Property CookedValue -Sum; [Console]::Out.WriteLine([int]$s.Sum)`, false, 8000);
-    const v = Number(o.trim());
-    return { gpu: rc === 0 && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : null, ramUsed: null };
+  async resources(want) {   // GPU (motor 3D), rede (Get-NetAdapterStatistics) e bateria (Win32_Battery) numa chamada PowerShell só; RAM: genérico do Node
+    const parts = [
+      `try { $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples | Measure-Object -Property CookedValue -Sum; [Console]::Out.WriteLine('GPU=' + [int]$s.Sum) } catch {}`,
+      ...(want?.net === false ? [] : [`try { $a = @(Get-NetAdapterStatistics -ErrorAction Stop); if ($a.Count) { $rx = ($a | Measure-Object -Property ReceivedBytes -Sum).Sum; $tx = ($a | Measure-Object -Property SentBytes -Sum).Sum; [Console]::Out.WriteLine("NET=$([long]$rx),$([long]$tx)") } } catch {}`]),
+      ...(want?.battery === false ? [] : [`try { $b = Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1; if ($b -and $null -ne $b.EstimatedChargeRemaining) { $ch = if ($b.BatteryStatus -in 6,7,8,9) { 1 } else { 0 }; [Console]::Out.WriteLine("BAT=$([int]$b.EstimatedChargeRemaining),$ch") } } catch {}`]),
+    ];
+    const [rc, o] = await ps(parts.join('; '), false, 8000);
+    if (rc !== 0 && !o.trim()) return { gpu: null, ramUsed: null, ...(want?.net === false ? {} : { net: null }), ...(want?.battery === false ? {} : { battery: null }) };
+    const parsed = parseWinResources(o);
+    return { ...parsed, ...(want?.net !== false && parsed.net === undefined ? { net: null } : {}), ...(want?.battery !== false && parsed.battery === undefined ? { battery: null } : {}) };
   },
   async volumeGet() { const [rc, o] = await ps(`${AUDIO} [Math]::Round([W.Vol]::Get() * 100)`, false, 8000); const v = Number(o.trim()); return rc === 0 && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null; },   // Core Audio (IAudioEndpointVolume), sem programas extras
   async volumeSet(pct) { const [rc] = await ps(`${AUDIO} [W.Vol]::Set(${(Math.max(0, Math.min(100, pct)) / 100).toFixed(2)})`, false, 8000); return rc === 0; },

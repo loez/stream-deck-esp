@@ -10,6 +10,10 @@ export type NowPlaying = { app: string; state: 'playing' | 'paused'; title: stri
 
 export type ShellOpts = { timeout: number; maxBytes: number };
 export type ShellResult = { code: number; out: string; err: string; timedOut: boolean };
+export type BatteryInfo = { percent: number; charging: boolean };
+export type NetCounters = { rx: number; tx: number };
+export type ResourceWant = { net?: boolean; battery?: boolean };
+export type PlatformResources = { gpu: number | null; ramUsed: number | null; net?: NetCounters | null; battery?: BatteryInfo | null };
 
 export interface Platform {
   /** "Executar comando": roda o texto do usuário no interpretador do sistema (mac/linux: shell de login; Windows: cmd.exe). */
@@ -39,8 +43,8 @@ export interface Platform {
   pickPath(kind: 'folder' | 'zip'): Promise<string>;
   /** Extrai um .zip em dest (lança se falhar). */
   unzip(zip: string, dest: string): void;
-  /** Leituras do sistema para o Monitor de Recursos: uso da GPU (0-100, null se não der para ler) e RAM em uso (bytes, null = usar o cálculo genérico do Node). */
-  resources(): Promise<{ gpu: number | null; ramUsed: number | null }>;
+  /** Leituras do sistema para o Monitor de Recursos: GPU (0-100), RAM em uso (bytes), contadores acumulados de rede (rx/tx) e bateria do computador. `want` evita consultar rede/bateria quando nenhum botão usa. */
+  resources(want?: ResourceWant): Promise<PlatformResources>;
   /** Controles deslizantes: volume geral do sistema (0-100; null se não deu para ler) e volume de um app (Mac: só Spotify/Music, que têm controle próprio; Linux/Windows: qualquer app que esteja tocando). */
   volumeStep?(delta: number): Promise<{ before: number; want: number; after: number } | null>;   // passo de volume numa chamada só (mac)
   volumeGet(): Promise<number | null>;

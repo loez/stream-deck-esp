@@ -19,7 +19,7 @@ Antes de criar um plugin, veja se o app já faz. **Funções nativas** (botões 
 | Abrir / fechar aplicativo, abrir site, atalho de teclado, digitar texto, mídia e volume | ações do sistema (multiplataforma) |
 | Ação múltipla (sequência, ao mesmo tempo, alternar, sorteio) | várias ações num botão |
 | Páginas, subpastas, troca automática de página pelo app em foco | navegação |
-| **Monitor de Recursos** (CPU, GPU, RAM; anel ou resumo em barras/linha) | números ao vivo do computador, atualiza sozinho |
+| **Monitor de Recursos** (CPU, GPU, RAM, disco, rede e bateria; anel, rede ou resumo em barras/linha) | números ao vivo do computador, atualiza sozinho |
 | **Controle deslizante** (volume do sistema, volume do Spotify/Apple Music, brilho, linha do tempo) | botão juntado arrastado com o dedo; [`CONTROLES-DESLIZANTES.md`](CONTROLES-DESLIZANTES.md) |
 | Imagem ou **GIF** próprio no botão | ícone/animação escolhidos pelo usuário |
 

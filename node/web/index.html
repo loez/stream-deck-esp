@@ -255,7 +255,7 @@ const slApps = () => {
 };
 const SL_AXIS = { auto: 'Automática (pelo formato do botão)', h: 'Horizontal (esquerda → direita)', v: 'Vertical (baixo → cima)' };
 const SL_KEYS = { left: '←', right: '→', up: '↑', down: '↓', 'shift+left': 'Shift + ←', 'shift+right': 'Shift + →', j: 'J', k: 'K', l: 'L', ',': ', (vírgula)', '.': '. (ponto)' };
-const RES = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', all: 'Resumo (CPU, GPU e RAM)' };
+const RES = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', disk: 'Disco', net: 'Rede (download / upload)', battery: 'Bateria', all: 'Resumo (CPU, GPU e RAM)' };
 const RES_LAYOUT = { auto: 'Automática (pelo formato do botão)', line: 'Em linha (três anéis lado a lado)', rows: 'Em barras (uma sobre a outra)' };
 const TYPES = Object.assign({ none: 'Nada' }, STEP_TYPES, { folder: 'Subpasta', multi: 'Várias ações em sequência', resources: 'Monitor de Recursos', slider: 'Controle deslizante', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT', widget: 'Relógio / Clima', plugin: 'Plugins de Terceiros' });
 const TYPES_HOLD = Object.assign({ none: 'Nada (segurar = tocar)' }, STEP_TYPES, { multi: 'Várias ações em sequência', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT' });
@@ -283,7 +283,7 @@ function derive(a) {   // nome padrão (igual ao do servidor, só para o rótulo
     case 'mqtt': return 'MQTT';
     case 'widget': return t(a.kind === 'weather' ? 'Clima' : a.kind === 'nowplaying' ? 'Tocando agora' : a.kind === 'notifications' ? 'Notificações' : 'Relógio');
     case 'slider': return t(({ volume: 'Volume', appvolume: 'Volume do app', brightness: 'Brilho', scrub: 'Linha do tempo' })[a.mode] || 'Controle');
-    case 'resources': return a.res === 'cpu' || a.res === 'gpu' || a.res === 'ram' ? a.res.toUpperCase() : t('Recursos');
+    case 'resources': return a.res === 'cpu' || a.res === 'gpu' || a.res === 'ram' ? a.res.toUpperCase() : t(a.res === 'disk' ? 'Disco' : a.res === 'net' ? 'Rede' : a.res === 'battery' ? 'Bateria' : 'Recursos');
     case 'media': return t(MEDIA[a.key] || 'Mídia');
     case 'multi': return t({ seq: 'Sequência', par: 'Várias ações', cycle: 'Alternar', random: 'Sorteio' }[a.mode || 'seq']);
     case 'page': return a.op === 'goto' ? pageName(+a.page) : t((OPNAME[a.op] || 'Página').split(' (')[0].replace('Ir para uma página', 'Página'));
