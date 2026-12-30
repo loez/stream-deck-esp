@@ -79,3 +79,16 @@ In "Multiple actions" with the **Toggle** mode, each step can have its own **tit
 
 - The state is what the app remembers, not a reading of the device or program being controlled: if it is switched some other way, the button shows the wrong one (one tap fixes it). For real state use the actions that read the system (mute, microphone mute, Home Assistant).
 - A failing step does not change the state. It goes back to the 1st step when the app restarts, when the steps are edited or on a copy of the button; moving the button takes the state along. Editing only the button title or color does not reset it.
+
+## Design decisions for these features, and why
+
+| Decision | Reason |
+|---|---|
+| Without "allow running commands", only ordinary folders and a list of document types open | Opening a program runs it. A list of what is allowed is safer than a list of what is not |
+| On macOS, a text file with execute permission, or any file with its own "Open with", needs the permission even if it looks like a document (on a USB stick or network disk this may affect all text files) | The system could open it in a program that runs it |
+| On Windows, a `\\server\...` path is not even looked at without the permission. **Limit:** a network drive mapped to a letter (e.g. `Z:`) is not recognized as network | Looking at the path already hands credentials to the server |
+| `win`/`super` is a new modifier; `cmd` behaves as before (Cmd on the Mac, Ctrl elsewhere) | No saved shortcut changes meaning. Ones recorded earlier with the Windows key must be recorded again |
+| The microphone only shows as muted when silence is guaranteed; otherwise the app says it cannot | Showing "muted" while the microphone picks up sound is a privacy risk |
+| A stopwatch with an "on hold" action keeps the action; to reset, pause and tap again within 2 s | Do not change what the person configured |
+| "Toggle" shows the step the **next tap** will run, and keeps the state only while the app is open | The key says what will happen; the app does not read the controlled device |
+| Pasting replaces the target entirely, after confirmation; what the target does not support is removed with a warning | Avoid a mixed button or something silently dropped |

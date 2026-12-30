@@ -79,3 +79,16 @@ Em "Várias ações" com o modo **Alternar**, cada passo pode ter seu **título*
 
 - O estado é a lembrança do app, não uma leitura do aparelho ou programa controlado: se a coisa for ligada por outro caminho, o botão fica trocado (um toque acerta). Para estado real, use as ações que leem o sistema (mudo, mudo do microfone, Home Assistant).
 - Um passo que falha não muda o estado. Volta ao 1º passo quando o app reinicia, quando os passos são editados ou numa cópia do botão; mover o botão leva o estado junto. Editar só o título ou a cor do botão não reinicia.
+
+## Decisões destes recursos e o motivo
+
+| Decisão | Motivo |
+|---|---|
+| Sem "permitir executar comandos", abrem só pastas comuns e uma lista de documentos | Abrir um programa é executá-lo. Uma lista do que pode é mais segura que uma lista do que não pode |
+| No macOS, texto com permissão de execução ou arquivo com "Abrir com" próprio pede a permissão, mesmo parecendo documento (em pendrive ou disco de rede, isso pode atingir todos os textos) | O sistema poderia abri-lo num programa que o executa |
+| No Windows, caminho `\\servidor\...` sem a permissão nem é consultado. **Limite:** uma unidade de rede mapeada com letra (ex.: `Z:`) não é reconhecida como rede | Consultar o caminho já entrega credenciais ao servidor |
+| `win`/`super` é um modificador novo; `cmd` continua como era (Cmd no Mac, Ctrl fora dele) | Nenhum atalho já salvo muda de significado. Os gravados antes com a tecla Windows precisam ser gravados de novo |
+| O microfone só aparece como mudo quando há silêncio garantido; senão o app avisa que não consegue | Mostrar "mudo" com o microfone captando é um risco de privacidade |
+| Cronômetro com ação "ao segurar" mantém a ação; para zerar, pause e toque de novo em até 2 s | Não mudar o que a pessoa configurou |
+| "Alternar" mostra o passo que o **próximo toque** vai executar e guarda o estado só enquanto o app está aberto | A tecla diz o que vai acontecer; o app não lê o estado do aparelho controlado |
+| Colar substitui o destino por inteiro, com confirmação; o que o destino não suporta é retirado com aviso | Evitar um botão misturado ou algo descartado em silêncio |
