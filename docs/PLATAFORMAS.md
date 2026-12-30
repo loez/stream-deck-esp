@@ -77,7 +77,7 @@ No modo "manter", os toques nas placas ESP também são **ignorados** com a tela
 
 O screensaver e o "apagar" não precisam de firmware novo; só o apagar automático ao perder o computador (acima) precisa.
 
-Exceção, na placa de 7" (JC1060P470C): com firmware **até o da 1.10.0**, a imagem de tela cheia pelo cabo pode demorar 20 s ou mais, com a tela cinza, sobretudo com fotos. [Grave o firmware](FIRMWARE.md) de uma versão posterior.
+Exceção, na placa de 7" (JC1060P470C): com firmware **até o da 1.10.0**, a imagem de tela cheia pelo cabo pode demorar 20 s ou mais, com a tela cinza, sobretudo com fotos. [Grave o firmware](FIRMWARE.md) da 1.11.0 ou posterior.
 
 ## Rodar e empacotar
 - Servidor sozinho: `node/iniciar.sh` (macOS/Linux) ou `node\iniciar.cmd` (Windows); ou `cd node && npm ci && npm start`.

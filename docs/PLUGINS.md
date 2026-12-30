@@ -15,6 +15,13 @@ Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar 
 | [Casa Inteligente (Tuya)](PLUGIN-CASA-INTELIGENTE.md) | Ar-condicionado, tomadas e TV por IR do Smart Life / Tuya Smart (não oficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/casa-inteligente-tuya.deckplugin` | **Não testado** com conta nem aparelhos reais; só testes automáticos com servidor falso | Sim: projeto próprio na Tuya Cloud |
 | [Projetor JMGO (Android TV)](PLUGIN-PROJETOR-JMGO.md) | Liga/desliga, volume e mudo pela rede local (não oficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/projetor-jmgo.deckplugin` | Projetor JMGO real, macOS; e testes automáticos | Não (pareamento pelo código na tela) |
 
+## Antes de usar os nossos
+- **Suas chaves são suas e ficam no seu computador.** Nenhum plugin traz chave, token ou conta nossa: você cria o seu aplicativo ou projeto no serviço. O que é salvo não entra no backup do app. **Desconectar** ou apagar o plugin é o jeito de retirar o acesso; retire também no site do serviço.
+- **Nenhum é oficial** nem revisado pelas marcas citadas. Os serviços mudam regras e limites sem avisar, e um plugin pode parar de funcionar.
+- **Spotify:** exige Premium e um Client ID seu (não o *client secret*). O aplicativo "Personal" vale para você e até cinco pessoas, para uso pessoal. O login vence em **180 dias** (renovar o token não estende o prazo); depois é entrar de novo ([documentação da Spotify](https://developer.spotify.com/documentation/web-api/concepts/refresh-tokens), lida em 30/12/2026).
+- **Tuya:** o plano gratuito tem cota de chamadas e proíbe uso comercial; acabada a cota, os botões param até ela voltar ([detalhes](PLUGIN-CASA-INTELIGENTE.md#antes-de-começar-termos-e-limites)).
+- **Projetor JMGO:** usa o protocolo do controle do Android TV, sem especificação oficial para programas de terceiros.
+
 ## Da comunidade
 
 | Plugin | O que faz | Autor | Endereço para instalar | Sistemas e aparelhos testados | Precisa de conta ou chave |

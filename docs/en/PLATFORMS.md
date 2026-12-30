@@ -77,7 +77,7 @@ In "keep" mode, taps on ESP boards are also **ignored** while locked (the board 
 
 Neither the screensaver nor "turn off" needs new firmware; only the automatic turn-off on losing the computer (above) does.
 
-One exception, on the 7" board (JC1060P470C): with firmware **up to the 1.10.0 one**, the full-screen image over the cable can take 20 s or more, showing a grey screen, especially with photos. [Flash the firmware](FIRMWARE.md) of a later version.
+One exception, on the 7" board (JC1060P470C): with firmware **up to the 1.10.0 one**, the full-screen image over the cable can take 20 s or more, showing a grey screen, especially with photos. [Flash the firmware](FIRMWARE.md) of 1.11.0 or later.
 
 ## Running and packaging
 - Server alone: `node/iniciar.sh` (macOS/Linux) or `node\iniciar.cmd` (Windows); or `cd node && npm ci && npm start`.
