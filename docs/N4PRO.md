@@ -32,7 +32,7 @@ Suporte ao N4 Pro (USB `5548:1021`; `1023` e `1008` também são reconhecidos, s
 Os knobs também podem [executar um comando](COMANDOS.md) ao girar (`%d` = passos girados).
 
 ## Página de configuração
-Escolha **N4 Pro** no alto (o seletor aparece quando o N4 já foi visto). Arraste uma ação para uma tecla, um trecho, um knob ou uma seta de deslizar; a lista mostra só o que o controle selecionado aceita ("Ver todas" desfaz o filtro). Solta no knob, a ação que gira vai para o giro e as outras para o aperto. Dá para arrastar uma imagem para uma tecla, um trecho ou um knob.
+Escolha **N4 Pro** no alto ([quando o seletor aparece](INSTALAR.md#seletor-de-aparelhos)). Arraste uma ação para uma tecla, um trecho, um knob ou uma seta de deslizar; a lista mostra só o que o controle selecionado aceita ("Ver todas" desfaz o filtro). Solta no knob, a ação que gira vai para o giro e as outras para o aperto. Dá para arrastar uma imagem para uma tecla, um trecho ou um knob.
 
 Páginas, subpastas, barra fixa (a linha de baixo, 5 teclas), perfis, backup e vínculo de apps funcionam como na placa, separados dos dela. Não há juntar botões, modo autônomo nem pareamento. Em **Configurações > Aparelho e tela** ficam: ligar ou desligar o uso do N4, brilho das telas (padrão 80%) e dos LEDs (60%), apagar a tela após um tempo sem uso (10 minutos; pode ser "nunca"), fonte do título e barra fixa.
 

@@ -32,7 +32,7 @@ Support for the N4 Pro (USB `5548:1021`; `1023` and `1008` are also recognized, 
 Knobs can also [run a command](COMMANDS.md) when turned (`%d` = steps turned).
 
 ## Configuration page
-Pick **N4 Pro** at the top (the switcher appears once the N4 has been seen). Drag an action onto a key, a segment, a knob or a swipe arrow; the list only shows what the selected control accepts ("Show all" removes the filter). Dropped on a knob, a turning action goes to the turn and the others to the press. You can drag an image onto a key, a segment or a knob.
+Pick **N4 Pro** at the top ([when the switcher shows up](INSTALL.md#device-switcher)). Drag an action onto a key, a segment, a knob or a swipe arrow; the list only shows what the selected control accepts ("Show all" removes the filter). Dropped on a knob, a turning action goes to the turn and the others to the press. You can drag an image onto a key, a segment or a knob.
 
 Pages, subfolders, the fixed bar (bottom row, 5 keys), profiles, backup and app linking work as on the board, kept separate from it. There is no button merging, standalone mode or pairing. **Settings > Device and screen** holds: turn N4 support on or off, screen brightness (default 80%) and LED brightness (60%), turn the screen off after an idle time (10 minutes; can be "never"), title font and fixed bar.
 

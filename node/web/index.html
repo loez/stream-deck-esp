@@ -179,10 +179,12 @@
       <button class="iconbtn" id="gearbtn" title="Configurações"><span id="gearic"></span></button>
       <div class="pop" id="statusmenu" hidden>
         <div class="row"><small id="boardinfo"></small></div>
+        <div class="row" id="espadd" hidden><button id="espadd_b" data-i18n>Parear placa ESP</button></div>
         <div class="row"><button id="pairbtn" data-i18n title="Abre uma janela de 90 s em que a placa recebe a chave de acesso (uma vez)">Parear placa</button>
         <button id="revoke" class="danger" data-i18n title="Gera uma nova chave: a placa perde o acesso até ser pareada de novo">Revogar acesso</button></div>
       </div>
     </header>
+    <div class="nodev" id="nodev" hidden><span data-i18n>Nenhum aparelho encontrado. Conecte um N4 Pro ou um Ulanzi D200 pelo USB, ou ligue a placa ESP (com o firmware já gravado) e faça o pareamento. Você já pode ir montando os botões.</span> <button type="button" id="nodev_pair" data-i18n>Parear placa</button></div>
     <div class="pages" id="tabs"></div>
     <div class="pop" id="pagemenu" hidden></div>
     <div class="pop" id="newmenu" hidden></div>

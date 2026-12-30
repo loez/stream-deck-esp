@@ -58,6 +58,13 @@ const DEFAULT_CONTROLS: { slot: number; name: string; action: NonNullable<Button
   { slot: CTL.dialPress + 3, name: 'Início', action: { type: 'page', op: 'home' } },
 ];
 
+/** Este slot está como veio de fábrica (a ação padrão do knob, sem nome nem aparência escolhidos pelo usuário)? */
+export function isFactoryControl(slot: number, b: Button): boolean {
+  const d = DEFAULT_CONTROLS.find((c) => c.slot === slot);
+  if (!d || !b.action || b.alt || b.car || b.image || b.color || b.bg || (b.label && b.label !== d.name && b.label !== EN[d.name])) return false;
+  return Object.keys(b.action).length === Object.keys(d.action).length && Object.entries(d.action).every(([k, v]) => b.action![k] === v);
+}
+
 /** O nome é o que veio de fábrica e a ação nova faz outra coisa: o nome antigo não vale mais (nome escolhido pelo usuário fica). */
 export function staleDefaultName(slot: number, old: Button, next: Button['action']): boolean {
   const d = DEFAULT_CONTROLS.find((c) => c.slot === slot);
