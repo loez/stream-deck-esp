@@ -52,7 +52,7 @@ class D200Driver implements D200Device {
   private needFull = true;
   private light: number;
   private asleep = false;
-  private wideSeq = 0;   // o D200H apaga a janela larga quando recebe de novo o mesmo nome de imagem
+  private sendSeq = 0;   // o D200H deixa vazia a imagem (tecla ou janela larga) cujo nome ele já recebeu antes
   private lastZip = 0;
   private lastTick = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -148,17 +148,19 @@ class D200Driver implements D200Device {
     if (!full && !changed.length) return;
     if (!partial || changed.filter((i) => i !== D200_WIDE).length > (this.o.partialMax ?? 6)) full = true;
     const sent = this.tiles.slice();   // o que este envio leva (setImage durante a escrita fica para o próximo)
-    const pick = (i: number): [number, P.Encoded] => [i, sent[i]!];
+    const seq = ++this.sendSeq;   // um número por envio: imagens iguais no mesmo ZIP continuam sendo um arquivo só
+    const fresh = (e: P.Encoded): P.Encoded => ({ ...e, name: e.name.replace(/\.(\w+)$/, `-${seq}.$1`) });
+    const pick = (i: number): [number, P.Encoded] => [i, fresh(sent[i]!)];
     const keys = (full ? sent.map((_, i) => i) : changed).filter((i) => i !== D200_WIDE);
     let list: [number, P.Encoded][] = [...keys, D200_WIDE].map(pick);
     if (!partial) {   // sem parcial não há como dividir: baixa a qualidade até caber
       for (const q of P.JPEG_STEPS) {
         if (D200Driver.cost(list) <= limit) break;
-        list = list.map(([i]) => [i, P.encodeTile(i, sent[i]!.rgba, 'jpeg', this.o.maxImageBytes, q)]);
+        list = list.map(([i]) => [i, fresh(P.encodeTile(i, sent[i]!.rgba, 'jpeg', this.o.maxImageBytes, q))]);
       }
       if (!(await this.sendZip(P.CMD.page, list))) return;
     } else {
-      const [, w] = pick(D200_WIDE), wide: [number, P.Encoded] = [D200_WIDE, { ...w, name: w.name.replace(/\.(\w+)$/, `-${++this.wideSeq}.$1`) }];   // vai em todo ZIP
+      const wide = pick(D200_WIDE);   // vai em todo ZIP
       let group: [number, P.Encoded][] = [wide], cmd: typeof P.CMD.page | typeof P.CMD.partial = full ? P.CMD.page : P.CMD.partial;
       for (const i of keys) {
         if (group.length > 1 && D200Driver.cost([...group, pick(i)]) > limit) {

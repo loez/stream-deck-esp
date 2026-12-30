@@ -25,7 +25,7 @@ Em "Ao tocar", segurar manda ao plugin um toque completo: o "segurar" próprio d
 - **MiraBox N4 Pro:** teclas e trechos da faixa (não em knobs). A faixa não tem "segurar": um carrossel "Ao segurar" movido para ela passa a trocar ao tocar.
 - **Ulanzi D200:** teclas, janela larga e barra fixa.
 
-Testado em aparelho só no MiraBox N4 Pro (macOS), pelo autor do projeto; na placa ESP e no D200, só em testes automáticos.
+Testado em aparelho pelo autor do projeto, no macOS: MiraBox N4 Pro, Ulanzi D200H e a placa ESP32-P4 de 7".
 
 ## Segurança das configurações de plugin
 - Trocar, mover, reordenar ou salvar a página não altera as configurações de nenhum item.
