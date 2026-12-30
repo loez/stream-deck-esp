@@ -4,7 +4,7 @@
 
 > **Security warning.** The command runs on your computer, with your permissions, with no window and no prompt. Turn it on only if you know the commands on all your buttons, and do not import a backup with commands you do not understand. The command text is included in backups, **even in the one without secrets**: do not type passwords in a command (use a script) and check before sharing.
 
-It is **off** by default. Turn it on in Settings > Board and screen > "allow running commands". The permission stays on this computer only: it is not part of backups or profiles and only the machine itself can change it. While off, a tap (and also hold, sequence, knob and the test button) shows an error and nothing runs.
+It is **off** by default. Turn it on in Settings > Board and screen > "allow running commands". The permission stays on this computer only: it is not part of backups or profiles and only the machine itself can change it. While off, a tap (and also hold, sequence, knob and the test button) shows an error and nothing runs. The same permission covers [opening programs and scripts](#open-file-or-folder-action).
 
 | Field | What it does |
 | --- | --- |
@@ -20,6 +20,22 @@ It is **off** by default. Turn it on in Settings > Board and screen > "allow run
 - **Sequence:** the step waits for the command to finish; it has no "release" or key text.
 - **Limits:** the tap waits 1.2 s and the command keeps running; after 10 minutes it is stopped (noted in the log and, if enabled, on the key); at most 4 at once; up to 256 KB of output is kept.
 - A board in **standalone mode** never runs commands.
+
+## "Open file or folder" action
+
+Opens the item with the computer's default program, like a double click. Pick it with the "Choose file…" / "Choose folder…" buttons or paste the full path (or one starting with `~/`). On Linux without `zenity`/`kdialog` you can only paste it. It works on every device, and also as a hold action, in sequences and on the sides of a knob rotation.
+
+**When it needs "allow running commands".** Opening a program means running it, so without the permission only these open:
+
+- ordinary folders (on macOS, packages such as `.app`, `.workflow` or `.prefPane` count as programs);
+- documents in these formats: txt, md, log, csv, tsv, pdf, rtf, docx, xlsx, pptx, odt, ods, odp, png, jpg, jpeg, gif, bmp, webp, tif, tiff, heic, mp3, wav, flac, aac, ogg, m4a, mp4, m4v, mov, mkv, webm and avi.
+
+Everything else needs the permission: programs, scripts, shortcuts (`.lnk`, `.url`, `.desktop`), installers, archives, `html`/`svg`, legacy or macro-enabled Office files, files without an extension, Finder aliases and, on Windows, network paths (`\\server\...`). The check happens on every press, on the real file (symbolic links are followed).
+
+- The path goes straight to the system (`open`, `xdg-open`, `ShellExecute`), with no shell: spaces and special characters need no quoting and are not interpreted. You cannot pass arguments (use "Run command" for that).
+- "Open" does what the system would do: on Windows a `.ps1` opens in the editor, and on Linux a script or AppImage usually is not executed. To run something, use "Run command" or "Open an application".
+- **Backup:** the path is stored in the file (it may contain your user name). On import these actions are listed with the commands and removed unless you confirm. The path must exist on the computer that imported it.
+- A board in standalone mode opens nothing.
 
 ---
 The idea follows the "Run Command" action of [OpenDeck](https://github.com/nekename/OpenDeck) (GPL-3.0). None of its code was copied.

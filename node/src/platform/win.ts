@@ -26,12 +26,27 @@ const res = ([rc, o, e]: [number, string, string], okMsg = 'ok'): Result => [rc 
 // ---------- atalhos (SendKeys) ----------
 const SPECIAL: Record<string, string> = { enter: '{ENTER}', tab: '{TAB}', space: ' ', backspace: '{BACKSPACE}', escape: '{ESC}', delete: '{DELETE}', left: '{LEFT}', right: '{RIGHT}', down: '{DOWN}', up: '{UP}',
   home: '{HOME}', end: '{END}', pageup: '{PGUP}', pagedown: '{PGDN}' };
-/** Texto do SendKeys para um atalho: ^ Ctrl, % Alt, + Shift ("command" vira Ctrl: o Windows não tem Cmd). */
+/** Texto do SendKeys para um atalho: ^ Ctrl, % Alt, + Shift ("command" vira Ctrl: o Windows não tem Cmd). A tecla Windows não existe no SendKeys: ver winKeyScript. */
 export function sendKeysString(mods: string[], key: Key): string {
   const m = new Set(mods.map((x) => (x === 'command' ? 'control' : x)));
   const k = keyName(key);
   const body = SPECIAL[k] ?? (/^f([1-9]|1[0-2])$/.test(k) ? `{${k.toUpperCase()}}` : '+^%~(){}[]'.includes(k) ? `{${k}}` : k);
   return (m.has('control') ? '^' : '') + (m.has('option') ? '%' : '') + (m.has('shift') ? '+' : '') + body;
+}
+// Atalhos com a tecla Windows: o SendKeys não a tem, então as teclas são apertadas e soltas uma a uma (keybd_event, como nas teclas de mídia).
+const WVK: Record<string, number> = { enter: 0x0d, tab: 0x09, space: 0x20, backspace: 0x08, escape: 0x1b, delete: 0x2e, left: 0x25, up: 0x26, right: 0x27, down: 0x28, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22 };
+const WEXT = new Set([0x5b, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2e]);   // teclas "estendidas" (sem a marca, as setas virariam as do teclado numérico)
+/** Script PowerShell de um atalho com a tecla Windows ('' = tecla sem código). Pontuação: VkKeyScanW acha a tecla no layout em uso. */
+export function winKeyScript(mods: string[], key: Key): string {
+  const k = keyName(key), m = new Set(mods.map((x) => (x === 'command' ? 'control' : x)));
+  const f = /^f([1-9]|1[0-2])$/.exec(k)?.[1];
+  const vk = WVK[k] ?? (f ? 0x6f + Number(f) : /^[a-z0-9]$/.test(k) ? k.toUpperCase().charCodeAt(0) : null);
+  if (vk === null && k.length !== 1) return '';
+  const held = [0x5b, ...(m.has('control') ? [0x11] : []), ...(m.has('option') ? [0x12] : []), ...(m.has('shift') ? [0x10] : [])];
+  const ev = (code: number | string, up: boolean, ext: boolean) => `[W.K]::keybd_event(${code}, 0, ${(ext ? 1 : 0) | (up ? 2 : 0)}, 0)`;
+  const main = vk ?? '$vk';
+  return [KEYBD, ...(vk === null ? [`$s = [W.K]::VkKeyScanW([char]${k.charCodeAt(0)}); if ($s -eq -1) { throw 'tecla sem código neste layout' }; $vk = [byte]($s -band 255);`] : []),
+    [...held.map((c) => ev(c, false, WEXT.has(c))), ev(main, false, vk !== null && WEXT.has(vk)), 'Start-Sleep -Milliseconds 30', ev(main, true, vk !== null && WEXT.has(vk)), ...[...held].reverse().map((c) => ev(c, true, WEXT.has(c)))].join('; ')].join(' ');
 }
 // Volume geral do Windows pela API Core Audio (COM) em C# compilado na hora pelo PowerShell: W.Vol.Get() devolve 0-1, W.Vol.Set(x) define.
 const winApp = (app: string): string => app.toLowerCase().replace(/[^a-z0-9 ._-]/g, '');   // vai entre aspas simples no PowerShell: só caracteres seguros
@@ -109,7 +124,7 @@ const FORMS = "Add-Type -AssemblyName System.Windows.Forms;";
 
 // ---------- teclas de mídia (keybd_event) ----------
 const VK: Record<string, number> = { mute: 0xAD, voldown: 0xAE, volup: 0xAF, next: 0xB0, prev: 0xB1, playpause: 0xB3 };
-const KEYBD = "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte b, byte s, int f, int e);' -Name K -Namespace W;";
+const KEYBD = "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte b, byte s, int f, int e); [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)] public static extern short VkKeyScanW(char c);' -Name K -Namespace W;";
 
 // ---------- app em foco: um PowerShell fica rodando e imprime o app da frente a cada 0,6 s (abrir um por consulta custaria ~300 ms de CPU cada) ----------
 export const FRONT_PS = `Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);' -Name F -Namespace W;
@@ -154,6 +169,9 @@ function lnkTargets(): Promise<Map<string, string>> {
 }
 const exeOf = async (p: string): Promise<string> => /\.lnk$/i.test(p) ? (await lnkTargets()).get(p) ?? '' : p;
 
+/** "Duplo clique" num arquivo ou pasta (ShellExecute). O Start-Process trataria [ ] como curinga; o caminho entra por base64. A pasta do item é a pasta de trabalho. */
+export const openPathScript = (p: string): string => `$i = New-Object System.Diagnostics.ProcessStartInfo; $i.FileName = ${psStr(p)}; $i.UseShellExecute = $true; $d = [IO.Path]::GetDirectoryName($i.FileName); if ($d) { $i.WorkingDirectory = $d }; [void][System.Diagnostics.Process]::Start($i)`;
+
 /** Argumentos do cmd.exe para o texto do usuário. `/s /c "…"` entrega o texto como foi digitado (aspas, &&, |, %VAR%); um .ps1 no começo vira chamada ao PowerShell
  *  (no cmd ele só abriria no editor). .bat e .cmd o cmd já executa. O chcp deixa a saída em UTF-8. Precisa de windowsVerbatimArguments. */
 export function winShellArgs(command: string): string[] {
@@ -197,7 +215,11 @@ const win: Platform = {
     return res(await ps(`$t = ${psStr(target)}; if ($t -like '*.lnk') { $c = (New-Object -ComObject WScript.Shell).CreateShortcut($t); $t = $c.TargetPath; if ([IO.Path]::GetFileName($t) -ieq 'Update.exe' -and $c.Arguments -match '--processStart(?:AndWait)?[ =]+"?([^"\\/]+?\.exe)') { $t = $Matches[1] } }; $n = [IO.Path]::GetFileNameWithoutExtension($t); $p = @(Get-Process -Name $n -ErrorAction SilentlyContinue); if ($p.Count) { $p | ForEach-Object { [void]$_.CloseMainWindow() }; 'fechado' } else { 'nao estava aberto' }`));
   },
   async openUrl(u) { return res(await ps(`Start-Process -FilePath (${psStr(u)})`)); },
-  async hotkey(mods, key) { return res(await ps(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait(${psStr(sendKeysString(mods, key))})`, true)); },
+  async hotkey(mods, key) {
+    if (mods.includes('super')) { const s = winKeyScript(mods, key); return s ? res(await ps(s)) : [false, 'tecla sem código no Windows']; }
+    return res(await ps(`${FORMS} [System.Windows.Forms.SendKeys]::SendWait(${psStr(sendKeysString(mods, key))})`, true));
+  },
+  async openPath(p) { return res(await ps(openPathScript(p))); },
   async typeText(t, enter) {   // cola (Ctrl+V): acentos e emojis funcionam; a área de transferência (só texto) é restaurada
     return res(await ps(`${FORMS} $old = Get-Clipboard -Raw -ErrorAction SilentlyContinue; Set-Clipboard -Value (${psStr(t)}); [System.Windows.Forms.SendKeys]::SendWait('^v');${enter ? " Start-Sleep -Milliseconds 150; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}');" : ''} Start-Sleep -Milliseconds 300; if ($old) { Set-Clipboard -Value $old } else { [System.Windows.Forms.Clipboard]::Clear() }`, true));
   },
@@ -245,11 +267,12 @@ const win: Platform = {
     return rc === 0 && fs.existsSync(out);
   },
   async pickPath(kind) {
-    const dlg = kind === 'zip'
-      ? `$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Plugin (*.zip)|*.zip'; $d.Title = 'Escolha o plugin (.zip)'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }`
-      : `$d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Escolha a pasta do plugin'; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }`;
+    const file = (filter: string, title: string) => `$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = '${filter}'; $d.Title = '${title}'; $d.DereferenceLinks = $false; if ($d.ShowDialog() -eq 'OK') { $d.FileName }`;
+    const folder = (title: string) => `$d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '${title}'; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }`;
+    const dlg = kind === 'zip' ? `$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Plugin (*.zip)|*.zip'; $d.Title = 'Escolha o plugin (.zip)'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }`
+      : kind === 'file' ? file('*.*|*.*', 'Escolha o arquivo a abrir') : folder(kind === 'dir' ? 'Escolha a pasta a abrir' : 'Escolha a pasta do plugin');
     const [rc, o] = await ps(`${FORMS} ${dlg}`, true, 300_000);
-    return rc === 0 ? o.trim().replace(/[\\/]$/, '') : '';
+    return rc === 0 ? o.trim().replace(/(?<=[^:\\/])[\\/]$/, '') : '';   // "C:\\" fica: "C:" seria outro caminho
   },
   unzip: unzipTo,   // JS puro: não depende de tar/PowerShell
   transient: new Set(['searchhost.exe', 'startmenuexperiencehost.exe', 'shellexperiencehost.exe', 'lockapp.exe', 'taskmgr.exe', 'snippingtool.exe', 'screenclippinghost.exe']),

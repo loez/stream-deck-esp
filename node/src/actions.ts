@@ -15,6 +15,7 @@ import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
 import { notifPress, openHistory } from './notify.ts';
 import { pyBool, pyInt, pyStr, slice, sleep, strip } from './util.ts';
 import { runCommandAction, commandsAllowed, DISABLED, COMMAND_MAX, FILE_MAX } from './command.ts';
+import { openSaved, needsPermission, OPEN_DISABLED, PATH_MAX } from './openpath.ts';
 
 export type Result = [boolean, string];
 export type Ctx = { store: Store; btn?: [number, number]; onRelease?: (up: () => void) => void; wait?: boolean };   // onRelease: a tecla tem soltar de verdade; wait: passo de sequência
@@ -27,7 +28,8 @@ export class ValueError extends Error {}
 export { cleanEnv, runCmd, axError } from './exec.ts';
 
 // ---------- atalhos ----------
-export const MODS: Record<string, string> = { cmd: 'command', command: 'command', ctrl: 'control', control: 'control', alt: 'option', opt: 'option', option: 'option', shift: 'shift' };
+// "win"/"super" = a tecla Windows/Super de verdade. "cmd" continua como sempre: Cmd no macOS e Ctrl no Windows/Linux (atalhos já salvos não mudam de significado).
+export const MODS: Record<string, string> = { cmd: 'command', command: 'command', ctrl: 'control', control: 'control', alt: 'option', opt: 'option', option: 'option', shift: 'shift', win: 'super', super: 'super' };
 export const KEYCODES: Record<string, number> = { return: 36, enter: 36, tab: 48, space: 49, delete: 51, backspace: 51, esc: 53, escape: 53, forwarddelete: 117, left: 123, right: 124, down: 125, up: 126,
   home: 115, end: 119, pageup: 116, pagedown: 121, f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111 };
 type Key = ['code', number] | ['char', string];
@@ -72,6 +74,8 @@ export const ACTIONS: Record<string, ActionFn> = {
   },
   /** Comando do usuário no interpretador do sistema (command.ts). Só roda com a permissão ligada nas configurações. */
   async command(a, ctx) { return runCommandAction(a, ctx); },
+  /** Abre um arquivo ou pasta com o programa padrão (openpath.ts). Programas e scripts só com a permissão de "Executar comando". */
+  async open(a) { return openSaved(String(a.path ?? '')); },
   async url(a) {
     let u = strip(String(a.url ?? ''));
     if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) { if (u.includes('.') && !u.includes(' ')) u = 'https://' + u; else return [false, 'endereço inválido']; }
@@ -100,6 +104,7 @@ export const ACTIONS: Record<string, ActionFn> = {
     const steps: Action[] = a.steps || [], mode = a.mode ?? 'seq', n = steps.length;
     if (!n) return [false, 'sequência vazia'];
     if (!commandsAllowed() && steps.some((s) => s.type === 'command')) return [false, DISABLED];   // nada da sequência roda pela metade
+    if (!commandsAllowed() && steps.some((s) => s.type === 'open' && needsPermission(String(s.path ?? '')))) return [false, OPEN_DISABLED];
     if (mode === 'par') {
       const results: (Result | null)[] = Array(n).fill(null);
       const all = Promise.all(steps.map(async (s, k) => { results[k] = await execStep(s, ctx); }));
@@ -223,6 +228,13 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (!out.down) throw new ValueError('digite o comando');
     const file = text(A.file, FILE_MAX); if (file) out.file = file;
     if (!nested) { const up = text(A.up, COMMAND_MAX); if (up) out.up = up; if (pyBool(A.show)) out.show = true; }   // passo de sequência: sem "soltar" nem texto na tecla
+  } else if (t === 'open') {
+    const p = strip(pyStr(A.path ?? '')).replace(/^"(.*)"$/, '$1');   // o "Copiar como caminho" do Windows vem entre aspas
+    if (!p) throw new ValueError('escolha o arquivo ou a pasta');
+    if (p.length > PATH_MAX) throw new ValueError('caminho longo demais');
+    if (/[\x00-\x1f]/.test(p)) throw new ValueError('o caminho precisa estar numa linha só');
+    if (!/^([\\/]|[a-zA-Z]:[\\/]|~($|[\\/]))/.test(p)) throw new ValueError('use o caminho completo do arquivo ou da pasta');   // aceita o formato dos 3 sistemas: o backup viaja
+    out.path = p;
   } else if (t === 'url') {
     out.url = slice(strip(pyStr('url' in A ? A.url : '')), 0, 500);
     if (!out.url) throw new ValueError('digite o endereço do site');
@@ -295,7 +307,7 @@ export async function runAction(store: Store, pid: number, i: number, hold = fal
   const r = await execStep(act, { store, btn: [pid, i], ...(onRelease ? { onRelease } : {}) }); hooks.stateKick?.(); return r;
 }
 
-const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
+const TOAST_OK: Record<string, string> = { webhook: 'enviado', homeassistant: 'enviado', mqtt: 'publicado', quitapp: 'fechado', app: 'aberto', open: 'aberto', url: 'aberto', text: 'digitado', hotkey: 'enviado', media: 'enviado', multi: 'iniciado' };
 /** Texto curto que a placa mostra na faixa de baixo depois do toque. */
 export function toastFor(store: Store, pid: number, i: number, ok: boolean, msg: string): string {
   const b = store.view(pid, i), name = slice(effectiveLabel(b!, (id) => store.getPage(id)?.name).split(/\s+/).filter(Boolean).join(' '), 0, 22), t = b?.action?.type ?? '';

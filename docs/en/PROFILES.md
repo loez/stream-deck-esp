@@ -21,7 +21,7 @@ A **profile** is a set of pages with its own grid (columns, rows, font). Each **
 ## Backup and import
 - The background (image, GIF or video) belongs to the profile: "All pages" means the pages of the profile in use. Backups include the backgrounds.
 - [Per-button background](LARGE-SCREEN.md#button-background) images are included in backups too.
-- The text of [Run command](COMMANDS.md) actions is included in backups, **even without secrets**. On import, the page lists the commands and removes them unless you confirm.
+- The text of [Run command](COMMANDS.md) actions and the path of "Open file or folder" actions are included in backups, **even without secrets**. On import, the page lists these actions and removes them unless you confirm.
 - **Export** saves only the profile in use (buttons, pages, images and grid) and records which profile and which screen it came from. Other profiles, plugins and standalone mode are not included.
 - **Import** fits the backup to the connected board's grid with the same rule as profiles: what fits stays where it is, the rest is repositioned in order. If it **does not fit**, the import is **refused** (nothing changes) and the page lists which pages did not fit and how many buttons they have; import again with the original-size board connected.
 - A backup with a [carousel](CAROUSEL.md) is exported as version 2, which older app versions reject.

@@ -22,9 +22,12 @@ Nenhum outro arquivo chama `open`, `osascript`, `xdotool` etc.: tudo passa por `
 | Anúncio mDNS para a placa | `dns-sd` (no app) | `bonjour-service` (JS, no servidor) | `bonjour-service` (JS, no servidor) |
 | Monitor de recursos: GPU, rede e bateria do computador (CPU, RAM e disco vêm do Node) | `ioreg`, `netstat`, `pmset` | contadores do Windows, `Get-NetAdapterStatistics`, `Win32_Battery` (PowerShell) | `nvidia-smi` ou `/sys/class/drm` (AMD), `/proc/net/dev`, `/sys/class/power_supply` |
 | Bateria, brilho e apagar a tela **da placa** | igual | igual | igual |
+| [Abrir arquivo ou pasta](COMANDOS.md#ação-abrir-arquivo-ou-pasta) | `open` | `ShellExecute` (PowerShell) | `xdg-open` |
 | [Executar comando](COMANDOS.md) | shell de login (`-lc`) | `cmd.exe` (`.ps1` pelo PowerShell) | shell de login (`-lc`) |
 
 **"Cmd" vira Ctrl** fora do Mac (`cmd+c` copia nos três). `option` vira Alt.
+
+**Tecla Windows / Super** (Windows e Linux): é o modificador `win` (ou `super`), diferente de `cmd`; `win+d` envia Win+D. Como o sistema costuma tomar esses atalhos antes de chegarem à página, aperte só a outra tecla e marque "com a tecla Windows" (ou "Super"). Atalhos gravados com essa tecla em versões anteriores ficaram salvos como `cmd` e continuam enviando Ctrl (não dá para distingui-los dos atalhos vindos de um Mac): grave-os de novo. O macOS não tem essa tecla e recusa o atalho com um aviso. O Windows ignora Win+L e Ctrl+Alt+Del enviados por programas. Versões anteriores do app não entendem `win` num backup.
 
 ## O que instalar
 - **Windows:** nada (PowerShell 5.1 já vem no sistema). O firewall pergunta uma vez se o app pode usar a rede privada: permita (a placa precisa).

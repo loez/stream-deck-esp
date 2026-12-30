@@ -22,9 +22,12 @@ No other file calls `open`, `osascript`, `xdotool`, etc.: everything goes throug
 | mDNS announcement for the board | `dns-sd` (in the app) | `bonjour-service` (JS, in the server) | `bonjour-service` (JS, in the server) |
 | Resource monitor: computer GPU, network and battery (CPU, RAM and disk come from Node) | `ioreg`, `netstat`, `pmset` | Windows performance counters, `Get-NetAdapterStatistics`, `Win32_Battery` (PowerShell) | `nvidia-smi` or `/sys/class/drm` (AMD), `/proc/net/dev`, `/sys/class/power_supply` |
 | Battery, brightness and screen-off **of the board** | same | same | same |
+| [Open file or folder](COMMANDS.md#open-file-or-folder-action) | `open` | `ShellExecute` (PowerShell) | `xdg-open` |
 | [Run command](COMMANDS.md) | login shell (`-lc`) | `cmd.exe` (`.ps1` through PowerShell) | login shell (`-lc`) |
 
 **"Cmd" becomes Ctrl** outside the Mac (`cmd+c` copies on all three). `option` becomes Alt.
+
+**Windows / Super key** (Windows and Linux): the `win` (or `super`) modifier, distinct from `cmd`; `win+d` sends Win+D. Because the system often takes these shortcuts before they reach the page, press only the other key and tick "with the Windows key" (or "Super"). Shortcuts recorded with that key in earlier versions were saved as `cmd` and still send Ctrl (they cannot be told apart from shortcuts made on a Mac): record them again. macOS has no such key and refuses the shortcut with a message. Windows ignores Win+L and Ctrl+Alt+Del sent by programs. Earlier app versions do not understand `win` in a backup.
 
 ## What to install
 - **Windows:** nothing (PowerShell 5.1 ships with the system). The firewall asks once whether the app may use private networks: allow it (the board needs it).

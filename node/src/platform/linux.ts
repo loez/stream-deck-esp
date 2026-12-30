@@ -5,12 +5,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { unzipTo } from './unzip.ts';
-import { feedCmd, runCmd } from '../exec.ts';
+import { cleanEnv, feedCmd, runCmd } from '../exec.ts';
 import { DRY } from '../env.ts';
 import { killGroup, runShellProcess } from './shell.ts';
-import { sleep, strip } from '../util.ts';
+import { pyRepr, sleep, strip } from '../util.ts';
 import { keyName } from './types.ts';
 import type { AppInfo, BatteryInfo, Key, NetCounters, NowPlaying, Platform, Result } from './types.ts';
 
@@ -24,7 +24,7 @@ const XSPECIAL: Record<string, string> = { enter: 'Return', tab: 'Tab', space: '
 const XPUNCT: Record<string, string> = { '-': 'minus', '=': 'equal', '[': 'bracketleft', ']': 'bracketright', ';': 'semicolon', "'": 'apostrophe', ',': 'comma', '.': 'period', '/': 'slash', '`': 'grave' };
 const linuxMods = (mods: string[]): string[] => {
   const m = new Set(mods.map((x) => (x === 'command' ? 'control' : x)));
-  return [m.has('control') ? 'ctrl' : '', m.has('option') ? 'alt' : '', m.has('shift') ? 'shift' : ''].filter(Boolean);
+  return [m.has('super') ? 'super' : '', m.has('control') ? 'ctrl' : '', m.has('option') ? 'alt' : '', m.has('shift') ? 'shift' : ''].filter(Boolean);
 };
 const linuxSym = (key: Key): string => {
   const k = keyName(key);
@@ -37,10 +37,11 @@ export function xdotoolKey(mods: string[], key: Key): string {
 /** Argumentos do `wtype` para um atalho no Wayland (wlroots: Sway, Hyprland…). */
 export function wtypeKeyArgs(mods: string[], key: Key): string[] {
   const held = linuxMods(mods);
-  return [...held.flatMap((x) => ['-M', x]), '-k', linuxSym(key), ...[...held].reverse().flatMap((x) => ['-m', x])];
+  const w = held.map((x) => (x === 'super' ? 'logo' : x));   // nome do wtype para a tecla Super
+  return [...w.flatMap((x) => ['-M', x]), '-k', linuxSym(key), ...[...w].reverse().flatMap((x) => ['-m', x])];
 }
 // Códigos evdev (linux/input-event-codes.h) para `ydotool key` (funciona em todos os compositores Wayland, incluindo KDE Plasma e GNOME).
-const YMODS: Record<string, number> = { ctrl: 29, alt: 56, shift: 42 };
+const YMODS: Record<string, number> = { ctrl: 29, alt: 56, shift: 42, super: 125 };
 const YKEYS: Record<string, number> = {
   escape: 1, '1': 2, '2': 3, '3': 4, '4': 5, '5': 6, '6': 7, '7': 8, '8': 9, '9': 10, '0': 11, '-': 12, '=': 13, backspace: 14, tab: 15,
   q: 16, w: 17, e: 18, r: 19, t: 20, y: 21, u: 22, i: 23, o: 24, p: 25, '[': 26, ']': 27, enter: 28,
@@ -435,6 +436,17 @@ const linux: Platform = {
     return rc === 0 ? [true, 'fechado'] : rc === 1 ? [true, 'nao estava aberto'] : rc === 127 ? missing('pkill', 'procps') : fail(err);
   },
   async openUrl(u) { const [rc, , err] = await runCmd(['xdg-open', u]); return rc === 127 ? missing('xdg-utils', '') : [rc === 0, strip(err) || 'ok']; },
+  // xdg-open direto (sem shell). A saída é descartada: o programa aberto herdaria o canal e o pedido ficaria preso até ele fechar.
+  async openPath(p) {
+    if (DRY) { console.log('[dryrun]', pyRepr(['xdg-open', p]), ''); return [true, 'ok']; }
+    return new Promise<Result>((done) => {
+      const child = spawn('xdg-open', [p], { stdio: 'ignore', detached: true, env: cleanEnv() });
+      const timer = setTimeout(() => done([true, 'ok']), 3000);   // continua rodando = é o próprio programa que abriu
+      child.on('error', (e: NodeJS.ErrnoException) => { clearTimeout(timer); done(e.code === 'ENOENT' ? missing('xdg-utils', '') : fail(e.message)); });
+      child.on('exit', (rc) => { clearTimeout(timer); done(rc === 0 ? [true, 'ok'] : fail('não consegui abrir')); });
+      child.unref();
+    });
+  },
   async hotkey(mods, key) {
     let last = '', sawAny = false;
     for (const backend of inputOrder()) {
@@ -584,10 +596,12 @@ const linux: Platform = {
     } catch { return false; }
   },
   async pickPath(kind) {
-    const tries: string[][] = kind === 'zip'
+    const tries: string[][] = kind === 'file' ? [['zenity', '--file-selection', '--title=Escolha o arquivo a abrir'], ['kdialog', '--getopenfilename', os.homedir()]]
+      : kind === 'dir' ? [['zenity', '--file-selection', '--directory', '--title=Escolha a pasta a abrir'], ['kdialog', '--getexistingdirectory', os.homedir()]]
+      : kind === 'zip'
       ? [['zenity', '--file-selection', '--title=Escolha o plugin (.zip)', '--file-filter=*.zip'], ['kdialog', '--getopenfilename', os.homedir(), '*.zip']]
       : [['zenity', '--file-selection', '--directory', '--title=Escolha a pasta do plugin'], ['kdialog', '--getexistingdirectory', os.homedir()]];
-    for (const c of tries) { const [rc, o] = await runCmd(c, undefined, 300_000); if (rc === 0) return o.trim().replace(/\/$/, ''); if (rc !== 127) return ''; }
+    for (const c of tries) { const [rc, o] = await runCmd(c, undefined, 300_000); if (rc === 0) return o.trim().replace(/(?<=.)\/$/, ''); if (rc !== 127) return ''; }
     return '';   // sem zenity/kdialog: a página pede para colar o caminho
   },
   unzip: unzipTo,   // JS puro: não depende de unzip/bsdtar instalados

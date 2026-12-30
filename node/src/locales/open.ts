@@ -1,0 +1,26 @@
+// Inglês: ação "Abrir arquivo ou pasta" e a tecla Windows/Super nos atalhos. Chave = texto em português; juntado em en.ts.
+export const OPEN_EN: Record<string, string> = {
+  'Abrir arquivo ou pasta': 'Open file or folder',
+  'Abrir': 'Open',
+  'Arquivo ou pasta': 'File or folder',
+  'Escolher arquivo…': 'Choose file…',
+  'Abre com o programa padrão, como um duplo clique. Pastas e documentos comuns (PDF, texto, imagem, áudio, vídeo, Office atual) abrem sempre; programas, scripts, atalhos e outros tipos só com "permitir executar comandos" ligado em Configurações.':
+    'Opens with the default program, like a double click. Folders and common documents (PDF, text, image, audio, video, current Office) always open; programs, scripts, shortcuts and other types only with "allow running commands" turned on in Settings.',
+  'Nenhum caminho escolhido. Também dá para colar o caminho no campo.': 'No path chosen. You can also paste the path into the field.',
+  'escolha o arquivo ou a pasta': 'choose the file or folder',
+  'use o caminho completo do arquivo ou da pasta': 'use the full path of the file or folder',
+  'caminho longo demais': 'path too long',
+  'o caminho precisa estar numa linha só': 'the path must be on a single line',
+  'o arquivo ou a pasta não existe': 'the file or folder does not exist',
+  'isto não é um arquivo nem uma pasta': 'this is neither a file nor a folder',
+  'nome de arquivo não aceito': 'file name not accepted',
+  'abrir programas e scripts está desligado: ative "permitir executar comandos" em Configurações': 'opening programs and scripts is off: turn on "allow running commands" in Settings',
+  'com a tecla Windows': 'with the Windows key',
+  'com a tecla Super': 'with the Super key',
+  'Muitos atalhos com essa tecla são tomados pelo sistema antes de chegar aqui: aperte só a outra tecla (ex.: D) e marque a caixa.': 'The system often takes shortcuts with this key before they get here: press only the other key (e.g. D) and tick the box.',
+  'Este atalho tem "Cmd" (criado num Mac ou numa versão anterior): aqui ele é enviado como Ctrl, como antes. Marque a caixa para trocar por essa tecla.': 'This shortcut has "Cmd" (made on a Mac or in an earlier version): here it is sent as Ctrl, as before. Tick the box to use this key instead.',
+  'Aperte primeiro a tecla do atalho no campo acima.': 'First press the shortcut key in the field above.',
+  'o macOS não tem a tecla Windows: grave o atalho de novo': 'macOS has no Windows key: record the shortcut again',
+  'tecla sem código no Windows': 'key has no code on Windows',
+  'tecla sem código neste layout': 'key has no code in this layout',
+};

@@ -248,7 +248,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>
 const typeKey = (a) => !a ? 'none' : (a.type === 'page' && a.op === 'goto') ? 'goto' : a.type;   // "ir para uma página" tem opção própria (é page + op goto)
 const OPNAME = { up: 'Voltar à página de origem da pasta', next: 'Próxima página', prev: 'Página anterior', home: 'Início (página principal)', back: 'Voltar (página anterior visitada)', goto: 'Ir para uma página (pasta)…' };
 const MEDIA = { playpause: 'Play / Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
-const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas', command: 'Executar comando' };
+const STEP_TYPES = { app: 'Abrir um aplicativo', quitapp: 'Fechar um aplicativo', open: 'Abrir arquivo ou pasta', goto: 'Ir para uma página', url: 'Abrir um site', hotkey: 'Atalho de teclado', text: 'Digitar texto', media: 'Mídia e volume', page: 'Navegar entre páginas', command: 'Executar comando' };
 const SL_MODES = { volume: 'Volume do sistema', appvolume: 'Volume de um app (Spotify, Discord…)', brightness: 'Brilho da tela', scrub: 'Linha do tempo (passos de tecla)' };
 let audioAppsList = [], audioAppsAsked = false;   // apps com som agora (GET /api/audio-apps): sugestões do campo "Aplicativo" do volume por app
 const slApps = () => {
@@ -263,18 +263,21 @@ const TYPES = Object.assign({ none: 'Nada' }, STEP_TYPES, { folder: 'Subpasta', 
 const TYPES_HOLD = Object.assign({ none: 'Nada (segurar = tocar)' }, STEP_TYPES, { multi: 'Várias ações em sequência', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT' });
 let carAt = {};   // carrossel: item que o aparelho mostra agora ("pagina:slot"), ver car.js
 let pluginsInfo = { enabled: false, plugins: [] }, lastRev = null, frontNow = null, autoInfo = { enabled: true, on: false };
-const DEFAULTS = { command: () => ({ type: 'command', down: '' }), none: () => null, goto: () => ({ type: 'page', op: 'goto', page: '' }), app: () => ({ type: 'app', app: '', path: '' }), quitapp: () => ({ type: 'quitapp', app: '', path: '' }), folder: () => ({ type: 'folder' }), url: () => ({ type: 'url', url: '' }), hotkey: () => ({ type: 'hotkey', keys: '' }), text: () => ({ type: 'text', text: '', enter: false }),
+const DEFAULTS = { command: () => ({ type: 'command', down: '' }), none: () => null, goto: () => ({ type: 'page', op: 'goto', page: '' }), app: () => ({ type: 'app', app: '', path: '' }), quitapp: () => ({ type: 'quitapp', app: '', path: '' }), folder: () => ({ type: 'folder' }), url: () => ({ type: 'url', url: '' }), open: () => ({ type: 'open', path: '' }), hotkey: () => ({ type: 'hotkey', keys: '' }), text: () => ({ type: 'text', text: '', enter: false }),
   plugin: () => ({ type: 'plugin' }), resources: () => ({ type: 'resources', res: 'all' }), slider: () => ({ type: 'slider', mode: 'volume' }), webhook: () => ({ type: 'webhook', url: '', method: 'GET' }), homeassistant: () => ({ type: 'homeassistant', url: '', token: '', domain: 'light', service: 'toggle', entity: '' }), mqtt: () => ({ type: 'mqtt', host: '', port: 1883, topic: '', payload: '' }), widget: () => ({ type: 'widget', kind: 'clock' }), media: () => ({ type: 'media', key: 'playpause' }), page: () => ({ type: 'page', op: 'next' }), delay: () => ({ type: 'delay', ms: 500 }), multi: () => ({ type: 'multi', mode: 'seq', keep: false, steps: [{ type: 'app', app: '', path: '' }] }) };
 const MODES = { seq: 'Em sequência (uma após a outra)', par: 'Todas ao mesmo tempo', cycle: 'Alternar (cada toque executa o próximo passo)', random: 'Sorteio (um passo aleatório por toque)' };
 const MODE_LABEL = { seq: 'Passos (executam em ordem)', par: 'Ações (executam todas juntas)', cycle: 'Passos (um por toque, em rodízio)', random: 'Passos (um sorteado a cada toque)' };
 const slotAt = (i) => Math.floor(i / st.cols) * st.stride + (i % st.cols);   // posição na grade da placa -> slot guardado na página (grade virtual de 4 colunas)
 const page = () => cfg.pages.find(p => p.id === pg) || cfg.pages[0];
 const pageName = (id) => { const p = cfg.pages.find(p => p.id === id); return p ? p.name : '?'; };
-const HK = { cmd: 'Cmd', ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' };
+const HK = { cmd: 'Cmd', ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', get win() { return superName(); }, get super() { return superName(); } };
+const superName = () => (st && st.os === 'linux' ? 'Super' : 'Win');
+const hasSuper = (keys) => /(^|\+)(win|super)\+/.test(keys || '');
 function derive(a) {   // nome padrão (igual ao do servidor, só para o rótulo da prévia)
   if (!a) return t('Vazio');
   switch (a.type) {
     case 'app': return a.app || t('Vazio');
+    case 'open': return (a.path || '').split(/[\\/]/).filter(Boolean).pop() || t('Abrir');
     case 'url': try { return new URL(/^[a-z][a-z0-9+.-]*:/i.test(a.url) ? a.url : 'https://' + a.url).hostname.replace(/^www\./, '') || t('Site'); } catch (e) { return t('Site'); }
     case 'hotkey': return (a.keys || '').split('+').filter(Boolean).map(p => HK[p] || (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join(' ') || t('Atalho');
     case 'text': return t('Texto');
@@ -631,6 +634,7 @@ const IC = {
   page: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 12h6m-2.5-2.5L15 12l-2.5 2.5"/>'),
   multi: svg('<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>'),
   folder: svg('<path d="M3.5 7.5a2 2 0 012-2h4l2 2.5h7a2 2 0 012 2v7a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>'),
+  open: svg('<path d="M4 17V6.5h5l2 2.5h7v2"/><path d="M3.5 18.5L6.5 11H21l-3 7.5z"/>'),
   quitapp: svg('<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>'),
   res: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M7 15l3-4 3 2 4-6"/>'),
   home: svg('<path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/>'),
@@ -641,7 +645,7 @@ const IC = {
 };
 const LIB = [
   { name: 'Aplicativos e web', ic: IC.app, items: [
-    { name: 'Abrir um aplicativo', ic: IC.app, act: () => DEFAULTS.app() }, { name: 'Fechar um aplicativo', ic: IC.quitapp, act: () => DEFAULTS.quitapp() }, { name: 'Abrir um site', ic: IC.url, act: () => DEFAULTS.url() },
+    { name: 'Abrir um aplicativo', ic: IC.app, act: () => DEFAULTS.app() }, { name: 'Fechar um aplicativo', ic: IC.quitapp, act: () => DEFAULTS.quitapp() }, { name: 'Abrir um site', ic: IC.url, act: () => DEFAULTS.url() }, { name: 'Abrir arquivo ou pasta', ic: IC.open, act: () => DEFAULTS.open() },
     { name: 'Atalho de teclado', ic: IC.hotkey, act: () => DEFAULTS.hotkey() }, { name: 'Digitar texto', ic: IC.text, act: () => DEFAULTS.text() }, { name: 'Executar comando', ic: IC.command, act: () => DEFAULTS.command() } ] },
   { name: 'Mídia e volume', ic: IC.media, items: Object.entries(MEDIA).map(([k, v]) => ({ name: v, ic: k.startsWith('vol') || k === 'mute' ? IC.vol : k.startsWith('bright') ? IC.sun : IC.media, act: () => ({ type: 'media', key: k }), ready: true })) },
   { name: 'Monitor de Recursos', ic: IC.res, items: Object.entries(RES).map(([k, v]) => ({ name: v, ic: IC.res, act: () => ({ type: 'resources', res: k }), ready: true })).concat([{ name: 'Resumo em linha (botão largo)', ic: IC.res, act: () => ({ type: 'resources', res: 'all', layout: 'line' }), ready: true }]) },
@@ -730,7 +734,16 @@ function fields(a, path) {
   switch (a.type) {
     case 'quitapp': case 'app': return `<label>${a.type === 'quitapp' ? t('Aplicativo a fechar') : t('Aplicativo')}</label><input data-apps autocomplete="off" ${f('app')} value="${esc(a.app || '')}" placeholder="${t('Digite para buscar: Safari, Terminal…')}" autocomplete="off">`;
     case 'url': return `<label>${t('Endereço do site')}</label><input type="text" ${f('url')} value="${esc(a.url || '')}" placeholder="github.com/anthropics">`;
-    case 'hotkey': return `<label>${t('Atalho')}</label><input type="text" class="hk" readonly ${f('keys')} value="${esc(a.keys || '')}" placeholder="${t('Clique aqui e aperte o atalho (ex.: Cmd+Shift+4)')}"><div class="note">${t('Precisa da permissão de Acessibilidade para o app que roda o servidor.')}</div>`;
+    case 'open': return `<label>${t('Arquivo ou pasta')}</label><input type="text" ${f('path')} value="${esc(a.path || '')}" maxlength="400" placeholder="${t('Caminho completo ou começando por ~/')}" autocomplete="off" autocapitalize="off" spellcheck="false">`
+      + `<div class="row"><button type="button" data-pick="${path}.path" data-kind="file">${t('Escolher arquivo…')}</button><button type="button" data-pick="${path}.path" data-kind="folder">${t('Escolher pasta…')}</button></div>`
+      + `<div class="note">${t('Abre com o programa padrão, como um duplo clique. Pastas e documentos comuns (PDF, texto, imagem, áudio, vídeo, Office atual) abrem sempre; programas, scripts, atalhos e outros tipos só com "permitir executar comandos" ligado em Configurações.')}</div>`;
+    case 'hotkey': {
+      const mac = !st.os || st.os === 'darwin', key = superName() === 'Super' ? t('com a tecla Super') : t('com a tecla Windows');
+      return `<label>${t('Atalho')}</label><input type="text" class="hk" readonly ${f('keys')} value="${esc(a.keys || '')}" placeholder="${t('Clique aqui e aperte o atalho (ex.: Cmd+Shift+4)')}">`
+        + (mac ? '' : `<label class="chk"><input type="checkbox" data-win="${path}.keys" ${hasSuper(a.keys) ? 'checked' : ''}> ${key}</label><div class="note">${t('Muitos atalhos com essa tecla são tomados pelo sistema antes de chegar aqui: aperte só a outra tecla (ex.: D) e marque a caixa.')}</div>`
+          + (/(^|\+)(cmd|command)\+/.test(a.keys || '') ? `<div class="note">${t('Este atalho tem "Cmd" (criado num Mac ou numa versão anterior): aqui ele é enviado como Ctrl, como antes. Marque a caixa para trocar por essa tecla.')}</div>` : ''))
+        + `<div class="note">${t('Precisa da permissão de Acessibilidade para o app que roda o servidor.')}</div>`;
+    }
     case 'text': return `<label>${t('Texto a digitar')}</label><input type="text" ${f('text')} value="${esc(a.text || '')}" maxlength="500" placeholder="${t('Digitado no app que estiver na frente')}"><label class="chk"><input type="checkbox" ${f('enter')} ${a.enter ? 'checked' : ''}> ${t('apertar Enter no final')}</label><div class="note">${t('Cola o texto (⌘V) e restaura a área de transferência em seguida. Precisa da permissão de Acessibilidade.')}</div>`;
     case 'command': {   // só no botão (e no "ao segurar") há "ao soltar" e texto na tecla; passo de sequência e lado do knob: só o comando e o arquivo
       const top = path === 'action' || path === 'alt', inp = (k, label, ph) => `<label>${label}</label><input type="text" ${f(k)} value="${esc(a[k] || '')}" maxlength="${k === 'file' ? 400 : 2000}" placeholder="${ph}" autocomplete="off" autocapitalize="off" spellcheck="false">`;
@@ -906,12 +919,26 @@ function bindFields() {
     };
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', upd);
     if (el.classList.contains('hk')) el.addEventListener('keydown', (e) => {   // captura do atalho: aperte a combinação com o campo em foco
-      e.preventDefault(); if (['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) return;
+      e.preventDefault(); if (['Meta', 'OS', 'Super', 'Control', 'Alt', 'Shift'].includes(e.key)) return;
       if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey) { el.value = ''; setAt(el.dataset.f, ''); return; }
       const k = keyFromEvent(e); if (!k) return;
-      const mods = []; if (e.metaKey) mods.push('cmd'); if (e.ctrlKey) mods.push('ctrl'); if (e.altKey) mods.push('alt'); if (e.shiftKey) mods.push('shift');
-      el.value = [...mods, k].join('+'); setAt(el.dataset.f, el.value); fitCheck();
+      const mods = []; if (e.metaKey) mods.push(!st.os || st.os === 'darwin' ? 'cmd' : 'win'); if (e.ctrlKey) mods.push('ctrl'); if (e.altKey) mods.push('alt'); if (e.shiftKey) mods.push('shift');
+      el.value = [...mods, k].join('+'); setAt(el.dataset.f, el.value); redrawFields();
+      const next = document.querySelector(`[data-f="${el.dataset.f}"]`); if (next) next.focus();
     });
+  });
+  document.querySelectorAll('[data-win]').forEach(el => el.onchange = () => {   // tecla Windows/Super marcada à mão (o sistema costuma engolir Win+D, Win+E…)
+    const path = el.dataset.win, parts = String(getAt(path) || '').split('+').filter((x) => x && !['win', 'super', 'cmd', 'command'].includes(x));
+    if (!parts.length) { el.checked = false; return toast(t('Aperte primeiro a tecla do atalho no campo acima.')); }
+    const cmd = String(getAt(path)).split('+').filter((x) => x === 'cmd' || x === 'command');
+    setAt(path, [...(el.checked ? ['win'] : cmd), ...parts].join('+')); redrawFields();
+  });
+  document.querySelectorAll('[data-pick]').forEach(el => el.onclick = async () => {
+    const path = el.dataset.pick, d0 = draft;
+    const r = await api('/api/pick', j('POST', { kind: el.dataset.kind })).catch(() => ({}));
+    if (r.erro) return toast(r.erro);
+    if (draft !== d0) return;   // o painel mudou enquanto a janela estava aberta
+    if (r.path) { setAt(path, r.path); redrawFields(); } else toast(t('Nenhum caminho escolhido. Também dá para colar o caminho no campo.'));
   });
 }
 // Estrutura (tipo da ação, passos da sequência): muda o rascunho e redesenha.
@@ -1044,7 +1071,7 @@ function setTab(t) {
 // ---------- "Executar comando": permissão deste computador (desligada por padrão; fora dos perfis e do backup)
 async function drawCommandBox() {
   const r = await api('/api/commands').catch(() => null); if (!r) return;
-  $('set_cmd').innerHTML = `<label class="chk"><input type="checkbox" id="cmd_allow" ${r.allow ? 'checked' : ''}> ${t('permitir executar comandos')}</label><div class="note">${t('Ligado, os botões com "Executar comando" rodam programas neste computador com as suas permissões. Ligue só se você conhece os comandos de todos os seus botões. Vale para todos os aparelhos.')}</div>`;
+  $('set_cmd').innerHTML = `<label class="chk"><input type="checkbox" id="cmd_allow" ${r.allow ? 'checked' : ''}> ${t('permitir executar comandos')}</label><div class="note">${t('Ligado, os botões com "Executar comando" rodam programas neste computador com as suas permissões, e "Abrir arquivo ou pasta" pode abrir programas e scripts. Ligue só se você conhece o que todos os seus botões fazem. Vale para todos os aparelhos.')}</div>`;
   $('cmd_allow').onchange = async () => { const x = await api('/api/commands', j('POST', { allow: $('cmd_allow').checked })); if (x.erro) toast(x.erro); drawCommandBox(); };
 }
 // ---------- ignorar a placa com a tela bloqueada (só onde há quem avise o bloqueio: app no macOS e no Windows)
@@ -1084,7 +1111,7 @@ async function drawProfilesPane() {
   $('pf_new').onclick = async () => { const x = await api('/api/profiles/create', j('POST', { name: $('pf_name').value, copyFrom: $('pf_from').value || undefined })); if (x.erro) return msg(esc(x.erro) + (x.nofit ? ': ' + noFitText(x.nofit) : ''), true); done(); };
 }
 /** Todo "Executar comando" que existir em qualquer lugar do arquivo (botão, segurar, passos, knob): é o que a pessoa confirma antes de importar. */
-function backupCommands(v, out = []) { if (v && typeof v === 'object') { if (v.type === 'command') out.push(v); if (v.type === 'rotate' && v.mode === 'command') out.push({ down: v.command }); Object.values(v).forEach((x) => backupCommands(x, out)); } return out; }
+function backupCommands(v, out = []) { if (v && typeof v === 'object') { if (v.type === 'command') out.push(v); if (v.type === 'open') out.push({ down: v.path }); if (v.type === 'rotate' && v.mode === 'command') out.push({ down: v.command }); Object.values(v).forEach((x) => backupCommands(x, out)); } return out; }
 // ---------- Backup: exporta/importa botões, páginas, imagens e a grade num único arquivo
 async function drawBackupPane() {
   const box = $('set_backup'), pr = await api('/api/profiles'), cur = pr.profiles.find(p => p.id === pr.active);
@@ -1098,7 +1125,7 @@ async function drawBackupPane() {
   $('bk_file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     let from = '', cmds = []; try { const bk = JSON.parse(await f.text()); cmds = backupCommands(bk); if (bk.profile) from = ' ' + t('(perfil «{p}», placa {b})', { p: esc(bk.profile.name || '?'), b: esc(bk.profile.board || '?') }); } catch { /* o servidor avisa se não for um backup */ }
-    $('bk_ask').innerHTML = `<div style="margin-top:12px;font-size:13px">${t('Importar "{n}"?', { n: esc(f.name) })}${from}</div>${cmds.length ? `<div class="note" style="margin-top:10px">${t('Este backup tem {n} "Executar comando". Confira cada um: eles rodam programas neste computador.', { n: cmds.length })}</div><pre id="bk_cmds" style="max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#0004;border-radius:6px;padding:8px;font-size:12px">${esc(cmds.map((c) => [c.down, c.up && t('ao soltar:') + ' ' + c.up, c.file && t('grava em:') + ' ' + c.file].filter(Boolean).join('\n    ')).join('\n'))}</pre><label class="chk"><input type="checkbox" id="bk_keep"> ${t('importar também os comandos (sem marcar, eles são removidos)')}</label>` : ''}<div class="row" style="margin-top:8px;align-items:center"><button class="danger" id="bk_yes">${t('Substituir o perfil em uso')}</button><button id="bk_new">${t('Importar como perfil novo')}</button><button id="bk_no">${t('Cancelar')}</button></div>`;
+    $('bk_ask').innerHTML = `<div style="margin-top:12px;font-size:13px">${t('Importar "{n}"?', { n: esc(f.name) })}${from}</div>${cmds.length ? `<div class="note" style="margin-top:10px">${t('Este backup tem {n} ações que executam comandos ou abrem arquivos ("Executar comando" e "Abrir arquivo ou pasta"). Confira cada uma: elas agem neste computador.', { n: cmds.length })}</div><pre id="bk_cmds" style="max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#0004;border-radius:6px;padding:8px;font-size:12px">${esc(cmds.map((c) => [c.down, c.up && t('ao soltar:') + ' ' + c.up, c.file && t('grava em:') + ' ' + c.file].filter(Boolean).join('\n    ')).join('\n'))}</pre><label class="chk"><input type="checkbox" id="bk_keep"> ${t('importar também essas ações (sem marcar, elas são removidas)')}</label>` : ''}<div class="row" style="margin-top:8px;align-items:center"><button class="danger" id="bk_yes">${t('Substituir o perfil em uso')}</button><button id="bk_new">${t('Importar como perfil novo')}</button><button id="bk_no">${t('Cancelar')}</button></div>`;
     $('bk_no').onclick = () => { $('bk_ask').innerHTML = ''; $('bk_file').value = ''; };
     const go = (mode) => async () => {
       const q = [mode === 'new' && 'mode=new', $('bk_keep')?.checked && 'commands=keep'].filter(Boolean).join('&');
@@ -1106,7 +1133,7 @@ async function drawBackupPane() {
       const r = await api('/api/backup' + (q ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
       $('bk_file').value = ''; if (r.erro) { m.className = 'msg bad'; m.innerHTML = esc(r.erro) + (r.nofit ? ': ' + noFitText(r.nofit) : ''); return; }
       await load(); await drawBackupPane();   // recria o painel: a mensagem vem depois
-      const done = $('bk_msg'); done.className = 'msg ok'; done.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '') + (r.removedCommands ? ' ' + t('Comandos removidos: {n}.', { n: r.removedCommands }) : '') + (r.large ? ' ' + t('{n} GIF(s) passam dos limites para novos envios (10 MB): foram mantidos, e os pesados demais aparecem parados.', { n: r.large }) : '');
+      const done = $('bk_msg'); done.className = 'msg ok'; done.textContent = t('Backup importado no perfil «{p}»: {n} página(s), grade {g}.', { p: r.profile, n: r.pages, g: r.grid }) + (r.moved ? ' ' + t('Alguns botões foram reposicionados para caber.') : '') + (r.removedCommands ? ' ' + t('Ações removidas: {n}.', { n: r.removedCommands }) : '') + (r.large ? ' ' + t('{n} GIF(s) passam dos limites para novos envios (10 MB): foram mantidos, e os pesados demais aparecem parados.', { n: r.large }) : '');
     };
     $('bk_yes').onclick = go('replace'); $('bk_new').onclick = go('new');
   };

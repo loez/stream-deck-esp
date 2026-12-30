@@ -14,6 +14,7 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **Perfis por placa:** cada tamanho de tela usa o seu perfil (páginas e grade). Ao trocar de placa, o servidor monta uma cópia com os botões reposicionados; se não couberem, avisa ([detalhes](docs/PERFIS.md)). A importação de backup segue a mesma regra.
 - **Páginas e pastas**, com botões próxima/anterior/início/voltar/ir para; a página pode trocar **sozinha conforme o app em foco**.
 - **Ações:** abrir/fechar app, abrir URL, atalho de teclado, digitar texto, teclas de mídia e volume, sequências de ações (em ordem, todas juntas, alternar, sorteio), webhook, Home Assistant, MQTT.
+- **Abrir arquivo ou pasta** com o programa padrão (programas e scripts pedem a mesma permissão de "Executar comando").
 - **Executar comando** (desligado por padrão, macOS/Windows/Linux): veja [docs/COMANDOS.md](docs/COMANDOS.md).
 - **Na placa:** segurar um botão executa uma ação alternativa; deslizar o dedo troca de página; controles deslizantes (volume).
 - **Fundo atrás dos botões:** uma imagem por página ou para todas, dentro dos botões; no MiraBox N4 Pro, imagem, GIF ou vídeo como uma imagem só atrás das teclas e da faixa. Nas placas ESP e no D200, cada botão também pode ter a própria imagem.

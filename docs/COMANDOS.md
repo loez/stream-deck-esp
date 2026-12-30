@@ -4,7 +4,7 @@
 
 > **Aviso de segurança.** O comando roda no computador, com as suas permissões, sem janela e sem perguntar. Ligue só se você conhece os comandos de todos os seus botões, e não importe backup com comandos que você não entende. O texto dos comandos vai no backup, **mesmo no backup sem segredos**: não escreva senha no comando (use um script) e confira antes de compartilhar.
 
-Por padrão está **desligada**. Ligue em Configurações > Placa e tela > "permitir executar comandos". A permissão fica só neste computador: não vai em backup nem perfil e só a própria máquina altera. Desligada, o toque (e também segurar, sequência, knob e o botão de testar) mostra um erro e nada roda.
+Por padrão está **desligada**. Ligue em Configurações > Placa e tela > "permitir executar comandos". A permissão fica só neste computador: não vai em backup nem perfil e só a própria máquina altera. Desligada, o toque (e também segurar, sequência, knob e o botão de testar) mostra um erro e nada roda. A mesma permissão vale para [abrir programas e scripts](#ação-abrir-arquivo-ou-pasta).
 
 | Campo | O que faz |
 | --- | --- |
@@ -20,6 +20,22 @@ Por padrão está **desligada**. Ligue em Configurações > Placa e tela > "perm
 - **Sequência:** o passo espera o comando terminar; não tem "ao soltar" nem texto na tecla.
 - **Limites:** o toque espera 1,2 s e o comando segue rodando; depois de 10 minutos é encerrado (aviso no log e, se ligado, na tecla); no máximo 4 ao mesmo tempo; guarda até 256 KB de saída.
 - A placa em **modo autônomo** nunca executa comandos.
+
+## Ação "Abrir arquivo ou pasta"
+
+Abre o item com o programa padrão do computador, como um duplo clique. Escolha com os botões "Escolher arquivo…" / "Escolher pasta…" ou cole o caminho completo (ou começando por `~/`). No Linux sem `zenity`/`kdialog` só dá para colar. Vale para todos os aparelhos, e também ao segurar, em sequência e nos lados do giro de um knob.
+
+**Quando pede "permitir executar comandos".** Abrir um programa é executá-lo, então sem a permissão só abrem:
+
+- pastas comuns (no macOS, pacotes como `.app`, `.workflow` ou `.prefPane` contam como programa);
+- documentos destes formatos: txt, md, log, csv, tsv, pdf, rtf, docx, xlsx, pptx, odt, ods, odp, png, jpg, jpeg, gif, bmp, webp, tif, tiff, heic, mp3, wav, flac, aac, ogg, m4a, mp4, m4v, mov, mkv, webm e avi.
+
+Tudo o mais pede a permissão: programas, scripts, atalhos (`.lnk`, `.url`, `.desktop`), instaladores, arquivos compactados, `html`/`svg`, Office antigo ou com macros, arquivos sem extensão, alias do Finder e, no Windows, caminhos de rede (`\\servidor\...`). A conferência é feita a cada toque, no arquivo de verdade (links simbólicos são seguidos).
+
+- O caminho vai direto ao sistema (`open`, `xdg-open`, `ShellExecute`), sem shell: espaços e caracteres especiais não precisam de aspas e não são interpretados. Não há como passar argumentos (para isso use "Executar comando").
+- "Abrir" é o que o sistema faria: no Windows um `.ps1` abre no editor, e no Linux um script ou AppImage em geral não é executado. Para executar, use "Executar comando" ou "Abrir um aplicativo".
+- **Backup:** o caminho vai no arquivo (ele pode conter o seu nome de usuário). Ao importar, essas ações são listadas junto com os comandos e, sem a sua confirmação, removidas. O caminho precisa existir no computador que importou.
+- A placa em modo autônomo não abre nada.
 
 ---
 A ideia segue o "Run Command" do [OpenDeck](https://github.com/nekename/OpenDeck) (GPL-3.0). Nenhum código dele foi copiado.

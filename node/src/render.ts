@@ -63,7 +63,7 @@ function dominant(icon: Raster): RGB {
 
 // ---------- símbolos (RGBA branco 176x176) ----------
 const PAGE_COLORS: Record<string, RGB> = { up: [112, 104, 160], next: [62, 99, 176], prev: [62, 99, 176], home: [52, 140, 104], back: [112, 104, 160], goto: [196, 128, 40] };
-const NEW_COLORS: Record<string, RGB> = { folder: [38, 132, 148], quitapp: [196, 64, 72], url: [45, 120, 190], text: [150, 90, 170], hotkey: [88, 98, 112], media: [200, 64, 96], multi: [224, 150, 40], webhook: [112, 84, 200], homeassistant: [24, 150, 205], mqtt: [96, 70, 150], command: [52, 72, 88] };
+const NEW_COLORS: Record<string, RGB> = { folder: [38, 132, 148], quitapp: [196, 64, 72], url: [45, 120, 190], text: [150, 90, 170], hotkey: [88, 98, 112], media: [200, 64, 96], multi: [224, 150, 40], webhook: [112, 84, 200], homeassistant: [24, 150, 205], mqtt: [96, 70, 150], command: [52, 72, 88], open: [122, 128, 58] };
 const KEYCAP: Record<string, string> = { return: 'Ret', enter: 'Ret', space: 'Spc', delete: 'Del', backspace: 'Del', forwarddelete: 'Fwd', escape: 'Esc', left: '<', right: '>', up: '^', down: 'v', pageup: 'PgU', pagedown: 'PgD' };
 
 type Pt = [number, number];
@@ -122,6 +122,10 @@ function actionGlyph(act: Action): [Canvas, RGB] {
     else if (t === 'url') { ellipse(c, 18, 18, 158, 158, 13); ellipse(c, 62, 18, 114, 158, 11); line(c, [[18, 88], [158, 88]], 11); }
     else if (t === 'text') centerText(c, 'Aa', 96);
     else if (t === 'command') { rrect(c, 12, 26, 164, 150, 18, 12); line(c, [[42, 62], [72, 88], [42, 114]], 14); line(c, [[88, 118], [134, 118]], 14); }   // janela de terminal: >_
+    else if (t === 'open') {   // pasta aberta com uma folha saindo
+      line(c, [[18, 140], [18, 46], [62, 46], [80, 64], [132, 64], [132, 84]], 13, true); poly(c, [[14, 156], [46, 92], [170, 92], [138, 156]]);
+      poly(c, [[98, 8], [134, 8], [152, 26], [152, 50], [98, 50]]);
+    }
     else if (t === 'hotkey') {
       const key = String(act.keys || '').split('+').pop()!.trim().toLowerCase(); rrect(c, 16, 16, 160, 160, 30, 12);
       const cap = KEYCAP[key] ?? key.toUpperCase(); centerText(c, cap, cap.length === 1 ? 84 : cap.length === 2 ? 56 : 44);
@@ -436,7 +440,7 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
   if (act.type === 'resources') return below((h, u) => resourcesCanvas(String(act.res ?? 'all'), W, h, String(act.layout ?? 'auto'), u));
   const appFor = act.type === 'plugin' ? null : await iconAppPath(act, store);   // ícone do app ligado à ação (o próprio, o da sequência ou o da página de destino)
   if (act.type === 'app' || act.type === 'quitapp' || appFor) { const p = appFor; if (p) { const f = await appIconFile(p); icon = f ? await load(f) : null; } }
-  if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt', 'rotate', 'command'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
+  if (!icon && ['page', 'url', 'text', 'hotkey', 'media', 'multi', 'folder', 'quitapp', 'webhook', 'homeassistant', 'mqtt', 'rotate', 'command', 'open'].includes(act.type)) { try { const [g, c] = actionGlyph(act); icon = toRaster(g); base = c; } catch { icon = null; } }
   const col: RGB = hexRgb(b.color) ?? base ?? (icon ? dominant(icon) : [52, 56, 72]);
 
   const grad = createCanvas(W, H), g = grad.getContext('2d');

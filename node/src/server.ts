@@ -452,7 +452,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           return send(res, 200, await (store.knobs ? renderSurfacePreview : store.layout ? renderD200Preview : renderPreview)(from, k[0], k[1]), 'image/png');
         }
         if (p === '/api/profiles') return send(res, 200, { active: profiles.active.id, board: boardKey(store.settings.screen), profiles: profiles.list(), notice: profiles.notice });
-        if (p === '/api/settings') return send(res, 200, { ...store.settings, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
+        if (p === '/api/settings') return send(res, 200, { ...store.settings, os: platform.id, geom: store.geom, limits: limitsFor(store.settings.screen, store.settings.model), stride: STRIDE, dock: store.cfg.dock ?? null,
           ...(store.layout ? { lang: espStore.settings.lang, model: store.layout.model, layout: store.layout, ...(store.knobs ? { ctl: CTL } : {}), ...ws.display!.get() } : {}) });   // grade e fonte atuais + geometria resultante
         if (p === '/api/fit') return send(res, 200, fitLabel(slice(url.searchParams.get('text') ?? '', 0, 200), false, store.geom));   // como o texto ficará na placa
         return send(res, 404, { erro: 'não encontrado' });
@@ -808,6 +808,13 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             if (d.uuid && d.reload) host.reloadPlugin(String(d.uuid), 'recarregado (manual)');
             return send(res, 200, { ok: true, ...host.devInfo() });
           } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e) }); }
+        }
+        if (p === '/api/pick') {   // "Abrir arquivo ou pasta": seletor nativo (ação explícita do usuário); devolve o caminho, não abre nada
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          if (d?.kind !== 'file' && d?.kind !== 'folder') return send(res, 400, { erro: 'pedido inválido' });
+          if (process.env.DECK_DRYRUN) return send(res, 200, { path: '' });
+          return send(res, 200, { path: await platform.pickPath(d.kind === 'file' ? 'file' : 'dir') });
         }
         if (p === '/api/plugins/pick') {   // abre o seletor nativo de pasta/arquivo (ação explícita do usuário) e devolve o caminho escolhido
           let kind = 'folder'; try { kind = String((await readJson(req, 1000)).kind ?? 'folder'); } catch { /* padrão */ }

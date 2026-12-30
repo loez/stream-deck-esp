@@ -21,7 +21,7 @@ Um **perfil** é um conjunto de páginas com a sua grade (colunas, linhas e font
 ## Backup e importação
 - O fundo (imagem, GIF ou vídeo) é de cada perfil: "Todas as páginas" vale para as páginas do perfil em uso. O backup leva os fundos junto.
 - As imagens de [fundo por botão](TELA-GRANDE.md#fundo-por-botão) também vão no backup.
-- O texto das ações [Executar comando](COMANDOS.md) vai no backup, **mesmo sem segredos**. Ao importar, a página lista os comandos e, sem a sua confirmação, eles são removidos.
+- O texto das ações [Executar comando](COMANDOS.md) e o caminho das ações "Abrir arquivo ou pasta" vão no backup, **mesmo sem segredos**. Ao importar, a página lista essas ações e, sem a sua confirmação, elas são removidas.
 - **Exportar** salva só o perfil em uso (botões, páginas, imagens e grade) e registra de qual perfil e de qual tela ele veio. Os outros perfis, plugins e o modo autônomo não entram.
 - **Importar** encaixa o backup na grade da placa conectada, com a mesma regra dos perfis: o que cabe fica onde está, o resto é reposicionado em ordem. Se **não couber**, a importação é **recusada** (nada muda) e a página mostra quais páginas não couberam e quantos botões elas têm; importe então com a placa do tamanho original conectada.
 - Um backup com [carrossel](CARROSSEL.md) sai na versão 2, que as versões anteriores do app recusam.

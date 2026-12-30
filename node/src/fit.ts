@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import opentype from 'opentype.js';
 import { commandText } from './command-output.ts';
-import { ASSETS } from './env.ts';
+import { ASSETS, OS } from './env.ts';
 import { tr } from './i18n.ts';
 import { cps, slice, strip } from './util.ts';
 import type { Action, Button } from './config.ts';
@@ -129,7 +129,7 @@ export function fitLabel(text0: string, keepBreaks = false, box: FitBox = DEFAUL
   return { text: lines.join('\n'), fs: px, truncated: true };
 }
 
-export const HOTKEY_NAMES: Record<string, string> = { cmd: 'Cmd', command: 'Cmd', ctrl: 'Ctrl', control: 'Ctrl', alt: 'Alt', opt: 'Alt', option: 'Alt', shift: 'Shift' };
+export const HOTKEY_NAMES: Record<string, string> = { cmd: 'Cmd', command: 'Cmd', ctrl: 'Ctrl', control: 'Ctrl', alt: 'Alt', opt: 'Alt', option: 'Alt', shift: 'Shift', win: OS === 'linux' ? 'Super' : 'Win', super: OS === 'linux' ? 'Super' : 'Win' };
 export const PAGE_OP_NAMES: Record<string, string> = { up: 'Voltar', next: 'Próxima', prev: 'Anterior', home: 'Início', back: 'Voltar' };
 export const MEDIA_KEYS: Record<string, string> = { playpause: 'Play/Pausa', next: 'Próxima faixa', prev: 'Faixa anterior', volup: 'Volume +', voldown: 'Volume -', mute: 'Mudo', brightup: 'Brilho +', brightdown: 'Brilho -' };
 const MULTI_NAMES: Record<string, string> = { seq: 'Sequência', par: 'Várias ações', cycle: 'Alternar', random: 'Sorteio' };
@@ -155,6 +155,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
   }
   if (t === 'text') return tr('Texto');
   if (t === 'command') return tr('Comando');
+  if (t === 'open') return String(a.path ?? '').split(/[\\/]/).filter(Boolean).pop() || tr('Abrir');
   if (t === 'folder') return tr('Pasta');
   if (t === 'quitapp') return tr('Fechar {app}', { app: (a.app as string) || 'app' });
   if (t === 'hotkey') return String(a.keys).split('+').map((p) => HOTKEY_NAMES[p] || (cps(p).length === 1 ? p.toUpperCase() : title(p))).join(' ');

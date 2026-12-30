@@ -82,12 +82,12 @@ function cleanBg(v: any, files: Record<string, Buffer>): Background | null {
   return { file: v.file, ...(v.area === 'strip' || v.area === 'full' ? { area: v.area } : {}) };
 }
 
-/** Tira todo "Executar comando" (botão, segurar, passos de sequência, lados do knob): usado quando quem importa não confirmou. Devolve quantos saíram. */
+/** Tira todo "Executar comando" e "Abrir arquivo ou pasta" (botão, segurar, passos de sequência, lados do knob): usado quando quem importa não confirmou. Devolve quantos saíram. */
 export function stripCommands(cfg: Config): number {
   let n = 0;
   const clean = (a: any): any => {
     if (!a || typeof a !== 'object') return a;
-    if (a.type === 'command' || (a.type === 'rotate' && a.mode === 'command')) { n++; return null; }   // inclui o comando no giro de knob
+    if (a.type === 'command' || a.type === 'open' || (a.type === 'rotate' && a.mode === 'command')) { n++; return null; }   // inclui o comando no giro de knob
     if (a.type === 'multi' && Array.isArray(a.steps)) {
       const steps = a.steps.map(clean).filter(Boolean), min = a.mode === 'cycle' || a.mode === 'random' ? 2 : 1;
       return steps.length >= min ? { ...a, steps } : steps.length ? { ...a, mode: 'seq', steps } : null;
