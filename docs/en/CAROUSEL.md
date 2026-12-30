@@ -25,7 +25,7 @@ With "On tap", holding sends the plugin a complete press: the plugin's own long 
 - **MiraBox N4 Pro:** keys and touch strip zones (not knobs). The strip has no hold: an "On hold" carousel moved there switches on tap.
 - **Ulanzi D200:** keys, wide window and fixed bar.
 
-Tested on hardware by the project author, on macOS: MiraBox N4 Pro, Ulanzi D200H and the 7" ESP32-P4 board.
+Tested on hardware on macOS (by the project author: MiraBox N4 Pro, Ulanzi D200H and the 7" ESP32-P4 board) and on Linux (Manjaro / KDE Plasma Wayland, by a contributor: Ulanzi D200, in the wide window with the resource monitor and a native plugin).
 
 ## Keeping plugin settings safe
 - Switching, moving, reordering or saving the page does not change any item's settings.

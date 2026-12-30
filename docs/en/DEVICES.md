@@ -209,7 +209,7 @@ The font is Montserrat (the same on the server and the board). The title uses th
 - **ES3C28P:** display, touch and Wi-Fi checked in earlier versions; the fixes from 1.7.1 on compile but **were not tested** on it.
 - **JC1060P470C:** tested; battery pin not identified (the board battery monitor does not work).
 - **N4 Pro:** tested on macOS only.
-- **D200H:** tested on macOS; the D200 was checked with 1.6.0. Plugins, sleep, Windows and Linux **not tested** on the device.
-- Disk, network and battery in the resource monitor and the plugin icon proportions (after 1.7.2): checked by automated tests only, **on no device**.
+- **D200H / D200:** D200H tested on macOS; D200 tested on Linux (Manjaro / KDE Plasma Wayland): udev rule, 13 keys, wide window (458×196), fixed bar (bottom — full row and 3 keys only), carousel, native plugins, D-Bus screen lock and Wayland actions (`ydotool`, `kdotool`). Sleep/resume, long-running use, Windows and other Linux desktops **not tested** on the device.
+- Disk, network and plugin icon proportions (after 1.7.2): checked on a D200 on Linux (battery not tested because it is a desktop PC; the post-merge fixes in `f315503` and all other devices were checked by automated tests only).
 
 More: [N4PRO.md](N4PRO.md) · [D200.md](D200.md) · [hardware/ES3C28P.md](hardware/ES3C28P.md) · [hardware/JC1060P470.md](hardware/JC1060P470.md) · [CREATE-PLUGIN.md](CREATE-PLUGIN.md) · [ADAPT-BOARD.md](ADAPT-BOARD.md)

@@ -32,7 +32,7 @@ Para abrir automaticamente no login (iniciando oculto na bandeja com `--hidden`)
 O suporte vem nos pacotes das Releases a partir da v1.4.0: instale como acima, **feche o programa oficial (Stream Dock)** e conecte o N4 pelo cabo; ele aparece sozinho na página de configuração. Não é preciso gravar firmware nem parear. Detalhes: [N4PRO.md](N4PRO.md).
 
 ## Ulanzi D200 / D200H
-O suporte vem nos pacotes das Releases a partir da v1.6.0 (experimental; D200H testado no macOS e D200 na v1.6.0): instale como acima, **feche o Ulanzi Studio** (e desative o início automático dele) e conecte o aparelho pelo cabo; ele aparece na página de configuração, e você o escolhe no topo. Não é preciso gravar firmware, parear nem instalar o Ulanzi Studio. Detalhes: [D200.md](D200.md).
+O suporte vem nos pacotes das Releases a partir da v1.6.0 (experimental; D200H testado no macOS e D200 testado no Linux — Manjaro / KDE Plasma Wayland): instale como acima, **feche o Ulanzi Studio** (e desative o início automático dele) e conecte o aparelho pelo cabo; ele aparece na página de configuração, e você o escolhe no topo. Não é preciso gravar firmware, parear nem instalar o Ulanzi Studio. Detalhes: [D200.md](D200.md).
 
 ## Linux: permissão USB para o N4 Pro e o D200
 Por padrão o Linux só deixa o administrador (root) abrir diretamente um aparelho USB desse tipo. A regra udev libera esse aparelho específico para o usuário logado. Sem ela o app enxerga o aparelho, mas não consegue abri-lo. É uma vez só; depois, desconecte e conecte o cabo. No macOS e no Windows não há esse passo. Rode só o bloco do seu aparelho.
