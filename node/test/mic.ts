@@ -16,16 +16,18 @@ const check = (ok: boolean, what: string, detail = '') => { checks++; if (ok) co
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-mic-')), file = path.join(tmp, 'mic.json');
   console.log('== macOS (volume de entrada zerado)');
-  let vol: string = '62', stuck = false; const sent: string[] = [];
-  const osa: Run = async (c) => { const s = c[2]!; sent.push(s); const m = /^set volume input volume (\d+)$/.exec(s); if (m) { if (!stuck) vol = m[1]!; return [0, '', '']; } return [0, vol + '\n', '']; };
-  const mac = macMic(osa, file);
+  let vol: string = '62', stuck = false, chan = 'missing value'; const sent: string[] = [];
+  const osa: Run = async (c) => { if (c[1] === '-l') { if (c[4] !== undefined && !stuck) chan = c[4]; return [0, chan + '\n', '']; } const s = c[2]!; sent.push(s); const m = /^set volume input volume (\d+)$/.exec(s); if (m) { if (!stuck) vol = m[1]!; return [0, '', '']; } return [0, vol + '\n', '']; };
+  const mac = macMic(osa, file, 'mic.js');
   check((await mac.micMuted()) === false, 'aberto lido');
   check((await mac.micSetMuted(true))[0] && vol === '0' && (await mac.micMuted()) === true, 'silencia zerando e confere');
   await mac.micSetMuted(true); check(JSON.parse(fs.readFileSync(file, 'utf8')).volume === 62, 'silenciar de novo não perde o volume guardado');
-  check((await macMic(osa, file).micSetMuted(false))[0] && vol === '62', 'reativa no volume anterior (inclusive depois de reiniciar o app)');
+  check((await macMic(osa, file, 'mic.js').micSetMuted(false))[0] && vol === '62', 'reativa no volume anterior (inclusive depois de reiniciar o app)');
   fs.rmSync(file); vol = '0';
   const r = await mac.micSetMuted(false); check(r[0] && vol === String(MIC_DEFAULT_VOL) && r[1].includes('75%'), 'volume anterior desconhecido: usa o padrão e avisa', r[1]);
   vol = 'missing value'; check((await mac.micMuted()) === null && !(await mac.micSetMuted(true))[0], 'dispositivo sem controle de volume: sem estado e erro');
+  chan = '27'; check((await mac.micMuted()) === false && (await mac.micSetMuted(true))[0] && chan === '0' && (await mac.micMuted()) === true, 'sem controle geral: zera pelos canais e confere');
+  check((await mac.micSetMuted(false))[0] && chan === '27', 'sem controle geral: volta ao volume anterior');
   vol = '50'; stuck = true; check(!(await mac.micSetMuted(true))[0], 'o volume não mudou: erro (não confia no código de retorno)');
 
   console.log('\n== Linux (pactl / wpctl)');

@@ -45,7 +45,7 @@ In the "Media and volume" group. One tap mutes, the next unmutes; it works on ke
 
 What each system actually mutes:
 
-- **macOS:** there is no input mute, so the app **sets the input volume to zero** on the default device (Settings > Sound > Input) and restores the previous volume when unmuting (stored in the data folder; if unknown, it uses 75% and says so). An app using a different microphone is not affected. Apps with "automatically adjust microphone volume" may raise the volume again: the dot turns green when that happens. Some devices don't let macOS change the input volume: the press reports an error.
+- **macOS:** there is no input mute, so the app **sets the input volume to zero** on the default device (Settings > Sound > Input) and restores the previous volume when unmuting (stored in the data folder; if unknown, it uses 75% and says so). An app using a different microphone is not affected. Apps with "automatically adjust microphone volume" may raise the volume again: the dot turns green when that happens. Microphones that only have per-channel volume (several USB headsets) are adjusted directly through Core Audio. If a device has no input volume at all, the press reports an error.
 - **Linux:** a real mute on the PulseAudio/PipeWire default source. An app that picked another microphone is not affected.
 - **Windows:** mutes the default capture device ("console" and "communications" roles). **Not validated on a real machine** yet.
 

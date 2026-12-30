@@ -61,7 +61,7 @@ export function parsePmsetBatt(text: string): BatteryInfo | null {
   return null;
 }
 
-const mic = macMic((c) => runCmd(c, undefined, 5000), path.join(DATA, 'mic-volume.json'));
+const mic = macMic((c) => runCmd(c, undefined, 5000), path.join(DATA, 'mic-volume.json'), path.join(ASSETS, 'mic.js'));
 
 const mac: Platform = {
   id: 'darwin', osName: 'macOS',

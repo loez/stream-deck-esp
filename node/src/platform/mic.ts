@@ -8,12 +8,19 @@ export type Run = (cmd: string[]) => Promise<[number, string, string]>;
 export type Mic = { micMuted(): Promise<boolean | null>; micSetMuted(muted: boolean): Promise<Result> };
 export const MIC_DEFAULT_VOL = 75;   // usado só quando não sabemos o volume de antes (ex.: já estava zerado quando o app foi aberto)
 
-export function macMic(run: Run, file: string): Mic {
-  const read = async (): Promise<number | null> => {   // "missing value" (dispositivo sem controle de volume) vira null
-    const [rc, o] = await run(['osascript', '-e', 'input volume of (get volume settings)']); const s = o.trim(), v = Number(s);
+export function macMic(run: Run, file: string, script: string): Mic {
+  let perChannel = false;   // microfone sem controle geral de volume (vários headsets USB): o AppleScript não o enxerga
+  const parse = ([rc, o]: [number, string, string]): number | null => {   // "missing value" vira null
+    const s = o.trim(), v = Number(s);
     return rc === 0 && s !== '' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
   };
-  const write = (v: number) => run(['osascript', '-e', `set volume input volume ${Math.round(v)}`]);
+  const channels = (...args: string[]) => run(['osascript', '-l', 'JavaScript', script, ...args]);
+  const read = async (): Promise<number | null> => {
+    const v = parse(await run(['osascript', '-e', 'input volume of (get volume settings)']));
+    perChannel = v === null;
+    return v ?? parse(await channels());
+  };
+  const write = (v: number) => (perChannel ? channels(String(Math.round(v))) : run(['osascript', '-e', `set volume input volume ${Math.round(v)}`]));
   const saved = (): number | null => { try { const v = Number(JSON.parse(fs.readFileSync(file, 'utf8')).volume); return Number.isFinite(v) && v > 0 && v <= 100 ? v : null; } catch { return null; } };
   const NOCTL = 'este microfone não deixa o macOS ajustar o volume de entrada';
   return {
