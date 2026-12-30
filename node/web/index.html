@@ -262,6 +262,7 @@ const SL_KEYS = { left: '←', right: '→', up: '↑', down: '↓', 'shift+left
 const RES = { cpu: 'CPU', gpu: 'GPU', ram: 'RAM', disk: 'Disco', net: 'Rede (download / upload)', battery: 'Bateria', all: 'Resumo (CPU, GPU e RAM)' };
 const RES_LAYOUT = { auto: 'Automática (pelo formato do botão)', line: 'Em linha (três anéis lado a lado)', rows: 'Em barras (uma sobre a outra)' };
 const TYPES = Object.assign({ none: 'Nada' }, STEP_TYPES, { folder: 'Subpasta', multi: 'Várias ações em sequência', resources: 'Monitor de Recursos', slider: 'Controle deslizante', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT', widget: 'Relógio / Clima', plugin: 'Plugins de Terceiros' });
+const timerAlt = (a) => !!(draft && draft.alt && a && a.type === 'widget' && (a.kind === 'stopwatch' || a.kind === 'countdown'));   // cronômetro que ficou com "ao segurar": mostra, para dar para tirar
 const TYPES_HOLD = Object.assign({ none: 'Nada (segurar = tocar)' }, STEP_TYPES, { multi: 'Várias ações em sequência', webhook: 'Webhook', homeassistant: 'Home Assistant', mqtt: 'MQTT' });
 let carAt = {};   // carrossel: item que o aparelho mostra agora ("pagina:slot"), ver car.js
 let pluginsInfo = { enabled: false, plugins: [] }, lastRev = null, frontNow = null, autoInfo = { enabled: true, on: false };
@@ -886,7 +887,7 @@ function drawPanel() {
         <label>${t('O que este botão faz')}</label>
         <select data-type="action">${opts(cx.types, typeKey(a))}</select>
         <div id="fields">${fields(a, 'action')}</div>
-        ${!cx.hold || (a && ['slider', 'widget', 'resources', 'folder'].includes(a.type)) ? '' : `<label style="margin-top:16px">${t('Ao segurar (opcional)')}</label><div class="note">${cx.holdNote}</div>
+        ${!cx.hold || (a && ['slider', 'widget', 'resources', 'folder'].includes(a.type) && !(timerAlt(a))) ? '' : `<label style="margin-top:16px">${t('Ao segurar (opcional)')}</label><div class="note">${timerAlt(a) ? t('Este botão tem uma ação ao segurar, então segurar não zera o tempo: toque de novo até 2 s depois de pausar, ou escolha “Nada” aqui.') : cx.holdNote}</div>
         <select data-type="alt">${opts(TYPES_HOLD, typeKey(draft.alt))}</select><div id="fields_alt">${fields(draft.alt, 'alt')}</div>`}
         <div class="row" style="margin-top:20px"><button class="primary" id="b_save">${t('Salvar')}</button><button id="b_test">${t('Testar')}</button></div>
         <div class="msg" id="msg"></div>

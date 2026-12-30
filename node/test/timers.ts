@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { platform } from '../src/platform/index.ts';
-import { Store, rebaseIds } from '../src/config.ts';
+import { Store, rebaseIds, emptyButton } from '../src/config.ts';
+import { Workspaces } from '../src/workspaces.ts';
+import { Profiles } from '../src/profiles.ts';
 import { cleanAction, runAction } from '../src/actions.ts';
 import { press } from '../src/press.ts';
 import { renderButton, renderRaw } from '../src/render.ts';
@@ -64,6 +66,29 @@ async function main() {
   const cfg = structuredClone(store.cfg), oldTid = cd.tid; rebaseIds(cfg, {}, 10000);
   check(cfg.pages[0]!.buttons[0]!.action!.tid !== oldTid, 'backup levado a outro aparelho conta separado');
   check(typeof platform.alert === 'function', 'o sistema tem aviso de término');
+
+  console.log('\n== imagem fora da página atual');
+  clearAll(); store.getButton(1, 2)!.action = { ...cd, tid: 'aaaaaaaa-1' }; const act2 = store.getButton(1, 2)!.action!;
+  tap(act2, Date.now() - 5000); const img1 = await renderRaw(store, 1, 2, true); clearAll(); tap(act2, Date.now() - 20_000);
+  check(!(await renderRaw(store, 1, 2, true)).equals(img1), 'a imagem da placa acompanha a contagem sem o relógio da página (sem subir resVer)');
+
+  console.log('\n== contagem apagada, trocada ou substituída não toca');
+  const quick = cleanAction({ type: 'widget', kind: 'countdown', seconds: 1 })!, ws = new Workspaces({ store, profiles: new Profiles(store, tmp) });
+  const run = async (change: () => void): Promise<number> => { clearAll(); store.getButton(1, 3)!.action = { ...quick }; tap(quick, t); change(); return finished(t + 5000, (x) => ws.hasTimer(x)).length; };
+  check((await run(() => {})) === 1, 'no botão: toca');
+  check((await run(() => { store.getButton(1, 3)!.action = null; })) === 0 && !active(t + 5000), 'apagada: não toca e é esquecida');
+  check((await run(() => { store.getButton(1, 3)!.action = { ...quick, seconds: 60 }; })) === 0, 'outro tempo: não toca');
+  check((await run(() => { store.getButton(1, 3)!.action = { type: 'url', url: 'https://example.com' }; })) === 0, 'outra ação: não toca');
+  check((await run(() => { const c = structuredClone(store.cfg); c.pages[0]!.buttons[3] = emptyButton(); store.replaceConfig(c); })) === 0, 'configuração substituída (importação de backup): não toca');
+  check((await run(() => { const b = store.getButton(1, 3)!; b.action = { type: 'multi', mode: 'seq', steps: [] }; b.car = { extra: [{ action: { ...quick }, label: '' }], switch: 'tap' }; })) === 1, 'num item de carrossel: toca');
+  delete store.getButton(1, 3)!.car; store.getButton(1, 3)!.action = { ...quick }; store.save();
+  const other = ws.get('esp').profiles.createEmpty('Outro', store.settings.screen); ws.get('esp').profiles.activate(other);
+  clearAll(); tap(quick, t); check(finished(t + 5000, (x) => ws.hasTimer(x)).length === 1, 'em outro perfil (não ativo): continua valendo');
+
+  console.log('\n== cronômetro com "ao segurar" antigo');
+  clearAll(); const both = store.getButton(store.cfg.current, 4)!; both.action = sw; both.alt = { type: 'widget', kind: 'clock' };
+  await runAction(store, store.cfg.current, 4); await runAction(store, store.cfg.current, 4); await runAction(store, store.cfg.current, 4);
+  check(view(sw).phase === 'idle', 'como segurar faz outra coisa, tocar de novo logo depois de pausar zera', view(sw).phase);
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`\n${checks - fails.length}/${checks} ok`); process.exit(fails.length ? 1 : 0);

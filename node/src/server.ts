@@ -250,7 +250,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
    *  (mesmo fora da tela). Não sobe cfg.rev: a placa, o N4, o D200 e a prévia acompanham a versão de cada botão. */
   const tmSeen = new Map<string, string>(); let tmBusy = false;
   const timerTick = (force = false) => {
-    for (const x of finished()) if (x.sound) void platform.alert?.(tr('A contagem regressiva terminou')).catch(() => {});
+    for (const x of finished(Date.now(), (t) => workspaces.hasTimer(t))) if (x.sound) void platform.alert?.(tr('A contagem regressiva terminou')).catch(() => {});
     if (!force && !timersActive() && !tmBusy) return;
     tmBusy = timersActive();
     for (const { store } of workspaces.all()) for (const pg of [store.getPage(store.cfg.current), store.dockPage()]) pg?.buttons.forEach((b, slot) => {

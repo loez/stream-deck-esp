@@ -166,8 +166,8 @@ export const ACTIONS: Record<string, ActionFn> = {
   async mqtt(a) { return runMqtt(a); },
   /** Relógio / Clima: botões que só mostram informação (desenhados em widgets.ts); tocar atualiza o clima na hora. */
   async widget(a, ctx) {
-    if (isTimer(a)) {   // tocar = começar/pausar; segurar = zerar (no carrossel e na faixa do N4 não há segurar: tocar de novo logo depois de pausar)
-      const [pid, slot] = ctx.btn ?? [0, -1], noHold = !!ctx.store.getButton(pid, slot)?.car || (ctx.store.knobs && slot >= 0 && controlOf(slot).kind === 'zone');
+    if (isTimer(a)) {   // tocar = começar/pausar; segurar = zerar (sem segurar livre — carrossel, faixa do N4 ou botão com "ao segurar" —: tocar de novo logo depois de pausar)
+      const [pid, slot] = ctx.btn ?? [0, -1], b = ctx.store.getButton(pid, slot), noHold = !!b?.car || !!b?.alt || (ctx.store.knobs && slot >= 0 && controlOf(slot).kind === 'zone');
       let msg = 'zerado';
       if (ctx.hold) timerReset(a); else msg = noHold ? tapNoHold(a) : timerTap(a);
       hooks.timerKick?.();

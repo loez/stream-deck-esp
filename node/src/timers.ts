@@ -58,10 +58,13 @@ export function tapNoHold(a: Action, now = Date.now()): 'iniciado' | 'pausado' |
   if (s && s.since === null && now - s.touched < AGAIN_MS && view(a, now).phase === 'paused') { reset(a); return 'zerado'; }
   return tap(a, now);
 }
-/** Contagens que acabaram desde a última chamada (para o aviso, mesmo com o botão fora da tela). */
-export function finished(now = Date.now()): { sound: boolean }[] {
+export type TimerRef = { tid: string; kind: string; seconds: number };
+/** Contagens que acabaram desde a última chamada (para o aviso, mesmo com o botão fora da tela). `exists` diz se algum botão ainda tem aquela contagem (mesma identificação e tempo):
+ *  apagada, trocada, com outro tempo ou substituída (colar, apagar página ou perfil, importar backup...), ela é esquecida sem avisar. */
+export function finished(now = Date.now(), exists: (t: TimerRef) => boolean = () => true): { sound: boolean }[] {
   const out: { sound: boolean }[] = [];
-  for (const s of states.values()) if (s.kind === 'countdown' && s.doneAt === null && spent(s, now) >= s.seconds * 1000) {
+  for (const [tid, s] of states) if (s.kind === 'countdown' && s.doneAt === null && spent(s, now) >= s.seconds * 1000) {
+    if (!exists({ tid, kind: s.kind, seconds: s.seconds })) { states.delete(tid); continue; }
     s.doneAt = now - (spent(s, now) - s.seconds * 1000); out.push({ sound: s.sound });
   }
   return out;
