@@ -16,6 +16,7 @@ import { renderSurfacePreview as renderD200Preview } from './d200/surface.ts';
 import type { D200Event, D200Status } from './d200/types.ts';
 import type { D200Manager } from './d200/manager.ts';
 import { turn } from './dial.ts';
+import { cycleIndex, hasFaces } from './cycle.ts';
 import { finished, isTimer, timerKey, active as timersActive } from './timers.ts';
 import { copyButton, copyPage, pasteButton, pastePage, clipSummary } from './copy.ts';
 import type { Clip } from './copy.ts';
@@ -197,6 +198,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   const pluginVers = (store: Store): Record<string, number> => {
     const o: Record<string, number> = {};
     for (const pg of store.cfg.pages) pg.buttons.forEach((raw, slot) => { const b = viewOf(raw); if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0;
+      if (hasFaces(b.action)) o[`${pg.id}:${slot}`] = cycleIndex(b.action!) + 1;   // "Alternar" com aparência por estado
       if (raw.car) o[`${pg.id}:${slot}`] = (visibleIndex(raw) + 1) * 10_000_000 + (o[`${pg.id}:${slot}`] ?? 0); });   // girar também muda a versão
     return o;
   };
@@ -1030,6 +1032,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           }
           fp.name = name; act.page = fp.id;
         }
+        if (b.action && isDeepStrictEqual(act, b.action)) act = b.action;   // ação igual: o mesmo objeto (o "Alternar" não volta ao 1º passo ao salvar título ou cor)
         if (store.knobs && lbl === b.label && staleDefaultName(i, b, act)) lbl = '';   // "Volume" não fica num knob que virou outra coisa
         let alt = 'alt' in d ? d.alt : (b.alt ?? null);   // ação ao segurar (opcional)
         try { alt = cleanAction(alt, false, actx); } catch (e) { if (e instanceof ValueError) return send(res, 400, { erro: e.message }); throw e; }

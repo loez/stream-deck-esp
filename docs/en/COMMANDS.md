@@ -56,3 +56,9 @@ In the "Smart home" group (or "Clock / Weather" > Show). They work on keys, merg
 - Time comes from the computer clock: it keeps counting when you change pages or profiles. **Closing the app resets everything.** Not available in standalone mode (without the computer).
 - A countdown goes from 1 s to 24 h. When done, the button blinks red for 1 minute (then stays red) and the computer gives a sound warning (can be turned off per button): a notification on macOS; `notify-send` and `paplay`, when present, on Linux; sound only on Windows.
 - The image changes once a second. N4 and D200 follow second by second; the ESP/P4 board **polls every 1.5 s over Wi-Fi**, so seconds may jump by two (every 0.6 s over the cable). No new firmware needed.
+
+## Toggle with icon and title per state
+In "Multiple actions" with the **Toggle** mode, each step can have its own **title**, **icon** (from the local pack) and **background color**. The button shows those of the step the **next tap** will run (e.g. step 1 "Turn on", step 2 "Turn off"). Anything left empty uses the button's. A state icon takes precedence over an image uploaded to the button.
+
+- The state is what the app remembers, not a reading of the device or program being controlled: if it is switched some other way, the button shows the wrong one (one tap fixes it). For real state use the actions that read the system (mute, microphone mute, Home Assistant).
+- A failing step does not change the state. It goes back to the 1st step when the app restarts, when the steps are edited or on a copy of the button; moving the button takes the state along. Editing only the button title or color does not reset it.

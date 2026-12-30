@@ -56,3 +56,9 @@ No grupo "Casa inteligente" (ou "Relógio / Clima" > Mostrar). Funcionam em tecl
 - O tempo é calculado pelo relógio do computador: continua contando ao trocar de página ou de perfil. **Fechar o app zera tudo.** Não funciona no modo autônomo (sem o computador).
 - A contagem aceita de 1 s a 24 h. Ao terminar, o botão pisca em vermelho por 1 minuto (depois fica vermelho) e o computador avisa com som (desligável por botão): notificação no macOS; `notify-send` e `paplay`, se existirem, no Linux; só o som no Windows.
 - A imagem muda uma vez por segundo. N4 e D200 acompanham segundo a segundo; a placa ESP/P4 **por Wi-Fi consulta a cada 1,5 s**, então os segundos podem pular de dois em dois (por cabo, a cada 0,6 s). Não exige firmware novo.
+
+## Alternar com ícone e título por estado
+Em "Várias ações" com o modo **Alternar**, cada passo pode ter seu **título**, **ícone** (do pacote local) e **cor de fundo**. O botão mostra os do passo que o **próximo toque** vai executar (ex.: passo 1 "Ligar", passo 2 "Desligar"). O que não for preenchido usa o do botão. O ícone do estado vale mais que a imagem enviada ao botão.
+
+- O estado é a lembrança do app, não uma leitura do aparelho ou programa controlado: se a coisa for ligada por outro caminho, o botão fica trocado (um toque acerta). Para estado real, use as ações que leem o sistema (mudo, mudo do microfone, Home Assistant).
+- Um passo que falha não muda o estado. Volta ao 1º passo quando o app reinicia, quando os passos são editados ou numa cópia do botão; mover o botão leva o estado junto. Editar só o título ou a cor do botão não reinicia.

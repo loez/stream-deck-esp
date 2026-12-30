@@ -14,6 +14,7 @@ import { cleanNet, runWebhook, runHomeAssistant, runMqtt } from './netactions.ts
 import { WIDGET_KINDS, widgetRefresh } from './widgets.ts';
 import { cleanTimer, isTimer, reset as timerReset, tap as timerTap, tapNoHold } from './timers.ts';
 import { controlOf } from './layout.ts';
+import { cleanFace, cycleIndex, hasFaces, setCycleIndex } from './cycle.ts';
 import { notifPress, openHistory } from './notify.ts';
 import { pyBool, pyInt, pyStr, slice, sleep, strip } from './util.ts';
 import { runCommandAction, commandsAllowed, DISABLED, COMMAND_MAX, FILE_MAX } from './command.ts';
@@ -66,7 +67,6 @@ function toggleMic(): Promise<Result> {
   micQueue = run.catch(() => {});
   return run;
 }
-const cycleState = new Map<string, number>();   // "pagina:botao" -> índice do próximo passo (modo "alternar"); só em memória
 
 export const ACTIONS: Record<string, ActionFn> = {
   async app(a) {
@@ -128,10 +128,12 @@ export const ACTIONS: Record<string, ActionFn> = {
       return [true, tr('{n} ações ao mesmo tempo', { n })];
     }
     if (mode === 'cycle' || mode === 'random') {
-      const key = ctx.btn ? ctx.btn.join(':') : '?';
-      const k = mode === 'random' ? Math.floor(Math.random() * n) : (cycleState.get(key) ?? 0) % n;
-      if (mode === 'cycle') cycleState.set(key, (k + 1) % n);
+      const k = mode === 'random' ? Math.floor(Math.random() * n) : cycleIndex(a);
+      // o estado avança antes (dois toques seguidos não repetem o passo) e volta se o passo falhar: o botão não mostra um estado que não aconteceu
+      const show = (i: number) => { setCycleIndex(a, i); if (hasFaces(a) && ctx.btn) ctx.store.bumpSlot(ctx.btn[0], ctx.btn[1]); };
+      if (mode === 'cycle') show((k + 1) % n);
       const [ok, msg] = await execStep(steps[k]!, ctx);
+      if (!ok && mode === 'cycle') show(k);
       return [ok, ok ? tr('passo {k}/{n}', { k: k + 1, n }) : msg];
     }
     const keep = pyBool(a.keep);
@@ -310,7 +312,7 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (typeof mode !== 'string' || !(mode in MULTI_MODES)) throw new ValueError('modo inválido');
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) throw new ValueError('a lista precisa de 1 a 12 passos');
     out.mode = mode; out.keep = pyBool(A.keep) && mode === 'seq';
-    out.steps = steps.map((x) => cleanAction(x, true));
+    out.steps = steps.map((x) => { const c = cleanAction(x, true), face = mode === 'cycle' ? cleanFace((x as Record<string, unknown> | null)?.face) : null; return c && face ? { ...c, face } : c; });
     if ((out.steps as (Action | null)[]).some((x) => x === null)) throw new ValueError('passo vazio');
     if (mode !== 'seq' && (out.steps as Action[]).some((x) => x.type === 'delay')) throw new ValueError('"esperar" só faz sentido no modo em sequência');
     if ((mode === 'cycle' || mode === 'random') && (out.steps as Action[]).length < 2) throw new ValueError('este modo precisa de pelo menos 2 passos');

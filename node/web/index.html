@@ -554,7 +554,7 @@ function drawTileBar() {
 // ---------- pacote local de ícones (Lucide + logos de marcas; tudo em assets/icones, sem internet) ----------
 let icIdx = null;
 const icNorm = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-async function openIconPicker(slot, onDone) {
+async function openIconPicker(slot, onDone, pick) {   // pick: só escolher (aparência por estado do "Alternar"), sem gravar imagem no botão
   if (!icIdx) { try { icIdx = await api('/api/icones'); } catch { return toast(t('Falha ao enviar a imagem.')); } icIdx.hay = icIdx.items.map(([s, n, , tg]) => n.replace(/-/g, ' ') + ' ' + tg); }
   const SRC = [['', t('Todos')], ['l', t('Interface')], ['s', t('Marcas')]], draftNow = typeof draft !== 'undefined' && draft ? draft : null, hasLabel = !!(draftNow && (draftNow.label || '').trim());
   const S = { q: '', src: '', cat: '', sel: null, color: '#ffffff', bg: (draftNow && draftNow.color) || '#2b2f3f', stroke: '2.5', shown: 160 };
@@ -608,6 +608,7 @@ async function openIconPicker(slot, onDone) {
   q('ic_brand').onclick = () => { const hex = icIdx.brand && icIdx.brand[S.sel.slice(2)]; if (hex) { S.bg = '#' + hex; S.color = '#ffffff'; q('ic_b').value = S.bg; q('ic_c').value = S.color; recolor(); } };
   q('ic_ok').onclick = async () => {
     q('ic_ok').disabled = true;
+    if (pick) { close(); return pick({ icon: S.sel, fg: S.color, color: S.bg }); }
     const r = await api(`/api/button/${page().id}/${slot}/icon`, j('POST', { id: S.sel, color: S.color, bg: S.bg, stroke: Number(S.stroke), bar: hasLabel })).catch(() => ({ erro: t('falha ao enviar') }));
     if (r.erro) { q('ic_ok').disabled = false; return toast(r.erro); }
     close(); await onDone();
@@ -733,6 +734,20 @@ function getRef(path) { const ps = path.split('.'); let o = draft; for (const p 
 const getAt = (path) => { const [o, k] = getRef(path); return o[k]; };
 const setAt = (path, v) => { const [o, k] = getRef(path); o[k] = v; };
 const opts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(t(v))}</option>`).join('');
+// aparência do estado (só no "Alternar"): título, ícone do pacote local e cor de fundo
+function faceFields(st, path) {
+  const f = st.face || {};
+  return `<div class="row face" style="margin-top:8px"><input type="text" data-face="${path}" maxlength="30" value="${esc(f.title || '')}" placeholder="${t('Título neste estado')}" aria-label="${t('Título neste estado')}" style="flex:1">
+    <button type="button" data-faceic="${path}">${f.icon ? `<img src="/api/icone/${f.icon.replace(':', '/')}.svg?c=${(f.fg || '#ffffff').slice(1)}" alt="" style="width:16px;height:16px;vertical-align:middle"> ` : ''}${t('Ícone…')}</button>
+    <input type="color" data-facec="${path}" value="${f.color || '#2b2f3f'}" title="${t('Cor do fundo')}" aria-label="${t('Cor do fundo')}">${st.face ? `<button type="button" class="danger" data-facerm="${path}" title="${t('Usar a aparência do botão')}">✕</button>` : ''}</div>`;
+}
+function bindFaces() {
+  const set = (path, patch) => { const st = getAt(path); st.face = { ...st.face, ...patch }; if (!st.face.title) delete st.face.title; if (!Object.keys(st.face).length) delete st.face; };
+  document.querySelectorAll('[data-face]').forEach((el) => el.oninput = () => set(el.dataset.face, { title: el.value }));
+  document.querySelectorAll('[data-facec]').forEach((el) => el.onchange = () => { set(el.dataset.facec, { color: el.value }); redrawFields(); });
+  document.querySelectorAll('[data-faceic]').forEach((el) => el.onclick = () => openIconPicker(sel, () => {}, (p) => { set(el.dataset.faceic, p); redrawFields(); }));
+  document.querySelectorAll('[data-facerm]').forEach((el) => el.onclick = () => { delete getAt(el.dataset.facerm).face; redrawFields(); });
+}
 function fields(a, path) {
   if (!a) return '';
   const f = (k) => `data-f="${path}.${k}"`;
@@ -823,11 +838,11 @@ function fields(a, path) {
       return `<label>${t('Modo')}</label><select ${f('mode')} data-rr>${opts(MODES, mode)}</select>`
         + (mode === 'seq' ? `<label class="chk"><input type="checkbox" ${f('keep')} ${a.keep ? 'checked' : ''}> ${t('continuar mesmo se um passo falhar')}</label>` : '')
         + (mode === 'par' ? `<div class="note">${t('Atalho de teclado e texto ao mesmo tempo podem se misturar: para esses prefira "Em sequência".')}</div>` : '')
-        + (mode === 'cycle' ? `<div class="note">${t('Útil para ligar/desligar: o botão lembra em que passo parou (volta ao 1º se o servidor reiniciar). Precisa de 2 passos ou mais.')}</div>` : '')
+        + (mode === 'cycle' ? `<div class="note">${t('Útil para ligar/desligar: o botão lembra em que passo parou (volta ao 1º se o app reiniciar ou se os passos forem editados). Precisa de 2 passos ou mais. Título, ícone e cor de cada passo são opcionais: o botão mostra os do passo que o próximo toque vai executar.')}</div>` : '')
         + (mode === 'random' ? `<div class="note">${t('Precisa de 2 passos ou mais.')}</div>` : '')
         + `<label>${t(MODE_LABEL[mode])}</label>` + a.steps.map((st, k) => `<div class="step"><div class="steprow"><span class="n">${k + 1}</span>
         <select data-type="${path}.steps.${k}">${opts(types, typeKey(st))}</select>
-        <button data-mv="${path}.steps:${k}:-1" ${k === 0 ? 'disabled' : ''}>↑</button><button data-mv="${path}.steps:${k}:1" ${k === a.steps.length - 1 ? 'disabled' : ''}>↓</button><button class="danger" data-rm="${path}.steps:${k}">✕</button></div>${fields(st, path + '.steps.' + k)}</div>`).join('')
+        <button data-mv="${path}.steps:${k}:-1" ${k === 0 ? 'disabled' : ''}>↑</button><button data-mv="${path}.steps:${k}:1" ${k === a.steps.length - 1 ? 'disabled' : ''}>↓</button><button class="danger" data-rm="${path}.steps:${k}">✕</button></div>${fields(st, path + '.steps.' + k)}${mode === 'cycle' ? faceFields(st, path + '.steps.' + k) : ''}</div>`).join('')
         + `<button data-add="${path}.steps" ${a.steps.length >= 12 ? 'disabled' : ''}>${t('+ passo')}</button>`;
     }
   }
@@ -988,8 +1003,9 @@ function bindHome() {
   })();
 }
 function bindStruct() {
+  bindFaces();
   document.querySelectorAll('[data-type]').forEach(el => el.onchange = () => {
-    const path = el.dataset.type; setAt(path, DEFAULTS[el.value]());
+    const path = el.dataset.type, face = /\.steps\.\d+$/.test(path) ? getAt(path).face : null; setAt(path, DEFAULTS[el.value]()); if (face) getAt(path).face = face;   // trocar o tipo do passo não perde a aparência
     if (path === 'action') drawPanel(); else redrawFields();
   });
   document.querySelectorAll('[data-add]').forEach(el => el.onclick = () => { getAt(el.dataset.add).push(DEFAULTS.app()); redrawFields(); });
@@ -1317,7 +1333,7 @@ function fitCheck() {   // mostra como o nome vai caber na placa (o servidor med
 function resolveApps(a) {   // liga o nome digitado ao app instalado (caminho exato e ícone certo)
   if (!a) return a;
   if (a.type === 'app' || a.type === 'quitapp') { const f = apps.find(x => x.name.toLowerCase() === (a.app || '').trim().toLowerCase()); return f ? { type: a.type, app: f.name, path: f.path } : { type: a.type, app: (a.app || '').trim(), path: '' }; }
-  if (a.type === 'multi') return Object.assign({}, a, { steps: a.steps.map(resolveApps) });   // preserva mode e keep
+  if (a.type === 'multi') return Object.assign({}, a, { steps: a.steps.map((x) => (x.face ? Object.assign(resolveApps(x), { face: x.face }) : resolveApps(x))) });   // preserva mode e keep
   return a;
 }
 async function save(extra) {

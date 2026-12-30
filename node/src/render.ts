@@ -8,6 +8,8 @@ import { notifCanvas } from './notify.ts';
 import { isAbsolute, levelOf, sliderAxis, sliderColor } from './slider.ts';
 import { widgetCanvas } from './widgets.ts';
 import { isTimer, timerCanvas } from './timers.ts';
+import { cycleTag, faceOf } from './cycle.ts';
+import { renderIcon } from './icones.ts';
 import { stateOf, stateTag } from './state.ts';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -408,6 +410,12 @@ async function renderButtonBase(store: Store, pid: number, i: number, useSpan: b
   const avail = named ? H - bar : H;   // altura livre fora da faixa do nome (onde ficam ícone e símbolo)
   const avail1 = named ? store.geom.h - store.tileBox(1, 1).bar : store.geom.h, fitK = (sp.c > 1 || sp.r > 1) ? Math.min(W, avail) / Math.min(store.geom.w, avail1) : kk;   // botão juntado: o ícone cresce com o MENOR espaço livre (largura ou altura): tile largo ou alto também aproveita o espaço
   const big = Math.round((named ? 44 : 56) * Math.max(kk, fitK)), isz = Math.max(1, Math.min(big, avail - 8)), iy = isz === 44 ? Math.max(6, Math.floor((avail - 44) / 2)) : Math.floor((avail - isz) / 2);   // ícone: 44 px com nome (56 sem), menor em botões baixos
+  const face = faceOf(live);
+  if (face?.color) b.color = face.color;
+  if (face?.icon) {   // ícone do estado atual do "Alternar" (pacote local): vale mais que a imagem do botão
+    const png = await renderIcon(face.icon, face.fg ?? '#ffffff', face.color ?? b.color ?? '#2b2f3f', 2.5, W, H - oy, named && !top ? bar : 0);
+    if (png) { const out = createCanvas(W, H), o = out.getContext('2d'); o.fillStyle = face.color ?? b.color ?? '#2b2f3f'; o.fillRect(0, 0, W, H); o.drawImage(await loadImage(png), 0, oy, W, H - oy); return out; }
+  }
   if (b.image && fs.existsSync(path.join(UPLOADS, b.image))) {
     const up = await load(path.join(UPLOADS, b.image));
     if (up && under) {   // com fundo: a transparência vale
@@ -502,7 +510,7 @@ function iconDeps(act: Action | null | undefined, store: Store, depth = 0): stri
   return '';
 }
 export async function renderRaw(store: Store, pid: number, i: number, useSpan = true): Promise<Buffer> {
-  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
+  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${cycleTag(bt.action)}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
   if (hit) return hit;
   const cv = await renderButton(store, pid, i, useSpan, false, under ? await under.canvas() : null);
   if (baked) drawBakedTitle(cv, store, pid, i, baked, g);

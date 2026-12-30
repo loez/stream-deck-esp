@@ -3,6 +3,7 @@
 //
 // Medição: o servidor Python mede com o Pillow, que soma os avanços dos glifos ARREDONDADOS para pixels inteiros (hinting do FreeType).
 // Aqui isso é reproduzido com a mesma aritmética de ponto fixo do FreeType (26.6 / 16.16): idêntico ao Pillow em 100% dos textos testados.
+import { faceOf } from './cycle.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import opentype from 'opentype.js';
@@ -139,6 +140,7 @@ const title = (p: string) => p.replace(/[A-Za-zÀ-ÿ]+/g, (w) => w[0]!.toUpperCa
 
 /** Nome padrão do botão (o texto efetivo) quando o usuário não digitou um. `pageName` resolve o destino de "ir para". */
 export function effectiveLabel(b: Button, pageName: (id: number) => string | undefined): string {
+  const state = faceOf(b)?.title; if (state) return state;   // "Alternar": o título do estado atual vale mais
   if (b.label) return b.label;
   const a: Action = b.action || ({} as Action);
   if (a.type === 'plugin') return hooks.pluginLabel?.(b) ?? tr('Plugin');
@@ -175,6 +177,7 @@ export function effectiveLabel(b: Button, pageName: (id: number) => string | und
 export function displayLabel(b: Button, pageName: (id: number) => string | undefined): string {
   if (DEFAULT_NAMES) return effectiveLabel(b, pageName);
   const out = commandText(b); if (out) return out;   // "Executar comando" com "mostrar na tecla": a saída vale mais que o título
+  const state = faceOf(b)?.title; if (state) return state;
   if (b.label) return b.label;
   return b.action?.type === 'plugin' && b.action.showText === true ? hooks.pluginText?.(b) ?? '' : '';   // texto de plugin: só se o usuário marcou "mostrar texto" na configuração do botão
 }
