@@ -37,7 +37,7 @@ O plugin não altera nada no Claude Code sozinho. Arraste um botão para a grade
 - clique em **Instalar hooks** (duas vezes, para confirmar); ou
 - abra **Prefiro colar à mão** e junte o trecho ao seu `~/.claude/settings.json`.
 
-O botão guarda uma cópia do arquivo anterior (`settings.json.backup-claude-painel-<data>`, na mesma pasta), acrescenta só as entradas do painel e recusa um arquivo que não seja JSON válido. **Remover hooks** tira só essas entradas. Depois de instalar, abra uma sessão nova do Claude Code (ou confira em `/hooks`).
+O botão guarda uma cópia do arquivo anterior (`settings.json.backup-claude-painel-<data>`, na mesma pasta), acrescenta só as entradas do painel e recusa um arquivo que não seja JSON válido. **Remover hooks** tira só essas entradas. Depois de instalar, abra uma sessão nova do Claude Code ou envie uma mensagem numa aberta: cada sessão só aparece no primeiro evento dela (os hooks instalados aparecem em `/hooks`).
 
 **Antes de desinstalar o plugin, clique em Remover hooks** e, se quiser, apague a pasta `~/.stream-deck-claude-painel`.
 

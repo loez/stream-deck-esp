@@ -148,7 +148,7 @@ function message(b, m) {
     let result;
     try {
       const { backup } = (m.do === 'install' ? install : uninstall)();
-      result = { ok: true, text: (m.do === 'install' ? T('Hooks instalados. Abra uma sessão nova do Claude Code.', 'Hooks installed. Start a new Claude Code session.') : T('Hooks removidos.', 'Hooks removed.')) + (backup ? ` ${T('Cópia anterior:', 'Previous copy:')} ${backup}` : '') };
+      result = { ok: true, text: (m.do === 'install' ? T('Hooks instalados. Cada sessão aparece no primeiro evento dela (abra uma nova ou envie uma mensagem).', 'Hooks installed. Each session shows up on its first event (start a new one or send a message).') : T('Hooks removidos.', 'Hooks removed.')) + (backup ? ` ${T('Cópia anterior:', 'Previous copy:')} ${backup}` : '') };
     } catch (e) { result = { ok: false, text: REFUSED[e.code] || T('Não foi possível gravar o settings.json.', 'Could not write settings.json.') }; plugin.log(`hooks ${m.do}: ${e.code || e.name}`, 'error'); }
     return send(b, result);
   }
