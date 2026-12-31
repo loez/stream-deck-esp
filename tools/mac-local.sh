@@ -9,6 +9,7 @@ cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 tag="${1:-}"; ref="${tag:-HEAD}"
 tmp="$(mktemp -d)"; src="$tmp/src"
 trap 'git worktree remove --force "$src" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+[[ -z "$tag" ]] || git fetch -q origin --tags   # a tag é criada pelo workflow release
 git worktree add -q --detach "$src" "$ref"
 (cd "$src/node" && npm ci --no-audit --no-fund && npm run typecheck && npm run test:ci && npm run test:i18n)
 (cd "$src/app" && npm ci --no-audit --no-fund && npm run release && node scripts/smoke-hid.mjs)

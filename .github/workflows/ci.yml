@@ -2,8 +2,8 @@
 name: ci
 on:
   workflow_dispatch:   # permite rodar à mão (Actions > ci > Run workflow)
-  push: { branches: [main], paths: ['node/**', 'app/**', 'src/**', 'include/**', 'platformio.ini', 'docs/APARELHOS.md', 'docs/en/DEVICES.md', '.github/workflows/ci.yml'] }
-  pull_request: { branches: [main], paths: ['node/**', 'app/**', 'src/**', 'include/**', 'platformio.ini', 'docs/APARELHOS.md', 'docs/en/DEVICES.md', '.github/workflows/ci.yml'] }
+  workflow_call:       # o workflow `release` chama este a cada push na main, antes de gerar a versão
+  pull_request: { branches: [main], paths: ['node/**', 'app/**', 'src/**', 'include/**', 'tools/**', 'platformio.ini', 'docs/APARELHOS.md', 'docs/en/DEVICES.md', '.github/workflows/ci.yml'] }
 # macOS: só em pull request (código de fora). Nos nossos commits ele é validado no computador de quem publica (tools/mac-local.sh): o runner de macOS
 # do GitHub demora ou é cancelado sem ser alocado e travava o CI.
 jobs:

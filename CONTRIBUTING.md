@@ -20,6 +20,18 @@ pip install platformio       # firmware
 
 CI runs only for `main` (push or pull request), so run the checks below locally before opening a PR to `develop`. / O CI só roda na `main`.
 
+### Versions / Versões
+Every push to `main` runs CI and, if there is something to release, picks the number from the commit messages since the last tag, updates `app/package.json`, tags, publishes and merges back into `develop`. Never bump or tag by hand. / Cada push na `main` gera a versão sozinho; não mude o número nem crie tag à mão.
+
+| Commit | Version / Versão |
+|---|---|
+| `fix:`, `perf:` | patch |
+| `feat:` | minor |
+| `type!:` or `BREAKING CHANGE:` | major |
+| `docs:`, `ci:`, `chore:`, `test:`, `refactor:` | no release / não publica |
+
+Finish releases and hotfixes without a tag: `git flow release finish -n X`, `git flow hotfix finish -n X`.
+
 Merges are merge commits (`--no-ff`). / Abra pull requests para a `develop`; a `main` só recebe releases e hotfixes.
 
 ## Before opening a PR
