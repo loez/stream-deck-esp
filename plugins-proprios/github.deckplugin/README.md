@@ -50,7 +50,7 @@ Cada lista é consultada uma vez por minuto (o workflow em andamento, a cada 30 
 | OFFLINE / ERRO | sem conexão ou erro do GitHub; o último número, se houver, continua na tecla em cinza |
 
 ## Testado em
-Testes automáticos com uma API e um `gh` falsos (`node test/plugin-github.ts`) e uma conferência só de leitura com o GitHub real no macOS. **Ainda não testado:** em aparelho (N4 Pro, D200H, ESP32), Windows e Linux.
+Conferido pelo autor em 31/12/2026, no macOS, no MiraBox N4 Pro. Há também testes automáticos com uma API e um `gh` falsos (`node test/plugin-github.ts`, na pasta `node`). **Ainda não testado:** D200H, ESP32, Windows e Linux.
 
 ## Referências
 API REST do GitHub: [busca](https://docs.github.com/en/rest/search/search), [notificações](https://docs.github.com/en/rest/activity/notifications), [execuções de workflow](https://docs.github.com/en/rest/actions/workflow-runs), [boas práticas](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).

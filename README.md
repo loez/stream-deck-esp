@@ -31,7 +31,8 @@ Tap a button on the little screen and your computer opens an app, sends a shortc
 - **OBS Studio:** scenes, recording, streaming, audio and virtual camera through [our plugin](plugins-proprios/obs.deckplugin/README.en.md).
 - **Computer events for plugins** (opt-in): lock, sleep, focused app and apps opened or closed ([for authors](docs/en/PLUGIN-PROTOCOL.md)).
 - **Per-button and per-board settings:** title color and size, "Toggle" between sequences of steps, and turning off the ESP board screen after a while without touches.
-- **Our own plugins**, installed from a GitHub address: board battery, OBS Studio, Remote Player (for Spotify), Smart Home (Tuya, not tested yet) and JMGO projector; there is also room for community ones ([list](docs/en/PLUGINS.md)).
+- **Our own plugins**, installed from a GitHub address: board battery, OBS Studio, Remote Player (for Spotify), Smart Home (Tuya, not tested yet), JMGO projector, Claude Code Panel (session state, display only), Soundboard (your own sound files), GitHub (read-only) and Docker and ports; there is also room for community ones ([list](docs/en/PLUGINS.md)).
+- **Plugin settings screens** in the app's dark theme, separating "this button" from "all buttons"; and short plugin notices and alerts that show on the devices and on the page ([for authors](docs/en/PLUGIN-PROTOCOL.md#22-where-toast-and-alert-show-up)).
 - **Plugins** (own `*.deckplugin` format; Ulanzi Studio plugins can be imported for compatibility), backup/restore of the whole setup, UI in English and Brazilian Portuguese.
 
 ## MiraBox N4 Pro (experimental)

@@ -43,7 +43,7 @@ Each list is queried once a minute (a running workflow every 30 seconds), only w
 The labels follow the app language: NO LOGIN (no saved token and no logged-in `gh`), TOKEN? (GitHub refused the token), NO ACCESS (the token lacks permission, e.g. fine-grained on notifications), REPO? (repository missing, or it/the workflow does not exist for this login), LIMIT (API limit; the plugin waits and resumes), OFFLINE / ERROR (no connection or GitHub error; the last number, if any, stays on the key in grey).
 
 ## Tested
-Automated tests with a fake API and a fake `gh` (`node test/plugin-github.ts`) and a read-only check against the real GitHub on macOS. **Not tested yet:** on devices (N4 Pro, D200H, ESP32), Windows and Linux.
+Checked by the author on 31 December 2026, on macOS, on the MiraBox N4 Pro. There are also automated tests with a fake API and a fake `gh` (`node test/plugin-github.ts`, inside `node`). **Not tested yet:** D200H, ESP32, Windows and Linux.
 
 ## References
 GitHub REST API: [search](https://docs.github.com/en/rest/search/search), [notifications](https://docs.github.com/en/rest/activity/notifications), [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs), [best practices](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).

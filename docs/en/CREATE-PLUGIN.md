@@ -173,7 +173,7 @@ If the action has `ui`, the app opens that HTML in an iframe of the configuratio
 Utilities: `DeckUI.formValue(form)`, `DeckUI.setFormValue(values, form)`, `DeckUI.debounce(fn, ms)` (save while typing), `DeckUI.query('name')`.
 - The screen only acts on its **own** button (the app ignores the `id` it sends). It does **not** receive the echo of its own `save` (otherwise the form would jump back while typing).
 - Only **the plugin's** files are served (never `config.json`, `devices.json`, `channels.json`, `buttons.json`, `*.pem`, `package*.json`).
-- Style it to match the app's dark look (background `#16171b`, light text). To talk to the service (list devices, test a key) use `ui.send` and answer with `b.sendToUI`.
+- The app already applies its dark theme to the screen, and the frame follows the content height. To ship your own theme, mark `<html data-deck-kit>` ([details](PLUGIN-PROTOCOL.md#31-theme-and-screen-height-data-deck-kit)). Keep what applies to this button apart from what applies to all. To talk to the service (list devices, test a key) use `ui.send` and answer with `b.sendToUI`.
 
 ## 9. Settings and secrets
 | What | Where it lives | API |

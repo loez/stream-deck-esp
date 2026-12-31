@@ -61,4 +61,4 @@ With Node installed (18 or newer, in the usual places) the hook uses it. Otherwi
 - Company policy (`allowManagedHooksOnly`) or `disableAllHooks` prevent the hooks from running.
 
 ## Tested on
-Automated tests with a fake host, simulated hook events and a fake `settings.json` (`node node/test/plugin-claude-code-painel.ts`), on macOS. **Not yet tested:** with the real Claude Code, on any device, on Windows or Linux.
+Checked by the author on 31 December 2026, on macOS, on the MiraBox N4 Pro, with the hooks installed in the real Claude Code. There are also automated tests with a fake host, simulated hook events and a fake `settings.json` (`node node/test/plugin-claude-code-painel.ts`). **Not tested yet:** D200H, ESP32, Windows and Linux.

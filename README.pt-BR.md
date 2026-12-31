@@ -31,7 +31,8 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **OBS Studio:** cenas, gravação, transmissão, áudio e câmera virtual por um [plugin nosso](plugins-proprios/obs.deckplugin/README.md).
 - **Eventos do computador para plugins** (opcionais): bloqueio, suspensão, app em foco e apps abertos ou fechados ([para quem cria](docs/PROTOCOLO-PLUGIN.md#21-eventos-do-computador-opcionais)).
 - **Ajustes por botão e por placa:** cor e tamanho do título, "Alternar" entre sequências de passos e apagar a tela da placa ESP depois de um tempo sem toque.
-- **Plugins feitos por nós**, instalados pelo endereço do GitHub: bateria da placa, OBS Studio, Tocador Remoto (para Spotify), Casa Inteligente (Tuya, ainda não testado) e Projetor JMGO; há também um espaço para os da comunidade ([lista](docs/PLUGINS.md)).
+- **Plugins feitos por nós**, instalados pelo endereço do GitHub: bateria da placa, OBS Studio, Tocador Remoto (para Spotify), Casa Inteligente (Tuya, ainda não testado), Projetor JMGO, Painel do Claude Code (estado das sessões, só mostra), Soundboard (os seus arquivos de som), GitHub (só leitura) e Docker e portas; há também um espaço para os da comunidade ([lista](docs/PLUGINS.md)).
+- **Telas de configuração dos plugins** no tema escuro do app, separando "este botão" de "todos os botões"; e avisos e alertas curtos dos plugins, que aparecem nos aparelhos e na página ([para quem cria](docs/PROTOCOLO-PLUGIN.md#22-onde-toast-e-alert-aparecem)).
 - **Plugins** (formato próprio `*.deckplugin`; plugins do Ulanzi Studio podem ser importados por compatibilidade), backup/restauração de toda a configuração, interface em português e inglês.
 
 ## MiraBox N4 Pro (experimental)

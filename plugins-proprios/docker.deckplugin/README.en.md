@@ -14,7 +14,7 @@ Shows containers and Compose projects with live state, starts or stops the one y
 - For a Compose project, if **any** of its containers is running, a tap asks to **stop**; it only starts when all are stopped. `depends_on` order is not followed when starting.
 - The port is only probed: no process is ever killed.
 - The went-down warning shows on the key itself; the app shows no notification on other pages. A drop is noticed even while the page is not on the device, and the key is red when you return.
-- Works on the JC1060P470C (7"), ES3C28P (3.5"), MiraBox N4 Pro and Ulanzi D200/D200H. Where there is no knob, everything is done with keys.
+- Made for the JC1060P470C (7"), ES3C28P (3.5"), MiraBox N4 Pro and Ulanzi D200/D200H (checked on the N4 Pro only, see Tests). Where there is no knob, everything is done with keys.
 
 ## Install
 In the app: **Settings > Third-party Plugins > Install from GitHub** and paste:
@@ -38,4 +38,4 @@ The plugin looks for `docker` where Docker Desktop, OrbStack, Rancher Desktop, H
 | FAILED | Docker refused the start/stop | see the plugin log on the Plugins screen |
 
 ## Tests
-Automated tests with a fake Docker and temporary ports (`node node/test/plugin-docker.ts`). **Not tested yet:** with a real Docker, on the devices, on Windows and on Linux.
+Checked by the author on 31 December 2026, on macOS, on the MiraBox N4 Pro (including the port key). There are also automated tests with a fake Docker and temporary ports (`node node/test/plugin-docker.ts`). **Not tested yet:** D200H, ESP32, Windows and Linux.

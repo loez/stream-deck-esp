@@ -59,4 +59,4 @@ Com o Node instalado (18 ou mais novo, nos lugares padrão), o hook usa esse Nod
 - Políticas da empresa (`allowManagedHooksOnly`) ou `disableAllHooks` impedem os hooks.
 
 ## Testado em
-Testes automáticos com um host falso, eventos de hook simulados e um `settings.json` falso (`node node/test/plugin-claude-code-painel.ts`), no macOS. **Ainda não testado:** com o Claude Code de verdade, em nenhum aparelho, no Windows e no Linux.
+Conferido pelo autor em 31/12/2026, no macOS, no MiraBox N4 Pro, com os hooks instalados no Claude Code de verdade. Há também testes automáticos com um host falso, eventos de hook simulados e um `settings.json` falso (`node node/test/plugin-claude-code-painel.ts`). **Ainda não testado:** D200H, ESP32, Windows e Linux.

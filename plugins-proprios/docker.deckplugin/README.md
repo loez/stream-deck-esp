@@ -14,7 +14,7 @@ Mostra contêineres e projetos Compose com o estado ao vivo, inicia ou para o qu
 - Num projeto Compose, se **qualquer** contêiner dele estiver rodando, o toque pede para **parar**; só com tudo parado ele inicia. A ordem de `depends_on` não é seguida ao iniciar.
 - A porta é apenas testada: nenhum processo é encerrado.
 - O aviso de queda aparece na própria tecla; o app não mostra notificação em outra página. A queda é percebida mesmo com a página fora da placa, e a tecla está vermelha quando você voltar.
-- Funciona na JC1060P470C (7"), na ES3C28P (3,5"), no MiraBox N4 Pro e no Ulanzi D200/D200H. Onde não há knob, tudo é feito pelas teclas.
+- Feito para a JC1060P470C (7"), a ES3C28P (3,5"), o MiraBox N4 Pro e o Ulanzi D200/D200H (conferido só no N4 Pro, veja Testes). Onde não há knob, tudo é feito pelas teclas.
 
 ## Instalar
 No app: **Configurações > Plugins de Terceiros > Instalar do GitHub** e cole:
@@ -38,4 +38,4 @@ O plugin procura o `docker` nos locais de instalação do Docker Desktop, OrbSta
 | FALHOU | o Docker recusou o start/stop | veja o log do plugin na tela de Plugins |
 
 ## Testes
-Testes automáticos com um Docker falso e portas temporárias (`node node/test/plugin-docker.ts`). **Ainda não testado:** com um Docker real, nos aparelhos, no Windows e no Linux.
+Conferido pelo autor em 31/12/2026, no macOS, no MiraBox N4 Pro (inclui o aviso de porta). Há também testes automáticos com um Docker falso e portas temporárias (`node node/test/plugin-docker.ts`). **Ainda não testado:** D200H, ESP32, Windows e Linux.

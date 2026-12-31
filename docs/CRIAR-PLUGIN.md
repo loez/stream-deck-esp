@@ -173,7 +173,7 @@ Se a ação tem `ui`, o app abre esse HTML num iframe da página de configuraç�
 Utilitários: `DeckUI.formValue(form)`, `DeckUI.setFormValue(valores, form)`, `DeckUI.debounce(fn, ms)` (salvar enquanto digita), `DeckUI.query('nome')`.
 - A tela só age no **próprio** botão (o app ignora o `id` que ela mandar). Ela **não** recebe o próprio eco de `save` (senão o formulário voltaria atrás enquanto se digita).
 - Só os arquivos **do plugin** são servidos (nunca `config.json`, `devices.json`, `channels.json`, `buttons.json`, `*.pem`, `package*.json`).
-- Estilize no padrão escuro do app (fundo `#16171b`, texto claro). Para falar com o serviço (listar aparelhos, testar uma chave) use `ui.send` e responda com `b.sendToUI`.
+- O app já aplica o seu tema escuro à tela, e o quadro acompanha a altura do conteúdo. Para levar o próprio tema, marque `<html data-deck-kit>` ([detalhes](PROTOCOLO-PLUGIN.md#31-tema-e-altura-da-tela-data-deck-kit)). Separe o que vale para este botão do que vale para todos. Para falar com o serviço (listar aparelhos, testar uma chave) use `ui.send` e responda com `b.sendToUI`.
 
 ## 9. Configurações e segredos
 | O quê | Onde fica | API |

@@ -48,4 +48,4 @@ Em nenhum sistema dá para escolher outra saída de áudio (nem mandar o som par
 O **backup do app guarda o caminho**, não o arquivo: em outro computador, escolha os arquivos de novo. Use só áudios que você tem direito de usar.
 
 ## Testado em
-macOS: testes automáticos com um tocador falso (`node test/plugin-soundboard.ts`, na pasta `node`) e o `afplay` real em volume zero. **Ainda não testado:** som audível, aparelhos (N4 Pro, D200H, ESP32), Windows e Linux (o comando de cada um é conferido nos testes, mas nunca rodou nesses sistemas).
+Conferido pelo autor em 31/12/2026, no macOS, no MiraBox N4 Pro. Há também testes automáticos com um tocador falso (`node test/plugin-soundboard.ts`, na pasta `node`) e o `afplay` real em volume zero. **Ainda não testado:** D200H, ESP32, Windows e Linux. (o comando do Windows e o do Linux são conferidos nos testes, mas nunca rodaram nesses sistemas).

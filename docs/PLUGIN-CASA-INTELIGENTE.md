@@ -96,6 +96,8 @@ Infravermelho é mão única: a TV não informa estado, e o botão Power alterna
 
 Ar: liga/desliga, temperatura +1 e -1, knob de temperatura, preset, temperatura ajustada, modo, velocidade do vento, oscilação. Tomada: liga/desliga, timer. TV (IR): liga/desliga, volume, canal, tecla do controle.
 
+As teclas usam imagens por estado (liga/desliga, modo, velocidade, temperatura de 16 a 30 °C), as mesmas da extensão original; sem configuração, sem aparelho ou com erro, mostram o ícone da ação.
+
 "Temperatura atual" mostra a temperatura **ajustada** no aparelho, não a medida no ambiente.
 
 ## Renovar o plano

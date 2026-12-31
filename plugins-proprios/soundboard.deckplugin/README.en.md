@@ -48,4 +48,4 @@ On no system can the plugin pick another audio output (or feed the sound into a 
 The **app backup keeps the path**, not the file: on another computer, choose the files again. Only use audio you have the right to use.
 
 ## Tested on
-macOS: automated tests with a fake player (`node test/plugin-soundboard.ts`, inside `node`) and the real `afplay` at zero volume. **Not tested yet:** audible output, devices (N4 Pro, D200H, ESP32), Windows and Linux (their commands are checked by the tests but have never run on those systems).
+Checked by the author on 31 December 2026, on macOS, on the MiraBox N4 Pro. There are also automated tests with a fake player (`node test/plugin-soundboard.ts`, inside `node`) and the real `afplay` at zero volume. **Not tested yet:** D200H, ESP32, Windows and Linux. (the Windows and Linux commands are checked by the tests but have never run on those systems).

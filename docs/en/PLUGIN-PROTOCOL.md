@@ -113,6 +113,19 @@ The app serves this script; the plugin's page only includes it. It receives `por
 ```
 The screen can only act on its **own** button (the host ignores the `id` it sends in messages).
 
+### 3.1 Theme and screen height (`data-deck-kit`)
+When serving a plugin's HTML, the app applies its dark theme (the plugin's file is not changed):
+
+| The screen | What the app does |
+|---|---|
+| has `data-deck-kit` on the `<html>` tag | nothing: the screen ships its own theme |
+| uses `uspi-` or `sdpi-` classes (Ulanzi format) | adds `/pi-theme.css` and `/pi-legacy.css` at the end of `<head>`, on top of its CSS |
+| any other | adds `/pi-theme.css` at the start of `<head>`, as a base; the plugin's CSS still applies |
+
+UTF-16 files are served as they are. The screen's frame follows the height of its content (90 to 3000 px).
+
+Our plugins use `<html data-deck-kit>` and ship copies of `node/web/pi-theme.css` (as `pi/theme.css`) and `node/web/pi-kit.js` (as `pi/kit.js`), so they look the same on an older app too. `pi-kit.js` is optional and the app does not serve it: it provides `DeckKit()`, with `data-pt`/`data-en` texts, the "Saved" notice, a status line and a two-click confirm button. `npm run test:pi-theme` checks the copies.
+
 ## 4. The v2 wire (what the SDK sends and receives)
 WebSocket `ws://127.0.0.1:<port>` (the port comes from `argv[3]`), JSON messages `{type, ...}`. No echo/acknowledgement. The button is always `id` (plus `action` and `key` in the host's messages; `controller` on devices with knobs).
 On a knob: press = `button.down`, release = `button.up`, with `button.press` before the `up` only if the action also lists `Keypad` and the knob was not turned while held.
@@ -181,7 +194,8 @@ node sdk/adaptar-plugin.mjs "<plugin-folder>" --atualizar   # only replaces deck
 
 ## 8. Tests
 - `cd node && npm run test:sdk` — the SDK against a fake host and the `ulanzi-compat` layer (25 checks).
-- `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (32 checks).
+- `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (37 checks).
 - `npm run test:plugins` — the real host with a fake plugin in Ulanzi's legacy language (98 checks).
+- `npm run test:pi-theme` — configuration screen theme: copies identical to the source and where the app adds it.
 - `npm run test:plugin-events` — computer events: nothing is checked with nobody interested, each system's reading, and the real server with plugins that declare them or not.
 Examples: `docs/exemplo-plugin/ola-mundo.deckplugin` (a counter with a configuration screen) and `plugins-proprios/bateria-esp.deckplugin` (a real plugin).
