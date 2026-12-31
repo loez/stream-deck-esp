@@ -145,6 +145,7 @@
   .picker .pk:hover, .picker .pk.on { background:var(--card2); } .picker .pk.none { color:var(--dim); cursor:default; white-space:normal; }
   #libtoggle, #libclose { display:none; }
   #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--card2); border:1px solid var(--line); padding:10px 16px; border-radius:12px; z-index:60; box-shadow:0 10px 28px rgba(0,0,0,.5); font-size:14px; }
+  #toast.bad { border-color:var(--bad); }
   /* janela estreita (ou app em janela pequena): a biblioteca vira uma gaveta à direita; o painel de configuração empilha */
   @media (max-width: 900px) {
     .app { grid-template-columns:1fr; height:auto; min-height:100vh; }
@@ -708,7 +709,7 @@ function drawLib() {
   });
 }
 let toastT = null;
-function toast(m) { const el = $('toast'); el.textContent = m; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2200); }
+function toast(m, bad) { const el = $('toast'); el.textContent = m; el.classList.toggle('bad', !!bad); el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2200); }
 function dropCell(e) { const c = e.target.closest('.btn'); return c && !c.dataset.dock ? c : null; }   // os botões da barra fixa não recebem soltar (abra a barra para editar)
 function bindDrop() {
   const grid = $('grid'), cell = (e) => dropCell(e);
@@ -1436,11 +1437,15 @@ function drawStatus(s) {   // bolinha e textos do aparelho no topo
     pairLeft = s.pairing; $('pairbtn').textContent = s.pairing > 0 ? t('Pareando… {s} s (cancelar)', { s: s.pairing }) : t('Parear placa'); $('pairbtn').classList.toggle('primary', s.pairing > 0 || (!!s.unpaired_ip && !s.connected));
 }
 async function initDevices() {}   // n4.js: lista de aparelhos
-let lastPv = null;
+let lastPv = null, lastNotice = null;
+function pluginNotice(n) {   // toast/alert de plugin: aparece uma vez (o que já havia ao abrir a página não)
+  if (lastNotice !== null && n && n.seq !== lastNotice) toast(n.text, n.err);
+  lastNotice = n ? n.seq : 0;
+}
 async function status() {
   try {
     const dev = DEV, s = await api('/api/status'); if (dev !== DEV) return;
-    drawStatus(s);
+    drawStatus(s); pluginNotice(s.notice);
     frontNow = s.front || null; autoInfo = { enabled: s.enabled !== false, on: !!s.on }; updateFrontInfo(); if ($('auto_on') && document.activeElement !== $('auto_on')) $('auto_on').checked = autoInfo.enabled;
     pv = s.pv || {}; carAt = s.car || {};
     const pvNow = JSON.stringify(pv); if (cfg && lastPv !== null && pvNow !== lastPv) syncImgs(); lastPv = pvNow;   // widgets e cronômetros mudam sem mexer na configuração

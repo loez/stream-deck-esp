@@ -116,8 +116,8 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 |---|---|
 | `id`, `action`, `key`, `settings`, `state`, `active` | identidade (`key` = `coluna_linha`), configuração salva, **`state` = área livre sua (não persiste)**, página ativa na placa |
 | `set({ image, imageFile, gif, gifFile, text })` | muda ícone/texto; o que você não passa continua como estava |
-| `toast(msg)` | aviso curto, devolvido como resultado do toque (na placa o botão pisca a borda verde; o texto aparece ao testar o botão pela página) |
-| `alert()` | sinaliza falha do botão (por ora só registra no log do app, sem efeito visual na placa) |
+| `toast(msg)` | aviso curto que some sozinho, no aparelho e na página ([onde aparece](PROTOCOLO-PLUGIN.md)) |
+| `alert()` | marca o botão como falho: aviso vermelho no aparelho e na página |
 | `save(settings)` | grava a configuração **deste botão** (persiste; chama `onSettings` aqui e na tela) |
 | `sendToUI(payload)` | manda uma mensagem à tela de configuração aberta deste botão |
 

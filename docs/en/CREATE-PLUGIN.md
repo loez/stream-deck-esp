@@ -116,8 +116,8 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 |---|---|
 | `id`, `action`, `key`, `settings`, `state`, `active` | identity (`key` = `column_row`), saved settings, **`state` = free space for you (not persisted)**, page active on the board |
 | `set({ image, imageFile, gif, gifFile, text })` | changes icon/text; whatever you don't pass stays as it was |
-| `toast(msg)` | short notice, returned as the result of the tap (on the board the button flashes a green border; the text shows when testing the button from the page) |
-| `alert()` | signals the button failed (for now it only logs in the app, with no visual effect on the board) |
+| `toast(msg)` | short notice that goes away on its own, on the device and on the page ([where it shows](PLUGIN-PROTOCOL.md)) |
+| `alert()` | marks the button as failed: red notice on the device and on the page |
 | `save(settings)` | stores **this button's** settings (persists; calls `onSettings` here and on the screen) |
 | `sendToUI(payload)` | sends a message to this button's open configuration screen |
 

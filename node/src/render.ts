@@ -29,6 +29,8 @@ import { hexRgb } from './util.ts';
 import { pilResize, pilFit, fitInside } from './resample.ts';
 import type { Raster } from './resample.ts';
 import { espUnder, buttonBg, hasBg } from './background.ts';
+import { noticeOf } from './notices.ts';
+import { drawScaledToast } from './n4/surface.ts';
 
 GlobalFonts.registerFromPath(FONT_PATH, 'MontserratDeck');
 type Src = Canvas | Image;
@@ -509,11 +511,19 @@ function iconDeps(act: Action | null | undefined, store: Store, depth = 0): stri
   if (act.type === 'multi' && Array.isArray(act.steps)) return act.steps.map((st: Action) => iconDeps(st, store, depth + 1)).join('|');
   return '';
 }
-export async function renderRaw(store: Store, pid: number, i: number, useSpan = true): Promise<Buffer> {
-  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${cycleTag(bt.action)}${isTimer(bt.action) ? `:tm:${timerKey(bt.action!)}` : ''}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.bar ?? ''}:${baked.color ?? ''}:${bt.labelPos ?? ''}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
+/** Aviso de plugin sobre a imagem (placa ESP e prévia dela), acima da faixa do nome que a placa desenha embaixo. */
+function drawNotice(cv: Canvas, store: Store, pid: number, i: number, tb: Geom, k = 1): void {
+  const n = noticeOf(pid, i); if (!n) return;
+  const fit = labelFit(store.view(pid, i)!, (id) => store.getPage(id)?.name, tb), bar = fit.text && !titleInset(store, pid, i, tb) ? fit.bar ?? tb.bar : 0;
+  drawScaledToast(cv, n, k * Math.min(1.75, Math.max(0.75, Math.min(tb.w, tb.h) / 112)), bar * k);
+}
+/** `notice` = false: sem o aviso de plugin (imagem que a placa guarda na flash, no modo autônomo). */
+export async function renderRaw(store: Store, pid: number, i: number, useSpan = true, notice = true): Promise<Buffer> {
+  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${cycleTag(bt.action)}${isTimer(bt.action) ? `:tm:${timerKey(bt.action!)}` : ''}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.bar ?? ''}:${baked.color ?? ''}:${bt.labelPos ?? ''}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}${notice && noticeOf(pid, i) ? `:nt:${noticeOf(pid, i)!.seq}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
   if (hit) return hit;
   const cv = await renderButton(store, pid, i, useSpan, false, under ? await under.canvas() : null);
   if (baked) drawBakedTitle(cv, store, pid, i, baked, g);
+  if (notice) drawNotice(cv, store, pid, i, g);
   const buf = toRgb565(cv);
   for (const k of [...rawCache.keys()]) if (k.startsWith(`${pid}:${i}:`)) rawCache.delete(k);
   rawCache.set(full, buf); return buf;
@@ -534,9 +544,10 @@ export async function renderPreview(store: Store, pid: number, i: number): Promi
   const cv = createCanvas(W * k, H * k), c = cv.getContext('2d');
   c.drawImage(toCanvas(pilResize(toRaster(await renderButton(store, pid, i, true, true, await (await espUnder(store, pid, i))?.canvas() ?? null)), W * k, H * k, 'bicubic', false)), 0, 0);   // .resize((W*2, H*2), BICUBIC)
   const fit = labelFit(store.view(pid, i)!, (id) => store.getPage(id)?.name, tb);
-  if (!fit.text) return cv.toBuffer('image/png');   // sem título: sem faixa preta
+  if (!fit.text) { drawNotice(cv, store, pid, i, tb, k); return cv.toBuffer('image/png'); }   // sem título: sem faixa preta
   const barH = fit.bar ?? BAR_H;
   drawBar(c, fit, W, titleInset(store, pid, i, tb) ? 0 : H - barH, barH, k, hasBg(store, pid, i) ? store.cfg.plate ?? 0 : undefined);
+  drawNotice(cv, store, pid, i, tb, k);
   return cv.toBuffer('image/png');
 }
 

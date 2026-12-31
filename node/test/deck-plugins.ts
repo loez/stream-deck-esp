@@ -37,9 +37,9 @@ plugin.action('eco', {
   onRemove: (b) => plugin.log('REMOVE ' + b.key),
   onActive: (b, a) => plugin.log('ACTIVE ' + b.key + ' ' + a),
   onDown: (b) => plugin.log('DOWN ' + b.key), onUp: (b) => plugin.log('UP ' + b.key),
-  onPress: async (b) => { b.state.n = (b.state.n || 0) + 1; plugin.log('PRESS ' + JSON.stringify(b.settings)); draw(b, 'n=' + b.state.n); const g = await plugin.getGlobal(); plugin.setGlobal({ ...g, n: b.state.n }); b.toast('Executou ' + b.state.n); },
+  onPress: async (b) => { b.state.n = (b.state.n || 0) + 1; plugin.log('PRESS ' + JSON.stringify(b.settings)); draw(b, 'n=' + b.state.n); const g = await plugin.getGlobal(); plugin.setGlobal({ ...g, n: b.state.n }); if (b.settings.cor === 'falha') { b.alert(); b.toast('Sem resposta'); } else b.toast('Executou ' + b.state.n); },
   onSettings: (b, s) => { plugin.log('SETTINGS ' + JSON.stringify(s)); draw(b); },
-  onMessage: (b, p) => { plugin.log('MSG ' + JSON.stringify(p)); if (p.type === 'eco') b.sendToUI({ type: 'eco', p }); else if (p.type === 'salvar') b.save(p.settings); else if (p.type === 'hotkey') plugin.hotkey(p.keys); },
+  onMessage: (b, p) => { plugin.log('MSG ' + JSON.stringify(p)); if (p.type === 'eco') b.sendToUI({ type: 'eco', p }); else if (p.type === 'salvar') b.save(p.settings); else if (p.type === 'hotkey') plugin.hotkey(p.keys); else if (p.type === 'avisar') { if (p.alerta) b.alert(); if (p.texto) b.toast(p.texto); } },
 });
 `);
 }
@@ -126,6 +126,24 @@ async function main() {
   u.got.length = 0; u.send({ type: 'plugin.send', payload: { type: 'salvar', settings: { cor: 'azul' } } });
   check(!!(await waitMsg(u.got, (m) => m.type === 'button.settings' && m.settings.cor === 'azul')), 'o plugin salva (b.save) e a tela recebe a mudança');
   u.send({ type: 'global.get' }); check((await waitMsg(u.got, (m) => m.type === 'global.settings'))?.settings?.n === 1, 'global.get pela tela devolve a configuração global do plugin');
+
+  section('3b. toast e alert visíveis');
+  const notice = async () => (await req('GET', '/api/status')).json.notice;
+  const plain = await raw(0);
+  u.send({ type: 'plugin.send', payload: { type: 'avisar', texto: '22 graus' } });
+  await until('toast fora de um toque chega à página', async () => (await notice())?.text === '22 graus');
+  check((await notice()).err === false, 'toast não é erro');
+  check(!(await raw(0)).equals(plain), 'e é desenhado na imagem que a placa baixa');
+  await until('a faixa some sozinha', async () => (await raw(0)).equals(plain));
+  u.send({ type: 'plugin.send', payload: { type: 'avisar', alerta: true } });
+  await until('alert fora de um toque chega à página como erro', async () => { const n = await notice(); return n?.err === true && n.text.length > 0; });
+  check(!(await raw(0)).equals(plain), 'alert marca o botão');
+  u.send({ type: 'plugin.send', payload: { type: 'salvar', settings: { cor: 'falha' } } });
+  await sleep(600);
+  const tf = await req('POST', '/api/test/1/0');
+  check(tf.json?.ok === false && tf.json.msg === 'Sem resposta', 'alert na resposta do toque: o toque falha com o texto do toast', JSON.stringify(tf.json));
+  u.send({ type: 'plugin.send', payload: { type: 'salvar', settings: { cor: 'azul' } } });
+  await sleep(300);
 
   section('4. segurança');
   const u2 = ui('00000000-0000-0000-0000-000000000000'); await u2.opened; u2.hello(); check(await Promise.race([u2.closed, sleep(2000).then(() => false)]), 'tela com id de botão inexistente: fechada');

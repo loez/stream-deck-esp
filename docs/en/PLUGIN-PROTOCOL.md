@@ -37,7 +37,7 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 |---|---|---|
 | `Button` | `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | `state` is free space for you (not persisted) |
 | | `set({ image, imageFile, gif, gifFile, text })` | changes icon/text; whatever you don't pass stays as it was |
-| | `toast(msg)` · `alert()` | short notice (result of the tap) · marks the button as failed |
+| | `toast(msg)` · `alert()` | short notice · marks the button as failed (section 2.2) |
 | | `save(settings)` | stores the button's settings (persists; calls `onSettings` here and on the screen) |
 | | `sendToUI(payload)` | sends a message to this button's open configuration screen |
 | `Plugin` | `list([action])` | active buttons (optionally only of one action) |
@@ -84,6 +84,20 @@ Where it cannot be done:
 
 **Test status:** events pass the automated tests (simulated readings for each system and the real server). They have **not been checked** with a real lock and sleep, nor on a Windows machine or a Linux desktop.
 
+### 2.2 Where `toast` and `alert` show up
+Both go away on their own; the text is up to 90 characters. `alert` is the red notice (with no `toast` along with it, the text is "the plugin reported a failure").
+
+- **Answer to a tap** (arrives within 700 ms of `run`): becomes the result of the tap. With `alert`, the tap counts as failed (a sequence stops there, unless "continue" is set; the subfolder does not go back on its own).
+- **Later, or with no tap** (slow network reply, knob turn, message from the settings screen): `alert` marks the button named by `id`; `toast`, which carries no `id`, goes to the plugin's last touched button (or the first one on screen).
+
+| Where | Answer to a tap | Outside a tap |
+|---|---|---|
+| N4 Pro and D200H | band on the key or strip section (~1.5 s), red on failure | the same band, for 4 s |
+| ESP32 board (3.5" and 7") | text notice and green or red border on the button | band over the button image for 4 s (arrives on the next poll, ~1.5 s; a GIF pauses meanwhile) |
+| Configuration page | notice at the bottom (red on failure) | the same, plus the band on the button preview |
+
+Button not on screen (another page): only the configuration page shows it. The N4 LEDs do not change.
+
 ## 3. Configuration screen SDK (`/deck-ui.js`)
 The app serves this script; the plugin's page only includes it. It receives `port`, `address`, `id`, `plugin`, `action`, `key`, `language` in the URL (on devices with knobs, also `controller` and `device`; on the object: `ui.controller`).
 ```html
@@ -120,7 +134,7 @@ On a knob: press = `button.down`, release = `button.up`, with `button.press` bef
 | Service → host | Comes from |
 |---|---|
 | `button.set {id, image:{data \| file \| gif \| gifFile \| state}, text}` — the button's full state; `state` = index into `states` of `plugin.json` | `Button.set` |
-| `toast {message}` · `button.alert {id}` (today it only goes to the app log) | `toast()` · `alert()` |
+| `toast {message}` · `button.alert {id}` (section 2.2) | `toast()` · `alert()` |
 | `button.settings.save {id, settings}` · `button.settings.get {id}` | `save()` |
 | `ui.send {id, payload}` (to the screen) | `sendToUI()` |
 | `global.get` · `global.set {settings}` | `getGlobal()` · `setGlobal()` |
