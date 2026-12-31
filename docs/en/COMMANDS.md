@@ -75,6 +75,8 @@ In the "Smart home" group (or "Clock / Weather" > Show). They work on keys, merg
 - The image changes once a second. N4 and D200 follow second by second; the ESP/P4 board **polls every 1.5 s over Wi-Fi**, so seconds may jump by two (every 0.6 s over the cable). No new firmware needed.
 
 ## Toggle with icon and title per state
+Each state can be a single step or a **Sequence of steps** (with "Wait" and "keep going if a step fails"), for example "start meeting" and "end meeting". The sequence runs in the background; until it finishes, a new tap is refused, and if it fails halfway the button goes back to the previous state. Steps that toggle (mute, play/pause) can get out of sync, because the button only remembers the last tap.
+
 In "Multiple actions" with the **Toggle** mode, each step can have its own **title**, **icon** (from the local pack) and **background color**. The button shows those of the step the **next tap** will run (e.g. step 1 "Turn on", step 2 "Turn off"). Anything left empty uses the button's. A state icon takes precedence over an image uploaded to the button.
 
 - The state is what the app remembers, not a reading of the device or program being controlled: if it is switched some other way, the button shows the wrong one (one tap fixes it). For real state use the actions that read the system (mute, microphone mute, Home Assistant).

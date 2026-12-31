@@ -838,11 +838,11 @@ function fields(a, path) {
         <div class="plug-box" id="plugin_pi"></div>`;
     }
     case 'multi': {
-      const mode = a.mode || 'seq', types = mode === 'seq' ? Object.assign({}, STEP_TYPES, { delay: 'Esperar' }) : STEP_TYPES;
-      return `<label>${t('Modo')}</label><select ${f('mode')} data-rr>${opts(MODES, mode)}</select>`
+      const mode = a.mode || 'seq', nested = /\.steps\.\d+$/.test(path), types = mode === 'seq' ? Object.assign({}, STEP_TYPES, { delay: 'Esperar' }) : mode === 'cycle' ? Object.assign({}, STEP_TYPES, { multi: 'Sequência de passos' }) : STEP_TYPES;
+      return (nested ? '' : `<label>${t('Modo')}</label><select ${f('mode')} data-rr>${opts(MODES, mode)}</select>`)   // dentro de um "Alternar": sempre em sequência
         + (mode === 'seq' ? `<label class="chk"><input type="checkbox" ${f('keep')} ${a.keep ? 'checked' : ''}> ${t('continuar mesmo se um passo falhar')}</label>` : '')
         + (mode === 'par' ? `<div class="note">${t('Atalho de teclado e texto ao mesmo tempo podem se misturar: para esses prefira "Em sequência".')}</div>` : '')
-        + (mode === 'cycle' ? `<div class="note">${t('Útil para ligar/desligar: o botão lembra em que passo parou (volta ao 1º se o app reiniciar ou se os passos forem editados). Precisa de 2 passos ou mais. Título, ícone e cor de cada passo são opcionais: o botão mostra os do passo que o próximo toque vai executar.')}</div>` : '')
+        + (mode === 'cycle' ? `<div class="note">${t('Útil para ligar/desligar: o botão lembra em que passo parou (volta ao 1º se o app reiniciar ou se os passos forem editados). Precisa de 2 passos ou mais. Título, ícone e cor de cada passo são opcionais: o botão mostra os do passo que o próximo toque vai executar.')}</div><div class="note">${t('Cada estado pode ser um passo só ou uma sequência inteira (ex.: começar / encerrar reunião). Passos que alternam (mudo, play/pausa) podem sair de sincronia: o estado do botão é só a lembrança do último toque.')}</div>` : '')
         + (mode === 'random' ? `<div class="note">${t('Precisa de 2 passos ou mais.')}</div>` : '')
         + `<label>${t(MODE_LABEL[mode])}</label>` + a.steps.map((st, k) => `<div class="step"><div class="steprow"><span class="n">${k + 1}</span>
         <select data-type="${path}.steps.${k}">${opts(types, typeKey(st))}</select>
@@ -935,6 +935,7 @@ function bindFields() {
         const act = getAt(el.dataset.f.slice(0, el.dataset.f.lastIndexOf('.')));
         if (act.type === 'multi') {   // só a ação múltipla tem passos (o controle deslizante também tem um campo "mode")
         if (v !== 'seq') { act.steps = act.steps.filter(x => x.type !== 'delay'); act.keep = false; }
+        if (v !== 'cycle') act.steps = act.steps.flatMap(x => x.type === 'multi' ? x.steps.filter(y => v === 'seq' || y.type !== 'delay') : [x]).slice(0, 12);   // fora do "Alternar" não há sequência dentro: os passos dela sobem
         if (v === 'cycle' || v === 'random') while (act.steps.length < 2) act.steps.push(DEFAULTS.app());
         if (!act.steps.length) act.steps.push(DEFAULTS.app());
         }

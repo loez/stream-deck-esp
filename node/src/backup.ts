@@ -90,7 +90,7 @@ export function stripCommands(cfg: Config): number {
     if (a.type === 'command' || a.type === 'open' || (a.type === 'rotate' && a.mode === 'command')) { n++; return null; }   // inclui o comando no giro de knob
     if (a.type === 'multi' && Array.isArray(a.steps)) {
       const steps = a.steps.map(clean).filter(Boolean), min = a.mode === 'cycle' || a.mode === 'random' ? 2 : 1;
-      return steps.length >= min ? { ...a, steps } : steps.length ? { ...a, mode: 'seq', steps } : null;
+      return steps.length >= min ? { ...a, steps } : steps.length === 1 && steps[0].type === 'multi' ? steps[0] : steps.length ? { ...a, mode: 'seq', steps } : null;
     }
     if (a.type === 'rotate') {
       const o = { ...a }; for (const k of ['left', 'right', 'holdLeft', 'holdRight']) if (o[k]) o[k] = clean(o[k]);

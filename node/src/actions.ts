@@ -68,6 +68,19 @@ function toggleMic(): Promise<Result> {
   return run;
 }
 
+/** A ação (ou algum passo dela, em qualquer nível) passa no teste? */
+const someStep = (steps: Action[], test: (a: Action) => boolean): boolean => steps.some((s) => test(s) || (s.type === 'multi' && Array.isArray(s.steps) && someStep(s.steps, test)));
+/** Passos em ordem (modo "em sequência"): para no primeiro erro, a menos que `keep`. false = parou no meio. */
+async function runSeq(steps: Action[], keep: boolean, ctx: Ctx): Promise<boolean> {
+  for (const st of steps) {
+    if (st.type === 'delay') { await sleep(Math.max(0, Math.min(10_000, pyInt(st.ms ?? 0) ?? 0))); continue; }
+    const [ok, msg] = await execStep(st, { ...ctx, wait: true });
+    if (!ok) { console.log(`[multi] passo ${st.type} falhou: ${msg}`); if (!keep) return false; }
+  }
+  return true;
+}
+const busyCycles = new WeakSet<Action>();   // "Alternar" com uma sequência ainda rodando: um toque novo não a roda duas vezes
+
 export const ACTIONS: Record<string, ActionFn> = {
   async app(a) {
     const p = a.path ? String(a.path) : '', name = strip(String(a.app ?? ''));
@@ -117,8 +130,8 @@ export const ACTIONS: Record<string, ActionFn> = {
   async multi(a, ctx) {
     const steps: Action[] = a.steps || [], mode = a.mode ?? 'seq', n = steps.length;
     if (!n) return [false, 'sequência vazia'];
-    if (!commandsAllowed() && steps.some((s) => s.type === 'command')) return [false, DISABLED];   // nada da sequência roda pela metade
-    if (!commandsAllowed() && steps.some((s) => s.type === 'open' && needsPermission(String(s.path ?? '')))) return [false, OPEN_DISABLED];
+    if (!commandsAllowed() && someStep(steps, (s) => s.type === 'command')) return [false, DISABLED];   // nada da sequência roda pela metade (nem das sequências dentro dela)
+    if (!commandsAllowed() && someStep(steps, (s) => s.type === 'open' && needsPermission(String(s.path ?? '')))) return [false, OPEN_DISABLED];
     if (mode === 'par') {
       const results: (Result | null)[] = Array(n).fill(null);
       const all = Promise.all(steps.map(async (s, k) => { results[k] = await execStep(s, ctx); }));
@@ -131,19 +144,22 @@ export const ACTIONS: Record<string, ActionFn> = {
       const k = mode === 'random' ? Math.floor(Math.random() * n) : cycleIndex(a);
       // o estado avança antes (dois toques seguidos não repetem o passo) e volta se o passo falhar: o botão não mostra um estado que não aconteceu
       const show = (i: number) => { setCycleIndex(a, i); if (hasFaces(a) && ctx.btn) ctx.store.bumpSlot(ctx.btn[0], ctx.btn[1]); };
+      const inner = mode === 'cycle' && steps[k]!.type === 'multi' ? steps[k]! : null;
+      if (mode === 'cycle' && busyCycles.has(a)) return [false, 'a sequência ainda está rodando'];
       if (mode === 'cycle') show((k + 1) % n);
+      if (inner) {   // a sequência roda em segundo plano (a placa espera a resposta por no máximo 6 s); falhou no meio: o botão volta ao passo anterior
+        busyCycles.add(a);
+        void runSeq(inner.steps as Action[], pyBool(inner.keep), ctx).then((ok) => {
+          if (!ok && cycleIndex(a) === (k + 1) % n) { show(k); ctx.store.cfg.rev++; hooks.stateKick?.(); }
+        }).finally(() => busyCycles.delete(a));
+        return [true, tr('passo {k}/{n}', { k: k + 1, n })];
+      }
       const [ok, msg] = await execStep(steps[k]!, ctx);
       if (!ok && mode === 'cycle') show(k);
       return [ok, ok ? tr('passo {k}/{n}', { k: k + 1, n }) : msg];
     }
     const keep = pyBool(a.keep);
-    void (async () => {   // em sequência: segundo plano; para no primeiro erro (a menos que "continuar")
-      for (const st of steps) {
-        if (st.type === 'delay') { await sleep(Math.max(0, Math.min(10_000, pyInt(st.ms ?? 0) ?? 0))); continue; }
-        const [ok, msg] = await execStep(st, { ...ctx, wait: true });
-        if (!ok) { console.log(`[multi] passo ${st.type} falhou: ${msg}`); if (!keep) return; }
-      }
-    })();
+    void runSeq(steps, keep, ctx);   // em sequência: segundo plano; para no primeiro erro (a menos que "continuar")
     return [true, tr('{n} passos', { n })];
   },
   /** Ação de plugin (Ulanzi): o toque é entregue ao plugin; o texto do aviso, se ele mandar um toast, volta na mensagem. */
@@ -214,7 +230,7 @@ export async function execStep(a: Action, ctx: Ctx): Promise<Result> {
 }
 
 /** Valida e normaliza uma ação vinda da página de configuração. Lança ValueError com mensagem para o usuário. */
-export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlKind }): Action | null {   // ctx: tipo de controle (aparelhos com knobs); ausente = botão da placa
+export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlKind }, inCycle = false): Action | null {   // ctx: tipo de controle (aparelhos com knobs); ausente = botão da placa. inCycle: passo de um "Alternar" (pode ser uma sequência)
   if (act === null || act === undefined) return null;
   if (typeof act !== 'object' || Array.isArray(act)) throw new ValueError('ação inválida');
   const A = act as Record<string, any>, t = A.type;
@@ -223,7 +239,7 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (ms === null) throw new ValueError('tempo de espera inválido');
     return { type: 'delay', ms: Math.max(0, Math.min(10_000, ms)) };
   }
-  if (typeof t !== 'string' || !(t in ACTIONS) || (t === 'multi' && nested)) throw new ValueError('ação inválida');
+  if (typeof t !== 'string' || !(t in ACTIONS) || (t === 'multi' && nested && !(inCycle && (A.mode ?? 'seq') === 'seq'))) throw new ValueError('ação inválida');
   if (!nested) {   // o que cada controle aceita (sem ctx = botão da placa ESP)
     if (ctx?.kind === 'dial') { if (!(DIAL_TYPES as readonly string[]).includes(t)) throw new ValueError('o giro do knob só aceita controle deslizante, ações por sentido ou plugin'); }
     else if (t === 'rotate') throw new ValueError('esta ação só vale no giro de um knob');
@@ -312,7 +328,7 @@ export function cleanAction(act: unknown, nested = false, ctx?: { kind: ControlK
     if (typeof mode !== 'string' || !(mode in MULTI_MODES)) throw new ValueError('modo inválido');
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > 12) throw new ValueError('a lista precisa de 1 a 12 passos');
     out.mode = mode; out.keep = pyBool(A.keep) && mode === 'seq';
-    out.steps = steps.map((x) => { const c = cleanAction(x, true), face = mode === 'cycle' ? cleanFace((x as Record<string, unknown> | null)?.face) : null; return c && face ? { ...c, face } : c; });
+    out.steps = steps.map((x) => { const c = cleanAction(x, true, undefined, mode === 'cycle' && !nested), face = mode === 'cycle' ? cleanFace((x as Record<string, unknown> | null)?.face) : null; return c && face ? { ...c, face } : c; });
     if ((out.steps as (Action | null)[]).some((x) => x === null)) throw new ValueError('passo vazio');
     if (mode !== 'seq' && (out.steps as Action[]).some((x) => x.type === 'delay')) throw new ValueError('"esperar" só faz sentido no modo em sequência');
     if ((mode === 'cycle' || mode === 'random') && (out.steps as Action[]).length < 2) throw new ValueError('este modo precisa de pelo menos 2 passos');
