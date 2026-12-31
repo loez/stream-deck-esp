@@ -18,6 +18,8 @@ pip install platformio       # firmware
 | `release/X.Y.Z` | `develop` | `main` and `develop` | version bump and final fixes |
 | `hotfix/X.Y.Z` | `main` | `main` and `develop` | urgent fix to a released version |
 
+CI runs only for `main` (push or pull request), so run the checks below locally before opening a PR to `develop`. / O CI só roda na `main`.
+
 Merges are merge commits (`--no-ff`). / Abra pull requests para a `develop`; a `main` só recebe releases e hotfixes.
 
 ## Before opening a PR
