@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../src/env.ts';
-import { themedPage } from '../src/pitheme.ts';
+import { themedFile, themedPage } from '../src/pitheme.ts';
 
 const fails: string[] = []; let checks = 0;
 const check = (ok: boolean, what: string) => { checks++; if (ok) console.log(`  ✓ ${what}`); else { fails.push(what); console.log(`  ✗ ${what}`); } };
@@ -22,4 +22,12 @@ check(old.indexOf('/pi-legacy.css') > old.indexOf('uspi.css') && old.indexOf('/p
 const own = themedPage('<!doctype html><html><head><meta charset="utf-8"><style>body{}</style></head><body></body></html>');
 check(own.indexOf('/pi-theme.css') < own.indexOf('<style>') && !own.includes('pi-legacy'), 'outros: tema como base, antes do CSS do plugin');
 check(themedPage('<!DOCTYPE html><div></div>').startsWith('<!DOCTYPE html><link'), 'sem <head>: o doctype continua em primeiro');
+check(themedPage('<html><style>a{}</style><header>x</header></html>').startsWith('<link'), '<header> não é confundido com <head>');
+check(themedPage('\uFEFF<!DOCTYPE html><p>').startsWith('\uFEFF<!DOCTYPE html><link'), 'com BOM: o BOM e o doctype continuam em primeiro');
+const latin = Buffer.from('<!doctype html><head><meta charset="iso-8859-1"></head><p>ação</p>', 'latin1');
+check(themedFile(latin).includes(Buffer.from('ação', 'latin1')) && themedFile(latin).includes('/pi-theme.css'), 'arquivo que não é UTF-8: os bytes não mudam');
+const bom = themedFile(Buffer.from('\uFEFF<!doctype html><p>é</p>', 'utf8')).toString('utf8');
+check(bom.startsWith('\uFEFF<!doctype html><link') && bom.includes('é'), 'UTF-8 com BOM em bytes');
+const wide = Buffer.from('\uFEFF<html><head></head></html>', 'utf16le');
+check(themedFile(wide).equals(wide), 'UTF-16: sai como está');
 console.log(`\n${checks - fails.length}/${checks} verificações passaram`); process.exit(fails.length ? 1 : 0);
