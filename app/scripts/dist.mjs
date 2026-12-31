@@ -28,7 +28,7 @@ const ICON = { darwin: 'icon.icns', win32: 'icon.ico' }[PLAT];
 const out = await packager({
   dir: APP, out: OUT, name: 'Stream Deck ESP', platform: PLAT, arch: ARCH, overwrite: true, asar: false, prune: true,
   ...(ICON ? { icon: path.join(APP, 'build', ICON) } : {}),
-  ignore: [/^\/dist($|\/)/, /^\/scripts($|\/)/, /^\/\.gitignore$/, /\.map$/, /\/(test|tests|docs|example|examples)\/.*\.(md|ts)$/],
+  ignore: [/^\/dist($|\/)/, /^\/data($|\/)/, /^\/scripts($|\/)/, /^\/\.gitignore$/, /\.map$/, /\/(test|tests|docs|example|examples)\/.*\.(md|ts)$/],
   ...(MAC ? {
     appBundleId: 'io.github.loez.stream-deck-esp', appCategoryType: 'public.app-category.utilities',
     osxSign: { identity: SIGN_ID, identityValidation: false, optionsForFile: () => ({ hardenedRuntime: false, timestamp: 'none' }) },   // identidade fixa (permissões do macOS, como Rede Local, sobrevivem a rebuilds) ou ad hoc

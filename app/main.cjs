@@ -11,6 +11,7 @@ const { watchLinuxLock } = require('./linux-lock.cjs');
 const { isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('./linux-autostart.cjs');
 const { createUpdater, originFor } = require('./update.cjs');
 const { addOwnerHeader } = require('./owner-header.cjs');
+const { answers, foreignOnPort } = require('./port-check.cjs');
 
 const PORT = Number(process.env.DECK_PORT || 8765);
 const ORIGIN = `http://localhost:${PORT}`;
@@ -41,6 +42,10 @@ const EN = {
   'Usar o que está rodando': 'Use the running one', 'Sair': 'Quit', 'Já existe um servidor do Stream Deck na porta {port}.': 'A Stream Deck server already exists on port {port}.',
   'Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.': 'It is probably the project\'s node/iniciar.sh. I can open its window, or you can close that one and open the app again.',
   'A porta {port} está em uso por outra conta deste computador (ou por outro programa).': 'Port {port} is in use by another account on this computer (or by another program).',
+  'Outro programa usa a porta {port}…': 'Another program is using port {port}…', 'Outro programa também está usando a porta {port}.': 'Another program is also using port {port}.',
+  'O app continua funcionando, mas "localhost:{port}" no navegador pode abrir o outro programa. Use http://127.0.0.1:{port} ou mude a porta dele. No OBS, a porta padrão do servidor WebSocket é 4455.': 'The app keeps working, but "localhost:{port}" in a browser may open the other program. Use http://127.0.0.1:{port} or change its port. In OBS, the default WebSocket server port is 4455.',
+  'Abrir no navegador': 'Open in browser', 'OK': 'OK', 'Tentar de novo': 'Try again',
+  'O app não consegue abrir assim. Feche o outro programa ou mude a porta dele e tente de novo. No OBS (Ferramentas > Configurações do servidor WebSocket), a porta padrão é 4455.': 'The app cannot start like this. Close the other program or change its port, then try again. In OBS (Tools > WebSocket Server Settings), the default port is 4455.',
   'O servidor não iniciou': 'The server did not start', 'Veja o log em:\n{log}': 'See the log at:\n{log}',
   'Iniciando…': 'Starting…', 'Servidor parado': 'Server stopped', 'Placa conectada ({ip})': 'Board connected ({ip})', 'Placa aguardando pareamento': 'Board waiting to pair', 'Aguardando a placa': 'Waiting for the board',
   'MiraBox N4 Pro conectado': 'MiraBox N4 Pro connected', 'MiraBox N4 Pro: procurando': 'MiraBox N4 Pro: searching', 'MiraBox N4 Pro: desligado': 'MiraBox N4 Pro: off',
@@ -177,18 +182,38 @@ function stopServer() { return new Promise((resolve) => { if (!child) return res
 // pelo IPC o servidor limpa os aparelhos e os plugins em todos os sistemas (no Windows o kill encerra na hora); sem IPC, SIGTERM
 function askQuit(c, resolve) { const term = () => { try { c.kill('SIGTERM'); } catch { resolve(); } }; try { if (c.connected) c.send({ quit: true }, (e) => { if (e) term(); }); else term(); } catch { term(); } }
 
+// outro programa na mesma porta (só em ::1; o nosso escuta em IPv4): avisa uma vez e deixa o item no menu enquanto durar
+let portTaken = false, portWarned = false;
+async function warnPort() {
+  const r = await dialog.showMessageBox({ type: 'warning', buttons: [L('OK'), L('Abrir no navegador')], defaultId: 0, cancelId: 0, message: L('Outro programa também está usando a porta {port}.', { port: PORT }), detail: L('O app continua funcionando, mas "localhost:{port}" no navegador pode abrir o outro programa. Use http://127.0.0.1:{port} ou mude a porta dele. No OBS, a porta padrão do servidor WebSocket é 4455.', { port: PORT }) });
+  if (r.response === 1) void shell.openExternal(`http://127.0.0.1:${PORT}`);
+}
+async function checkPort() {
+  const taken = await foreignOnPort(PORT);
+  if (taken === portTaken) return;
+  portTaken = taken; log(taken ? `porta ${PORT}: outro programa também responde nela` : `porta ${PORT}: livre de novo`);
+  if (tray) tray.setContextMenu(buildMenu());
+  if (taken && !portWarned) { portWarned = true; void warnPort(); }
+}
+
 async function ensureServer() {
-  const existing = await get('/api/status');
-  if (existing && existing.status === 200) {   // porta já ocupada por um servidor do Stream Deck (ex.: node/iniciar.sh)
-    const r = await dialog.showMessageBox({ type: 'question', buttons: [L('Usar o que está rodando'), L('Sair')], defaultId: 0, cancelId: 1, message: L('Já existe um servidor do Stream Deck na porta {port}.', { port: PORT }), detail: L('Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.') });
+  for (;;) {
+    const existing = await get('/api/status');
+    if (existing && existing.status === 200) {   // porta já ocupada por um servidor do Stream Deck (ex.: node/iniciar.sh)
+      const r = await dialog.showMessageBox({ type: 'question', buttons: [L('Usar o que está rodando'), L('Sair')], defaultId: 0, cancelId: 1, message: L('Já existe um servidor do Stream Deck na porta {port}.', { port: PORT }), detail: L('Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.') });
+      if (r.response !== 0) return false;
+      usingExternal = true; return true;
+    }
+    if (!existing && !(await answers('127.0.0.1', PORT))) break;   // porta livre
+    // outro programa (ou o app de outra conta) já está com a porta: sem ela o nosso servidor não abre
+    const r = await dialog.showMessageBox({ type: 'warning', buttons: [L('Tentar de novo'), L('Sair')], defaultId: 0, cancelId: 1, message: L('A porta {port} está em uso por outra conta deste computador (ou por outro programa).', { port: PORT }), detail: L('O app não consegue abrir assim. Feche o outro programa ou mude a porta dele e tente de novo. No OBS (Ferramentas > Configurações do servidor WebSocket), a porta padrão é 4455.') });
     if (r.response !== 0) return false;
-    usingExternal = true; return true;
-  }
-  if (existing && existing.status === 403) {   // o servidor de outra conta deste computador está com a porta
-    dialog.showErrorBox(L('O servidor não iniciou'), L('A porta {port} está em uso por outra conta deste computador (ou por outro programa).', { port: PORT })); return false;
   }
   startServer();
-  if (!(await waitServer())) { dialog.showErrorBox(L('O servidor não iniciou'), L('Veja o log em:\n{log}', { log: LOG })); return false; }
+  if (!(await waitServer())) {
+    const busy = (await answers('127.0.0.1', PORT)) || (await foreignOnPort(PORT));
+    dialog.showErrorBox(L('O servidor não iniciou'), (busy ? L('A porta {port} está em uso por outra conta deste computador (ou por outro programa).', { port: PORT }) + '\n\n' : '') + L('Veja o log em:\n{log}', { log: LOG })); return false;
+  }
   return true;
 }
 
@@ -238,6 +263,7 @@ function buildMenu() {
     ...(espShown ? [{ label: statusText(), enabled: false }] : []),
     ...(n4Key ? [{ label: L(n4Key), enabled: false }] : []),
     ...(d200Line ? [{ label: d200Text(), enabled: false }] : []),
+    ...(portTaken ? [{ label: L('Outro programa usa a porta {port}…', { port: PORT }), click: () => { void warnPort(); } }] : []),
     { type: 'separator' },
     { label: L('Parear placa ESP (90 s)'), click: async () => { await post('/api/pairing/start'); openWindow(); } },
     { label: process.platform === 'darwin' ? L('Abrir ao ligar o Mac') : L('Abrir ao iniciar o sistema'), type: 'checkbox', checked: login, enabled: app.isPackaged, click: (m) => { setLogin(m.checked); if (tray) tray.setContextMenu(buildMenu()); } },
@@ -287,6 +313,7 @@ else {
     if (!usingExternal) startAdvertise();
     startUpdater();
     await refreshStatus(); setInterval(refreshStatus, 5000);
+    void checkPort(); setInterval(checkPort, 30_000);   // o outro programa pode abrir depois
     const startHidden = process.argv.includes('--hidden');
     const hidden = startHidden || (app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin);   // aberto no login ou com --hidden: fica só na barra de menu
     if (hidden) { if (app.dock) app.dock.hide(); } else openWindow();
