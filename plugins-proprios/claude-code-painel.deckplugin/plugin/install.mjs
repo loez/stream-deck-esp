@@ -111,7 +111,7 @@ function write(file, before, settings) {
   let now = null;
   try { now = fs.readFileSync(file, 'utf8'); } catch {}
   if (now !== before) { fs.rmSync(tmp, { force: true }); throw new Refused('changed'); }   // alguém gravou no meio: não passa por cima
-  fs.renameSync(tmp, file);
+  try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }   // a cópia temporária leva o conteúdo do settings.json: não fica para trás
   return backup;
 }
 

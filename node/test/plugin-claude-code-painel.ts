@@ -171,6 +171,13 @@ check(h.shell === 'bash' && h.command === 'ELECTRON_RUN_AS_NODE=1 "C:/Program Fi
 h = mod.runner({ ...base, platform: 'win32', env: { ProgramFiles: 'C:\\Program Files' }, test: found('C:\\Program Files\\nodejs\\node.exe') });
 check(h.command === 'C:\\Program Files\\nodejs\\node.exe' && !h.shell, 'Windows com Node');
 
+console.log('== troca do settings.json falha');
+const rename = fs.renameSync, kept = fs.readFileSync(SETTINGS, 'utf8');
+fs.renameSync = ((from: fs.PathLike, to: fs.PathLike) => { if (String(to).endsWith('settings.json')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); rename(from, to); }) as typeof fs.renameSync;   // como no Windows com o arquivo aberto
+let thrown = false;
+try { mod.install(); } catch { thrown = true; } finally { fs.renameSync = rename; }
+check(thrown && fs.readFileSync(SETTINGS, 'utf8') === kept && !fs.readdirSync(CONFIG).some((f) => f.endsWith('.tmp')), 'erro avisado, settings.json intacto e sem temporário com o conteúdo dele');
+
 host.stop();
 fs.rmSync(HOME, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 finish();
