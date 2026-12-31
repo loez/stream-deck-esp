@@ -257,6 +257,16 @@ async function startHelper(plan, { platform, execPath, waitMs = 15_000 }) {
   if (!(await waitFile(started, waitMs))) throw fail('helper', 'o ajudante de atualização não iniciou');
 }
 
+// ---------- pasta atual e reabertura ----------
+/** No Windows, a pasta atual de um processo vivo não pode ser renomeada, e todo programa aberto pelo deck herda a nossa: quem sai dela é o app,
+ *  logo ao abrir. Antes, os caminhos relativos vindos do ambiente viram absolutos, para continuarem apontando para o mesmo lugar. */
+function leaveInstallDir(env = process.env, home = require('node:os').homedir()) {
+  for (const k of ['DECK_DATA', 'DECK_CACHE', 'DECK_PLUGINS_DIR', 'DECK_LOGS']) if (env[k]) env[k] = path.resolve(env[k]);
+  try { process.chdir(home); } catch { /* sem a pasta do usuário: fica onde está */ }
+}
+/** As opções da linha de comando que a versão nova precisa receber para abrir como a atual. */
+const keptArgs = (argv, hidden) => [...argv.slice(1).filter((a) => a.startsWith('--user-data-dir=') || a === '--no-sandbox'), ...(hidden ? ['--hidden'] : [])];
+
 // ---------- estado (usado pelo main.cjs: menu do ícone e página) ----------
 /**
  * opts: { packaged, current, platform, arch, execPath, origin, settingsFile, resultFile, keep, log, onChange, quit, relaunchArgs(), download, pid }
@@ -342,13 +352,14 @@ function createUpdater(opts) {
   /** Verifica um pouco depois de abrir e de tempos em tempos, só com a opção ligada. */
   function start({ delayMs = 15_000, everyMs = 6 * 3600_000 } = {}) {
     const at = where();
-    if (at.target) setTimeout(() => cleanupStale(at.target), Math.min(delayMs, 20_000)).unref?.();
+    if (at.target) setTimeout(() => { if (!installing) cleanupStale(at.target); }, Math.min(delayMs, 20_000)).unref?.();   // o preparo de uma instalação em andamento não é resto
     const tick = () => { if (auto) void check(false); };
     first = setTimeout(tick, delayMs); first.unref?.();
     timer = setInterval(tick, everyMs); timer.unref?.();
+    set({});   // a tela recebe o estado já na abertura (inclusive com a verificação desligada e o aviso de troca que falhou)
   }
   const stop = () => { clearTimeout(first); clearInterval(timer); };
   return { start, stop, check, install, setAuto, get state() { return { ...state }; } };
 }
 
-module.exports = { createUpdater, REPO, PRODUCTION, STAGE_PREFIX, fail, testOrigin, originFor, parseVersion, isNewer, assetName, assetUrl, releasePage, pickRelease, allowedUrl, fetchLatest, download, installTarget, extract, verifyExtracted, prepare, cleanupStale, remove, startHelper };
+module.exports = { createUpdater, REPO, PRODUCTION, STAGE_PREFIX, fail, testOrigin, originFor, parseVersion, isNewer, assetName, assetUrl, releasePage, pickRelease, allowedUrl, fetchLatest, download, installTarget, extract, verifyExtracted, prepare, cleanupStale, remove, startHelper, leaveInstallDir, keptArgs };

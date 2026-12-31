@@ -54,5 +54,6 @@ server.listen(PORT, '0.0.0.0', () => {
   const stop = advertise(PORT), ips = lanIps();
   console.log(`Stream Deck (Node) rodando.\n  Configurar: http://localhost:${PORT}\n  Rede: ${ips.map((ip) => `${ip}:${PORT}`).join(', ')}  ${stop ? '(anunciado como _streamdeck._tcp)' : '(sem anúncio mDNS)'}\n  Dados: ${DATA}`);
   stopAdvert = stop;
+  process.send?.({ listening: true });   // o app só manda a chave do dono depois de saber que a porta é nossa
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, shutdown);
 });

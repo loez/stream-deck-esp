@@ -9,10 +9,11 @@ const http = require('node:http');
 const os = require('node:os');
 const { watchLinuxLock } = require('./linux-lock.cjs');
 const { isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('./linux-autostart.cjs');
-const { createUpdater, originFor } = require('./update.cjs');
+const { createUpdater, originFor, leaveInstallDir, keptArgs } = require('./update.cjs');
 const { addOwnerHeader } = require('./owner-header.cjs');
 const { answers, foreignOnPort } = require('./port-check.cjs');
 
+leaveInstallDir();   // antes de tudo: nada (servidor, navegador, programas abertos) deve ficar com a pasta atual dentro do app
 const PORT = Number(process.env.DECK_PORT || 8765);
 const ORIGIN = `http://localhost:${PORT}`;
 // "localhost" na janela é sempre o 127.0.0.1, onde o nosso servidor escuta (em ::1 poderia responder outro programa, e a janela manda a chave do dono)
@@ -115,7 +116,7 @@ function startUpdater() {
   updater = createUpdater({
     packaged: app.isPackaged, current: app.getVersion(), platform: process.platform, arch: process.arch, execPath: process.execPath, origin, log,
     settingsFile: path.join(DATA, 'update.json'), resultFile: path.join(DATA, 'update-result.json'), keep: [DATA, D.cache, D.plugins, D.logs], quit: () => app.quit(),
-    relaunchArgs: () => [...process.argv.slice(1).filter((a) => a.startsWith('--user-data-dir=')), ...(win && !win.isDestroyed() ? [] : ['--hidden'])],
+    relaunchArgs: () => keptArgs(process.argv, !win || win.isDestroyed()),
     onChange: () => { sendUpdateState(); if (tray) { const s = updater?.state; const sig = s ? `${s.phase}|${s.latest}|${s.auto}|${Math.floor(s.percent / 10)}` : ''; if (sig !== updateSig) { updateSig = sig; tray.setContextMenu(buildMenu()); } } },
   });
   updater.start();
@@ -154,7 +155,7 @@ function updateMenu() {
 }
 
 // ---------- servidor ----------
-let child = null, quitting = false, restarts = [], usingExternal = false, locked = false;
+let child = null, serverUp = false, quitting = false, restarts = [], usingExternal = false, locked = false;
 const get = (p, ms = 1500) => new Promise((resolve) => {
   const r = http.get({ host: '127.0.0.1', port: PORT, path: p, timeout: ms }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => { try { resolve({ status: res.statusCode, json: JSON.parse(b) }); } catch { resolve({ status: res.statusCode, json: null }); } }); });
   r.on('error', () => resolve(null)); r.on('timeout', () => { r.destroy(); resolve(null); });
@@ -165,13 +166,13 @@ const waitServer = async (ms = process.platform === 'win32' ? 45000 : 15000) => 
 
 function startServer() {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
-  child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });   // ipc: aviso de dormir/acordar
+  child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: os.homedir(), stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });   // ipc: aviso de dormir/acordar
   log(`servidor iniciado (pid ${child.pid})`);
-  child.on('message', (m) => { if (m?.update) updateRequest(m.update); });
+  child.on('message', (m) => { if (m?.listening) serverUp = true; if (m?.update) updateRequest(m.update); });
   setTimeout(() => { if (locked && child?.connected) child.send({ power: 'lock-screen' }, () => {}); }, 3000);   // reiniciou com a tela bloqueada: o servidor precisa saber
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logWrite(d));
   child.on('exit', (code, sig) => {
-    log(`servidor saiu (código ${code}, sinal ${sig})`); child = null;
+    log(`servidor saiu (código ${code}, sinal ${sig})`); child = null; serverUp = false;
     if (quitting) return;
     const now = Date.now(); restarts = restarts.filter((t) => now - t < 60_000); restarts.push(now);
     if (restarts.length > 4) { dialog.showErrorBox(L('O servidor parou'), L('O servidor do Stream Deck caiu várias vezes seguidas.\nVeja o log em:\n{log}', { log: LOG })); return; }
@@ -303,7 +304,7 @@ else {
   app.whenReady().then(async () => {
     if (process.platform === 'linux' && app.isPackaged) syncLinuxAutostart({ execPath: process.execPath, iconPath: path.join(__dirname, 'build', 'icon.png') });
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));   // a página não precisa de câmera, localização etc.
-    addOwnerHeader(session.defaultSession, { keyFile: path.join(DATA, 'owner-key'), ports: [PORT, Number(process.env.DECK_PLUGIN_PORT || 3907)], enabled: () => !usingExternal });
+    addOwnerHeader(session.defaultSession, { keyFile: path.join(DATA, 'owner-key'), ports: [PORT, Number(process.env.DECK_PLUGIN_PORT || 3907)], enabled: () => !usingExternal && serverUp });   // sem o nosso servidor na porta, a chave não vai para ninguém
     tray = new Tray(trayIcon()); tray.setToolTip('Stream Deck ESP'); tray.setContextMenu(buildMenu());
     tray.on('click', () => { /* o menu abre sozinho */ });
     const sendPower = (power) => { log(`computador: ${power}`); if (power === 'lock-screen' || power === 'unlock-screen') locked = power === 'lock-screen'; if (child?.connected) child.send({ power }, () => {}); };

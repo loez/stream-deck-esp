@@ -154,6 +154,36 @@ async function main() {
   release({ noDigest: true }); t = updater(a); await t.u.check(false);
   check(t.u.state.phase === 'available' && !t.u.state.canInstall && t.u.state.reason === 'no-digest' && !(await t.u.install()), 'sem como conferir: não instala');
 
+  section('abertura do app');
+  release(); t = updater(a); t.u.setAuto(false);
+  const states: any[] = [], quiet = updater(a, { settingsFile: path.join(t.dir, 'update.json'), onChange: (s: object) => states.push(s) });
+  quiet.u.start({ delayMs: 60_000 }); quiet.u.stop();
+  check(states.length > 0 && states[0].auto === false && states[0].phase === 'idle', 'verificação desligada: a tela recebe o estado assim que o app abre', states);
+  release(); let kept = false;
+  t = updater(a, { startHelper: async (p: { stage: string }) => { await sleep(300); kept = fs.existsSync(p.stage); U.remove(p.stage); } });
+  await t.u.check(false);
+  const running = t.u.install(); t.u.start({ delayMs: 1, everyMs: 60_000 });
+  check((await running) && kept, 'a limpeza da abertura não apaga o preparo de uma instalação em andamento', t.u.state); t.u.stop();
+  check(JSON.stringify(U.keptArgs(['app', '--user-data-dir=/x y', '--no-sandbox', '--outra', '--hidden'], true)) === JSON.stringify(['--user-data-dir=/x y', '--no-sandbox', '--hidden']) && U.keptArgs(['app'], false).length === 0, 'a reabertura mantém --user-data-dir, --no-sandbox e o modo escondido');
+
+  // o app sai da própria pasta: um programa aberto por ele (e que continua vivo) não impede a troca (no Windows, a pasta atual não se renomeia)
+  const inst = install('1.0.0'), pidFile = path.join(TMP, 'aberto.json');
+  execFileSync(process.execPath, ['-e', `
+    const env = { DECK_DATA: 'dados-rel' };
+    require(process.env.U).leaveInstallDir(env);
+    const c = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { detached: true, stdio: 'ignore' }); c.unref();
+    require('node:fs').writeFileSync(process.env.OUT, JSON.stringify({ pid: c.pid, cwd: process.cwd(), data: env.DECK_DATA }));
+  `], { cwd: inst.target, env: { ...process.env, U: path.join(ROOT, '..', 'app', 'update.cjs'), OUT: pidFile } });
+  const opened = JSON.parse(fs.readFileSync(pidFile, 'utf8'));
+  try {
+    check(path.relative(inst.target, opened.cwd).startsWith('..') && opened.data === path.join(inst.target, 'dados-rel'), 'a pasta atual sai do app e os caminhos relativos continuam valendo', opened);
+    let moved = false; try { fs.renameSync(inst.target, inst.target + ' antiga'); moved = true; } catch { /* presa */ }
+    check(moved, 'com o programa ainda aberto, a pasta do app pode ser trocada');
+  } finally { try { process.kill(opened.pid); } catch { /* já saiu */ } }
+  const mainSrc = fs.readFileSync(path.join(ROOT, '..', 'app', 'main.cjs'), 'utf8');
+  check(/^leaveInstallDir\(\);/m.test(mainSrc) && !/cwd:\s*path\.\w+\(__dirname/.test(mainSrc), 'o main.cjs sai da pasta ao abrir e não põe o servidor dentro dela');
+  check(/enabled: \(\) => !usingExternal && serverUp/.test(mainSrc), 'a chave do dono só vai quando o nosso servidor está na porta');
+
   section('instalar: falhas não tocam no app');
   const leftovers = () => fs.readdirSync(a.parent).filter((n) => n !== ROOT_NAME);
   for (const [over, code, what] of [[{ sha: '1'.repeat(64) }, 'hash', 'hash errado'], [{ cut: true }, 'network', 'download cortado']] as const) {
@@ -218,7 +248,8 @@ async function main() {
   const data = fs.mkdtempSync(path.join(TMP, 'servidor '));
   const env = { ...process.env, DECK_DATA: data, DECK_PORT: String(PORT), DECK_NOMDNS: '1', DECK_NOPLUGINS: '1', DECK_NOFOCUS: '1', DECK_DRYRUN: '1' };
   const got: any[] = [], srv = fork(path.join(ROOT, 'src', 'main.ts'), [], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
-  srv.on('message', (m: any) => { got.push(m?.update); if (m?.update?.action === 'state') srv.send({ update: { phase: 'available', latest: '9.9.9' } }); });
+  let listening = false;
+  srv.on('message', (m: any) => { if (m?.listening) { listening = true; return; } got.push(m?.update); if (m?.update?.action === 'state') srv.send({ update: { phase: 'available', latest: '9.9.9' } }); });
   const call = (method: string, body?: string, headers: Record<string, string> = {}) => new Promise<{ status: number; json: any }>((resolve, reject) => {
     const r = http.request({ host: '127.0.0.1', port: PORT, method, path: '/api/update', headers }, (res) => { let s = ''; res.on('data', (c) => (s += c)); res.on('end', () => { try { resolve({ status: res.statusCode!, json: JSON.parse(s) }); } catch { resolve({ status: res.statusCode!, json: null }); } }); });
     r.setTimeout(5000, () => r.destroy(new Error('tempo esgotado'))); r.on('error', reject); r.end(body);
@@ -227,6 +258,7 @@ async function main() {
     let up = false; for (let i = 0; i < 100 && !up; i++) { up = await call('GET').then((r) => r.json?.supported === true, () => false); if (!up) await sleep(200); }
     const json = { 'Content-Type': 'application/json' };
     check((await call('GET')).json.latest === '9.9.9', 'a página vê o estado mandado pelo app');
+    check(got.length > 0 && listening, 'o servidor avisa o app quando está na porta');
     const n = got.length;
     check((await call('POST', '{"action":"install"}', { 'Content-Type': 'text/plain' })).status === 400 && (await call('POST', '{"action":"install"}', { ...json, Origin: 'https://evil.example' })).status === 403 && (await call('POST', '{"action":"install"}', { ...json, Host: 'evil.example' })).status === 403, 'outro site não consegue mandar instalar');
     check((await call('POST', '{"action":"apagar"}', json)).status === 400 && got.length === n, 'pedido desconhecido não chega ao app');
