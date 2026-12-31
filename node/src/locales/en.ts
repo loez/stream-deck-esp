@@ -121,6 +121,7 @@ export const EN: Record<string, string> = {
   "operação de página desconhecida": "unknown page operation",
   "botão inexistente": "button does not exist",
   "botão sem ação": "button has no action",
+  "o plugin avisou uma falha": "the plugin reported a failure",
   "atalho vazio": "empty shortcut",
   "ação inválida": "invalid action",
   "tempo de espera inválido": "invalid wait time",

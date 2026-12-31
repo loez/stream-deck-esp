@@ -37,7 +37,7 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 |---|---|---|
 | `Button` | `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | `state` é área livre sua (não persiste) |
 | | `set({ image, imageFile, gif, gifFile, text })` | muda ícone/texto; o que você não passa continua como estava |
-| | `toast(msg)` · `alert()` | aviso curto (resultado do toque) · marca o botão como falho |
+| | `toast(msg)` · `alert()` | aviso curto · marca o botão como falho (seção 2.2) |
 | | `save(settings)` | grava a configuração do botão (persiste; chama `onSettings` aqui e na tela) |
 | | `sendToUI(payload)` | manda uma mensagem à tela de configuração aberta deste botão |
 | `Plugin` | `list([ação])` | botões ativos (opcionalmente só de uma ação) |
@@ -84,6 +84,20 @@ Onde não há como:
 
 **Situação dos testes:** os eventos passam nos testes automáticos (leituras simuladas de cada sistema e o servidor real). Ainda **não foram conferidos** com bloqueio e suspensão reais nem numa máquina Windows ou num Linux de mesa.
 
+### 2.2 Onde `toast` e `alert` aparecem
+Os dois somem sozinhos; o texto vai até 90 caracteres. `alert` é o aviso vermelho (sem `toast` junto, o texto é "o plugin avisou uma falha").
+
+- **Resposta a um toque** (chega até 700 ms depois do `run`): vira o resultado do toque. Com `alert`, o toque conta como falho (uma sequência para nele, salvo "continuar"; a subpasta não volta sozinha).
+- **Depois disso, ou sem toque** (resposta de rede demorada, giro de knob, mensagem da tela): o `alert` marca o botão do `id`; o `toast`, que não leva `id`, vai para o último botão tocado do plugin (ou o primeiro que estiver na tela).
+
+| Onde | Resposta a um toque | Fora de um toque |
+|---|---|---|
+| N4 Pro e D200H | faixa na tecla ou no trecho (~1,5 s), vermelha se falhou | a mesma faixa, por 4 s |
+| Placa ESP32 (3,5" e 7") | aviso de texto e borda verde ou vermelha no botão | faixa sobre a imagem do botão por 4 s (chega na consulta seguinte, ~1,5 s; um GIF pausa enquanto isso) |
+| Página de configuração | aviso no rodapé (vermelho se falhou) | o mesmo, e a faixa na prévia do botão |
+
+Botão fora da tela (outra página): só a página de configuração mostra. Os LEDs do N4 não mudam.
+
 ## 3. SDK da tela de configuração (`/deck-ui.js`)
 O app serve este script; a página do plugin só inclui. Ela recebe na URL `port`, `address`, `id`, `plugin`, `action`, `key`, `language` (em aparelhos com knobs, também `controller` e `device`; no objeto: `ui.controller`).
 ```html
@@ -120,7 +134,7 @@ Num knob: apertar = `button.down`, soltar = `button.up`, com `button.press` ante
 | Serviço → host | Vem de |
 |---|---|
 | `button.set {id, image:{data \| file \| gif \| gifFile \| state}, text}` — estado completo do botão; `state` = índice em `states` do `plugin.json` | `Button.set` |
-| `toast {message}` · `button.alert {id}` (hoje só vai para o log do app) | `toast()` · `alert()` |
+| `toast {message}` · `button.alert {id}` (seção 2.2) | `toast()` · `alert()` |
 | `button.settings.save {id, settings}` · `button.settings.get {id}` | `save()` |
 | `ui.send {id, payload}` (para a tela) | `sendToUI()` |
 | `global.get` · `global.set {settings}` | `getGlobal()` · `setGlobal()` |

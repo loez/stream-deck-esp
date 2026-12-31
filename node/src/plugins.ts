@@ -5,7 +5,7 @@
 // Botão = atribuição de uma ação a uma posição; identificado pelo `id` (id da atribuição, guardado em config.json junto com as configurações). key = "coluna_linha".
 // Com mais de um aparelho (workspaces), o host percorre os Stores de todos; os ids de página são únicos entre eles (N4 >= 10001, D200 >= 20001), então (pid, slot) basta.
 import { removeUpload } from './safe-file.ts';
-import { getLang } from './i18n.ts';
+import { getLang, tr } from './i18n.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -22,6 +22,8 @@ import type { Store, Button } from './config.ts';
 import { STRIDE } from './settings.ts';
 import { CTL, controlOf, hasKnobs, staleDefaultName } from './layout.ts';
 import { hooks } from './hooks.ts';
+import { announce, postNotice } from './notices.ts';
+import { sanitizeGlyphs } from './fit.ts';
 import { CAR_MAX, CAR_TYPES, carAllowed, findItem, itemsOf, pluginItems, removeItems, setVisible, visibleIndex } from './items.ts';
 import { platform } from './platform/index.ts';
 import type { Result } from './hooks.ts';
@@ -44,6 +46,7 @@ type Plugin = { dir: string; root: string; m: Manifest; supported: boolean; why:
 type Assign = { ctx: string; store: Store; pid: number; slot: number; visible: boolean; plugin: string; action: string; actionid: string; key: string; controller?: Controller; settings: Record<string, any>; active: boolean };
 type Held = { at: number; ran: boolean; rotated: boolean };   // botão/knob de plugin apertado agora (N4)
 const HOLD_MS = 600;      // o mesmo do runtime do N4: a partir daqui o toque é a ação de "segurar"
+const ANSWER_MS = 700, SETTLE_MS = 60;
 const DEDUPE_MS = 300;    // soltar (pluginKey/pluginDial) seguido de pluginPress do mesmo toque: o `run` vai uma vez só
 type Meta = { role: 'main' | 'pi'; proto: Proto; plugin?: Plugin; actionid?: string; file?: string };   // tela de configuração: presa ao item (actionid) do perfil (arquivo), não à posição
 type Icon = { raster: Raster | null; text: string; ver: number; sig: string; anim?: GifFrames };
@@ -130,7 +133,8 @@ export class PluginHost {
   private icons = new Map<string, Icon>();                       // por actionid
   private pis = new Map<string, Set<WebSocket>>();               // telas de configuração abertas, por actionid
   private meta = new WeakMap<WebSocket, Meta>();
-  private toastWait?: { ctx: string; resolve: (t: string) => void };
+  private waiting?: { plugin: string; actionid: string; text: string; alert: boolean; settle?: NodeJS.Timeout; done: () => void };   // `run` esperando o toast/alert de resposta
+  private touched = new Map<string, string>();   // plugin -> contexto do último botão tocado (o toast não diz de qual botão é)
   private placeholders = new Map<string, Raster | null>();
   private stopping = false;
   private syncTimer?: NodeJS.Timeout;
@@ -678,8 +682,8 @@ export class PluginHost {
     const A = (id: string): Assign | undefined => (meta.role === 'pi' ? this.piAssign(meta) : this.byActionId(id));   // a tela de configuração só mexe no PRÓPRIO item
     switch (ev.k) {
       case 'image': { const a = A(ev.id); if (meta.role === 'main' && a) void this.onImage(meta.plugin!, a, ev.image, ev.text); break; }
-      case 'toast': if (this.toastWait) { const t = this.toastWait; this.toastWait = undefined; t.resolve(ev.message); } else console.log(`[plugins] toast sem toque pendente: ${ev.message}`); break;
-      case 'alert': console.log(`[plugins] alerta no botão ${ev.id}`); break;
+      case 'toast': this.onToast(meta.plugin?.m.id ?? this.pluginOfAction(meta.actionid ?? ''), ev.message); break;
+      case 'alert': { const a = A(ev.id); if (a) this.onAlert(a); break; }
       case 'log': meta.plugin?.log.push(`[${ev.level}] ${ev.message}`); break;
       case 'hotkey': void this.runHotkey(ev.keys); break;
       case 'open': void this.openUrl(ev); break;
@@ -817,14 +821,41 @@ export class PluginHost {
     if (!p?.supported) return { err: 'plugin não suportado' };
     if (p.failed) return { err: 'o plugin falhou ao iniciar' };
     if (!p.sock || p.sock.readyState !== WebSocket.OPEN || !p.told.has(a.ctx)) { this.queueSync(); return { err: 'plugin iniciando, tente de novo' }; }
+    this.touched.set(a.plugin, a.ctx);
     return { a, sock: p.sock };
   }
-  /** Manda `run` e espera (até 700 ms) o aviso que o plugin mostrar em resposta. */
+  /** Manda `run` e espera (até 700 ms) o toast/alert que o plugin mostrar em resposta: vira o resultado do toque (alert = falhou). */
   private fire(a: Assign, sock: WebSocket): Promise<Result> {
-    this.toastWait?.resolve('');   // um `run` por vez espera o aviso: o anterior não pode ficar pendurado
-    const wait = new Promise<string>((resolve) => { const w = { ctx: a.ctx, resolve }; this.toastWait = w; setTimeout(() => { if (this.toastWait === w) this.toastWait = undefined; resolve(''); }, 700); });
+    this.waiting?.done();   // um `run` por vez espera o aviso: o anterior não pode ficar pendurado
+    const wait = new Promise<Result>((resolve) => {
+      let over = false;
+      const w: NonNullable<PluginHost['waiting']> = { plugin: a.plugin, actionid: a.actionid, text: '', alert: false, done: () => {
+        if (over) return;
+        over = true; clearTimeout(timer); clearTimeout(w.settle); if (this.waiting === w) this.waiting = undefined;
+        const text = w.text || (w.alert ? tr('o plugin avisou uma falha') : '');
+        if (text) announce(text, w.alert);
+        resolve([!w.alert, text || 'ok']);
+      } };
+      const timer = setTimeout(w.done, ANSWER_MS);
+      this.waiting = w;
+    });
     this.out(sock, { k: 'run', a: this.ref(a), settings: this.settingsOf(a) });
-    return wait.then((toast): Result => [true, toast || 'ok']);
+    return wait;
+  }
+  /** Recebeu um dos dois: espera um instante pelo outro antes de fechar a resposta. */
+  private settle(w: NonNullable<PluginHost['waiting']>): void { w.settle ??= setTimeout(w.done, SETTLE_MS); }
+  private onToast(plugin: string | null | undefined, message: string): void {
+    const text = sanitizeGlyphs(message).slice(0, 90).trim(); if (!plugin || !text) return;
+    const w = this.waiting;
+    if (w?.plugin === plugin) { w.text ||= text; this.settle(w); return; }
+    const all = this.collect(), mine = all.get(this.touched.get(plugin) ?? ''), a = mine?.active ? mine : [...all.values()].find((x) => x.plugin === plugin && x.active);
+    if (a) postNotice(a.pid, a.slot, text, false); else announce(text, false);
+  }
+  private onAlert(a: Assign): void {
+    const w = this.waiting;
+    if (w?.actionid === a.actionid) { w.alert = true; this.settle(w); return; }
+    const text = tr('o plugin avisou uma falha');
+    if (a.visible) postNotice(a.pid, a.slot, text, true, true); else announce(text, true);
   }
   /** Um toque completo (ESP, botão "testar" da página, ou o runtime do N4 junto de pluginKey/pluginDial). */
   async press(pid: number, i: number): Promise<Result> {

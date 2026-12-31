@@ -9,6 +9,7 @@ import { stateTag } from '../state.ts';
 import { hooks } from '../hooks.ts';
 import type { Result } from '../hooks.ts';
 import { toastFor } from '../actions.ts';
+import { noticeOf } from '../notices.ts';
 import { d200Slot } from '../layout.ts';
 import { holdButton } from '../items.ts';
 import type { Button } from '../config.ts';
@@ -156,7 +157,8 @@ export class Runtime {
     this.track((async () => {
       const onRelease = held && ((up: () => void) => { if (this.keys.get(i) === held) held.release = up; else up(); });
       const r = await press(this.store, pid, slot, { hold, index: i, ...(onRelease ? { onRelease } : {}) });
-      if (!r.ok && r.toast) this.toast(i, pid, { text: r.toast, err: true });   // a tela só avisa o que deu errado
+      const b = this.store.view(pid, slot), said = r.msg !== 'ok' && (hold && b?.alt ? b.alt : b?.action)?.type === 'plugin';   // o plugin mandou um toast
+      if ((!r.ok || said) && r.toast) this.toast(i, pid, { text: r.toast, err: !r.ok });   // fora isso, a tela só avisa o que deu errado
       this.dirty = true; this.tick();
     })());
   }
@@ -191,11 +193,11 @@ export class Runtime {
     } else if (!k.fired) this.press(k.pid, k.slot, false, i);
   }
 
-  /** Resposta de um plugin: só o erro vira aviso; deu certo numa subpasta "autoBack", volta à página de origem. */
+  /** Resposta de um plugin: o erro e o toast dele viram aviso; deu certo numa subpasta "autoBack", volta à página de origem. */
   private pluginDone(i: number, pid: number, slot: number, [ok, msg]: Result): void {
-    if (!ok && this.store.getButton(pid, slot)) this.toast(i, pid, { text: toastFor(this.store, pid, slot, ok, msg), err: true });
     const here = this.store.getPage(pid);
     if (ok && here?.autoBack && here.parent !== undefined && this.store.getPage(here.parent) && this.store.cfg.current === pid) this.store.switchTo(here.parent, false);
+    if ((!ok || msg !== 'ok') && this.store.getButton(pid, slot)) this.toast(i, pid, { text: toastFor(this.store, pid, slot, ok, msg), err: !ok });
     this.dirty = true; this.tick();
   }
 
@@ -248,7 +250,10 @@ export class Runtime {
     this.animAt = now + Math.max(ANIM_MS, 2 * (Date.now() - started));
   }
 
-  private toastOf(i: number, pid: number): Toast | undefined { const t = this.toasts.get(i); return t && t.pid === pid ? t : undefined; }
+  private toastOf(i: number, pid: number): Toast | undefined {
+    const t = this.toasts.get(i); if (t && t.pid === pid) return t;
+    return noticeOf(pid, this.store.boardSource(i)?.slot ?? d200Slot(i));
+  }
 
   private sleep(): void {
     this.asleep = true; this.toasts.clear();
@@ -271,7 +276,7 @@ export class Runtime {
     for (const { pid, slot } of this.shown()) {
       const b = st.view(pid, slot); if (!b) continue;
       const k = `${pid}:${slot}`;
-      out.push(k, st.revOf({ pid, slot }), sliderVer.get(k) ?? 0, levelOf(k), b.action ? stateTag(b.action) : '', b.action?.type === 'plugin' ? hooks.pluginVersion?.(b) ?? 0 : 0, b.dots?.[0] ?? '');
+      out.push(k, st.revOf({ pid, slot }), sliderVer.get(k) ?? 0, levelOf(k), b.action ? stateTag(b.action) : '', b.action?.type === 'plugin' ? hooks.pluginVersion?.(b) ?? 0 : 0, b.dots?.[0] ?? '', noticeOf(pid, slot)?.seq ?? 0);
     }
     return out.join('|');
   }

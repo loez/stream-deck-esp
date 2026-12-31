@@ -3,17 +3,15 @@
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas } from '@napi-rs/canvas';
 import { renderButton } from '../render.ts';
-import { drawLabel, drawToast as drawCommon, BG } from '../n4/surface.ts';
+import { drawLabel, drawScaledToast, BG } from '../n4/surface.ts';
 import type { Toast } from '../n4/surface.ts';
+import { noticeOf } from '../notices.ts';
 import type { Store } from '../config.ts';
 
 export type { Toast };
 const TOAST_SCALE = 1.75;   // o aviso foi desenhado para telas de 112 px
 /** Aviso curto sobre uma tecla do D200. */
-export function drawToast(cv: Canvas, toast: Toast): void {
-  const top = createCanvas(Math.round(cv.width / TOAST_SCALE), Math.round(cv.height / TOAST_SCALE));
-  drawCommon(top, toast); cv.getContext('2d').drawImage(top, 0, 0, cv.width, cv.height);
-}
+export function drawToast(cv: Canvas, toast: Toast): void { drawScaledToast(cv, toast, TOAST_SCALE); }
 
 export async function renderSurface(store: Store, pid: number, slot: number, toast?: Toast): Promise<Canvas> {
   const { w: W, h: H } = store.boxOf(pid, slot), cv = createCanvas(W, H), o = cv.getContext('2d');
@@ -29,5 +27,5 @@ export async function renderSurface(store: Store, pid: number, slot: number, toa
 }
 /** PNG para a página de configuração (GET /api/preview?dev=d200). */
 export async function renderSurfacePreview(store: Store, pid: number, slot: number): Promise<Buffer> {
-  return (await renderSurface(store, pid, slot)).toBuffer('image/png');
+  return (await renderSurface(store, pid, slot, noticeOf(pid, slot))).toBuffer('image/png');
 }

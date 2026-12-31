@@ -16,6 +16,7 @@ import { PLATE, textShadow, outlined, plateColor } from '../card.ts';
 import { bgOf, bgSource, crop, n4Rect, N4_ART } from '../background.ts';
 import type { Store, Button } from '../config.ts';
 import type { Raster } from '../resample.ts';
+import { noticeOf } from '../notices.ts';
 
 export const BG = '#16161a';
 export const ACCENT = 0x19d9c8;
@@ -73,6 +74,12 @@ const bar = (o: SKRSContext2D, x: number, y: number, w: number, h: number, level
   if (level <= 0) return;
   o.fillStyle = color; o.beginPath(); o.roundRect(x, y, Math.max(h, w * Math.min(1000, level) / 1000), h, h / 2); o.fill();
 };
+
+/** O mesmo aviso numa imagem `k` vezes maior (ou menor) que a tela de 112 px, deixando `bottom` px livres embaixo. */
+export function drawScaledToast(cv: Canvas, t: Toast, k: number, bottom = 0): void {
+  const top = createCanvas(Math.round(cv.width / k), Math.round((cv.height - bottom) / k));
+  drawToast(top, t); cv.getContext('2d').drawImage(top, 0, 0, cv.width, cv.height - bottom);
+}
 
 /** Aviso curto (~1,5 s) sobre a parte de baixo da tela. */
 export function drawToast(cv: Canvas, t: Toast, over = false): void {
@@ -175,5 +182,7 @@ export async function renderSurfacePreview(store: Store, pid: number, slot: numb
   // prévia: o fundo na posição que o controle ocupa no aparelho
   const c = controlOf(slot), b = bgOf(store, pid), at = c.kind === 'zone' || c.kind === 'dial' ? { kind: 'zone' as const, i: c.i } : c.kind === 'key' ? { kind: 'key' as const, i: Math.floor(slot / 8) * 5 + (slot % 8) } : null;
   const rect = b && at ? n4Rect(at, b.area ?? 'full') : null, src = rect ? await bgSource(b!.file) : null;
-  return (await compose(store, pid, slot, {}, 2, src ? crop(await src.frame(0), N4_ART[b!.area ?? 'full'], rect!) : null)).toBuffer('image/png');
+  const cv = await compose(store, pid, slot, {}, 2, src ? crop(await src.frame(0), N4_ART[b!.area ?? 'full'], rect!) : null), notice = noticeOf(pid, slot);
+  if (notice) drawScaledToast(cv, notice, 2);
+  return cv.toBuffer('image/png');
 }
