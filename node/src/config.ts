@@ -27,9 +27,11 @@ const REV0 = DEFAULT_NAMES ? 1 : randomInt(1, 2 ** 30);
 export const LABEL_MAX = 30, MAX_PAGES = 20, PAGE_NAME_MAX = 20;
 
 export type Action = { type: string; [k: string]: any };
+/** Tamanho do título em relação à fonte da grade (ausente = normal). */
+export type TitleSize = 'sm' | 'lg' | 'xl';
 export type Button = { label: string; action: Action | null; alt?: Action | null;   // alt: ação ao SEGURAR o botão na placa
    color: string | null; image: string | null; imgrev: number; span?: { c: number; r: number };
-   labelPos?: 'top'; bg?: string; car?: Carousel; dots?: [number, number] };   // car: carrossel (items.ts); dots: só nas cópias de viewOf() [visível, total]
+   labelPos?: 'top'; titleColor?: string; titleSize?: TitleSize; bg?: string; car?: Carousel; dots?: [number, number] };   // car: carrossel (items.ts); dots: só nas cópias de viewOf() [visível, total]
     // bg: imagem de fundo própria do botão (arquivo em uploads/; background.ts)   // span: botão juntado (ocupa c colunas x r linhas a partir deste slot); ausente = 1x1. labelPos: título em cima (ausente = embaixo, o padrão)
 /** Um botão como a placa o desenha: retângulo em pixels e índice da placa (linha*colunas + coluna) do canto superior esquerdo. */
 export type Tile = { pid: number; slot: number; i: number; c: number; r: number; x: number; y: number; w: number; h: number };   // pid: a página dona do botão (a atual, ou a barra fixa)

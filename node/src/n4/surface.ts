@@ -48,7 +48,7 @@ export function drawLabel(o: SKRSContext2D, store: Store, pid: number, slot: num
   const { w: W, h: H } = tb, bar = fit.bar ?? tb.bar, y0 = titleOnTop(b, (id) => store.getPage(id)?.name) ? 0 : H - bar, [asc, desc] = metrics(px * k), lh = asc + desc, lines = text.split('\n');
   o.save(); o.fillStyle = over ? plateColor(store.cfg.plate ?? 0) : 'rgba(0,0,0,0.549)'; o.fillRect(0, y0 * k, W * k, bar * k); if (over) textShadow(o);
   let y = y0 * k + Math.floor((bar * k - lh * lines.length) / 2);
-  o.fillStyle = '#fff'; o.font = `${px * k}px ${FONT}`; o.textBaseline = 'alphabetic'; o.textAlign = 'left';
+  o.fillStyle = fit.color ?? '#fff'; o.font = `${px * k}px ${FONT}`; o.textBaseline = 'alphabetic'; o.textAlign = 'left';
   for (const ln of lines) { const x = (W * k - textWidth(ln, px * k)) / 2; if (over) outlined(o, ln, x, y + asc, k); else o.fillText(ln, x, y + asc); y += lh; }
   o.restore();
 }

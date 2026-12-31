@@ -41,7 +41,7 @@ import { haEntities } from './netactions.ts';
 import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
-import { fitLabel, labelFit, textWidth } from './fit.ts';
+import { fitLabel, labelFit, textWidth, isTitleSize } from './fit.ts';
 import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, boardSaw, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
 import type { CarItem, Carousel } from './items.ts';
 import zlib from 'node:zlib';
@@ -1073,6 +1073,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             const shown = itemsOf(b)[visibleIndex(b)]?.action;
             b.action = r.items[0]!.action; b.label = r.items[0]!.label; b.car = r.car; delete b.alt; b.color = typeof color === 'string' && hexRgb(color) ? color : null;
             if (pos) b.labelPos = pos; else delete b.labelPos;
+            setTitleStyle(b, d);
             const at = r.items.findIndex((x) => isDeepStrictEqual(x.action, shown)); setVisible(b, at >= 0 ? at : Math.min(visibleIndex(b), r.items.length - 1));
             b.imgrev++; invalidateRaw(pid, i); store.bumpSlot(pid, i); store.cfg.rev++; store.save();
             return send(res, 200, { ok: true });
@@ -1113,6 +1114,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (pyBool(d.clearBg) && b.bg) { delete b.bg; imgChanged = true; }
         if (pos !== b.labelPos) imgChanged = true;
         if (pos && (lbl || act || b.image || b.bg)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
+        if (setTitleStyle(b, d, !!(lbl || act || b.image || b.bg))) imgChanged = true;
         if (unCar) { delete b.car; imgChanged = true; }
         b.label = lbl; b.action = act; b.color = color; if (alt) b.alt = alt; else delete b.alt;
         if (imgChanged) b.imgrev++;
@@ -1158,6 +1160,15 @@ class BodyTooLarge extends Error { constructor() { super('corpo grande demais');
 /** Nome do cabeçalho Host sem a porta ("[::1]:8765" -> "[::1]"). */
 const hostName = (h: string): string => (h.startsWith('[') ? h.slice(0, h.indexOf(']') + 1) : h.split(':')[0]!);
 
+/** Cor e tamanho do título vindos da página (ausente no pedido = fica como está; valor inválido = padrão). true = mudou. */
+function setTitleStyle(b: Button, d: Record<string, any>, keep = true): boolean {
+  const color = !keep ? undefined : 'titleColor' in d ? (typeof d.titleColor === 'string' && hexRgb(d.titleColor) ? d.titleColor : undefined) : b.titleColor;
+  const size = !keep ? undefined : 'titleSize' in d ? (isTitleSize(d.titleSize) ? d.titleSize : undefined) : b.titleSize;
+  const changed = color !== b.titleColor || size !== b.titleSize;
+  if (color) b.titleColor = color; else delete b.titleColor;
+  if (size) b.titleSize = size; else delete b.titleSize;
+  return changed;
+}
 type CarPut = { erro: string; code: number } | { items: CarItem[]; car: Carousel } | { plain: Record<string, any>; keep?: CarItem };
 /** Confere um PUT de botão que tem (ou vai ter) carrossel. Não altera nada. Regras: nenhum item de plugin some sem estar em `drop`; item de plugin novo só nasce em POST .../plugin;
  *  plugin, ação e configurações de um item de plugin vêm do que está gravado (a página só manda actionid, título e "mostrar texto"). */

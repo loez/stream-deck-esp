@@ -17,9 +17,9 @@ function carFlush() { if (draft && draft.items) draft.items[draft.at] = { action
 function carPick(k) { carFlush(); draft.at = Math.max(0, Math.min(k, draft.items.length - 1)); draft.action = draft.items[draft.at].action; draft.label = draft.items[draft.at].label; }
 function carDraft(b, at) {
   const items = carClone([{ action: b.action, label: b.label }, ...b.car.extra]), k = Math.max(0, Math.min(at, items.length - 1));
-  draft = { labelPos: b.labelPos, color: b.color, alt: null, items, at: k, action: items[k].action, label: items[k].label, sw: b.car.switch, every: b.car.every || null, drop: [] };
+  draft = { labelPos: b.labelPos, titleColor: b.titleColor, titleSize: b.titleSize, color: b.color, alt: null, items, at: k, action: items[k].action, label: items[k].label, sw: b.car.switch, every: b.car.every || null, drop: [] };
 }
-const carSig = (items, sw, every, pos, color) => JSON.stringify([items.map((x) => [x.action, x.label || '']), sw, every || null, pos || null, color || null]);
+const carSig = (items, sw, every, pos, color, tc, ts) => JSON.stringify([items.map((x) => [x.action, x.label || '']), sw, every || null, pos || null, color || null, tc || null, ts || null]);
 
 // ----- estado do item: o que impede de funcionar (um item assim é pulado na troca e continua guardado)
 function carState(a) {
@@ -42,7 +42,7 @@ draftDirty = ((base) => () => {
   if (!draft || !draft.items) return base();
   const b = carButton(); if (!b || !b.car) return false;
   carFlush();
-  return carSig(draft.items, draft.sw, draft.every, draft.labelPos, draft.color) !== carSig([{ action: b.action, label: b.label }, ...b.car.extra], b.car.switch, b.car.every, b.labelPos, b.color);
+  return carSig(draft.items, draft.sw, draft.every, draft.labelPos, draft.color, draft.titleColor, draft.titleSize) !== carSig([{ action: b.action, label: b.label }, ...b.car.extra], b.car.switch, b.car.every, b.labelPos, b.color, b.titleColor, b.titleSize);
 })(draftDirty);
 
 save = async (extra) => {
@@ -54,7 +54,7 @@ save = async (extra) => {
   carFlush();
   const p = page(), at = sel, items = draft.items, first = items[0], keep = draft.action;
   const item = (x) => ({ action: resolveApps(x.action), label: (x.label || '').trim() });
-  const body = Object.assign({ ...item(first), labelPos: draft.labelPos || null, color: draft.color, alt: null, car: items.length > 1 ? { extra: items.slice(1).map(item), switch: draft.sw, every: draft.every || null } : null, drop: draft.drop }, extra);
+  const body = Object.assign({ ...item(first), labelPos: draft.labelPos || null, titleColor: draft.titleColor || null, titleSize: draft.titleSize || null, color: draft.color, alt: null, car: items.length > 1 ? { extra: items.slice(1).map(item), switch: draft.sw, every: draft.every || null } : null, drop: draft.drop }, extra);
   const r = await api(`/api/button/${p.id}/${at}`, j('PUT', body));
   await load();
   if (sel !== at || page().id !== p.id) return r;
@@ -86,7 +86,7 @@ async function carAdd(data) {
     return msg(t('{name} adicionado ao carrossel (item {n}).', { name: carName(draft.action), n: r.item + 1 }), 'ok');
   }
   if (!draft.items) {
-    if (!b.car) draft = { labelPos: b.labelPos, color: b.color, alt: null, items: [{ action: carClone(b.action), label: b.label }], at: 0, action: carClone(b.action), label: b.label, sw: 'tap', every: null, drop: [] };
+    if (!b.car) draft = { labelPos: b.labelPos, titleColor: b.titleColor, titleSize: b.titleSize, color: b.color, alt: null, items: [{ action: carClone(b.action), label: b.label }], at: 0, action: carClone(b.action), label: b.label, sw: 'tap', every: null, drop: [] };
     else carDraft(b, 0);
   }
   carFlush(); draft.items.push({ action: act, label: '' }); carPick(draft.items.length - 1);
@@ -121,7 +121,7 @@ dropOn = async (slot, data) => {
   if (isN4() && !accepts(infoOf(data), roleOf(slot))) return toast(t('Esta ação não pode ser usada em {name}.', { name: ctlName(slot) }));
   const [, g, i] = data.split(':'), it = LIB[+g].items[+i], n = b.car.extra.length + 1;
   if (!confirm(t('Substituir o carrossel?') + '\n\n' + t('“{a}” não entra no carrossel. Substituir apaga os {n} itens e a configuração dos plugins deles. Para alternar atalhos e apps, use “Várias ações (Alternar)”.', { a: t(it.name), n }))) return;
-  draft = { label: b.label, labelPos: b.labelPos, color: b.color, action: act, alt: null, replaceCar: carIds(b) };   // nada é apagado antes de salvar
+  draft = { label: b.label, labelPos: b.labelPos, titleColor: b.titleColor, titleSize: b.titleSize, color: b.color, action: act, alt: null, replaceCar: carIds(b) };   // nada é apagado antes de salvar
   if (it.ready) { const r = await save(); drawPanel(); return msg(r.erro || t('Ação aplicada. A placa atualiza em instantes.'), r.erro ? 'bad' : 'ok'); }
   pending = true; drawGrid(); drawPanel(); msg(t('Preencha os campos e clique em Salvar.'), '');
 };
@@ -213,6 +213,7 @@ function carPanel() {
         <div class="step">
           ${a.type === 'plugin' ? '' : `<label>${t('Tipo do item')}</label><select id="car_type">${opts({ widget: 'Relógio / Clima', resources: 'Monitor de Recursos' }, a.type)}</select>`}
           <div class="titlerow" style="margin-top:12px"><label for="f_label">${t('Título:')}</label><input type="text" id="f_label" maxlength="30" value="${esc(draft.label || '')}" placeholder="${t('Título deste item (opcional)')}"><select id="f_pos" title="${t('Posição do título')}" aria-label="${t('Posição do título')}">${opts({ bottom: 'Embaixo', top: 'Em cima' }, draft.labelPos || 'bottom')}</select></div>
+          ${titleStyleRow()}
           <div class="msg" id="fit"></div>
           <div id="fields">${fields(a, 'action')}</div>
         </div>
@@ -243,6 +244,7 @@ function carPanel() {
   if ($('car_type')) $('car_type').onchange = () => { draft.action = $('car_type').value === 'widget' ? { type: 'widget', kind: 'clock' } : { type: 'resources', res: 'all' }; carFlush(); drawPanel(); };
   $('f_label').oninput = () => { draft.label = $('f_label').value; fitCheck(); }; fitCheck();
   $('f_pos').onchange = () => { draft.labelPos = $('f_pos').value === 'top' ? 'top' : undefined; };
+  bindTitleStyle();
   $('b_save').onclick = apply;
   $('b_test').onclick = async () => {
     const at = sel, r0 = await save(); if (r0.erro) return msg(r0.erro, 'bad');
