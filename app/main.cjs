@@ -43,9 +43,9 @@ const EN = {
   'Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.': 'It is probably the project\'s node/iniciar.sh. I can open its window, or you can close that one and open the app again.',
   'A porta {port} está em uso por outra conta deste computador (ou por outro programa).': 'Port {port} is in use by another account on this computer (or by another program).',
   'Outro programa usa a porta {port}…': 'Another program is using port {port}…', 'Outro programa também está usando a porta {port}.': 'Another program is also using port {port}.',
-  'O app continua funcionando, mas "localhost:{port}" no navegador pode abrir o outro programa. Use http://127.0.0.1:{port} ou mude a porta dele. No OBS, a porta padrão do servidor WebSocket é 4455.': 'The app keeps working, but "localhost:{port}" in a browser may open the other program. Use http://127.0.0.1:{port} or change its port. In OBS, the default WebSocket server port is 4455.',
+  'O app continua funcionando, mas "localhost:{port}" no navegador pode abrir o outro programa. Use http://127.0.0.1:{port} ou mude a porta dele. No OBS, pode ser um plugin de outro fabricante (MiraBox, Ulanzi) ou o servidor WebSocket fora da porta padrão, 4455.': 'The app keeps working, but "localhost:{port}" in a browser may open the other program. Use http://127.0.0.1:{port} or change its port. In OBS, it may be a plugin from another vendor (MiraBox, Ulanzi) or the WebSocket server not on its default port, 4455.',
   'Abrir no navegador': 'Open in browser', 'OK': 'OK', 'Tentar de novo': 'Try again',
-  'O app não consegue abrir assim. Feche o outro programa ou mude a porta dele e tente de novo. No OBS (Ferramentas > Configurações do servidor WebSocket), a porta padrão é 4455.': 'The app cannot start like this. Close the other program or change its port, then try again. In OBS (Tools > WebSocket Server Settings), the default port is 4455.',
+  'O app não consegue abrir assim. Feche o outro programa ou mude a porta dele e tente de novo. No OBS, pode ser um plugin de outro fabricante (MiraBox, Ulanzi) ou o servidor WebSocket fora da porta padrão, 4455.': 'The app cannot start like this. Close the other program or change its port, then try again. In OBS, it may be a plugin from another vendor (MiraBox, Ulanzi) or the WebSocket server not on its default port, 4455.',
   'O servidor não iniciou': 'The server did not start', 'Veja o log em:\n{log}': 'See the log at:\n{log}',
   'Iniciando…': 'Starting…', 'Servidor parado': 'Server stopped', 'Placa conectada ({ip})': 'Board connected ({ip})', 'Placa aguardando pareamento': 'Board waiting to pair', 'Aguardando a placa': 'Waiting for the board',
   'MiraBox N4 Pro conectado': 'MiraBox N4 Pro connected', 'MiraBox N4 Pro: procurando': 'MiraBox N4 Pro: searching', 'MiraBox N4 Pro: desligado': 'MiraBox N4 Pro: off',
@@ -185,7 +185,7 @@ function askQuit(c, resolve) { const term = () => { try { c.kill('SIGTERM'); } c
 // outro programa na mesma porta (só em ::1; o nosso escuta em IPv4): avisa uma vez e deixa o item no menu enquanto durar
 let portTaken = false, portWarned = false;
 async function warnPort() {
-  const r = await dialog.showMessageBox({ type: 'warning', buttons: [L('OK'), L('Abrir no navegador')], defaultId: 0, cancelId: 0, message: L('Outro programa também está usando a porta {port}.', { port: PORT }), detail: L('O app continua funcionando, mas "localhost:{port}" no navegador pode abrir o outro programa. Use http://127.0.0.1:{port} ou mude a porta dele. No OBS, a porta padrão do servidor WebSocket é 4455.', { port: PORT }) });
+  const r = await dialog.showMessageBox({ type: 'warning', buttons: [L('OK'), L('Abrir no navegador')], defaultId: 0, cancelId: 0, message: L('Outro programa também está usando a porta {port}.', { port: PORT }), detail: L('O app continua funcionando, mas "localhost:{port}" no navegador pode abrir o outro programa. Use http://127.0.0.1:{port} ou mude a porta dele. No OBS, pode ser um plugin de outro fabricante (MiraBox, Ulanzi) ou o servidor WebSocket fora da porta padrão, 4455.', { port: PORT }) });
   if (r.response === 1) void shell.openExternal(`http://127.0.0.1:${PORT}`);
 }
 async function checkPort() {
@@ -206,7 +206,7 @@ async function ensureServer() {
     }
     if (!existing && !(await answers('127.0.0.1', PORT))) break;   // porta livre
     // outro programa (ou o app de outra conta) já está com a porta: sem ela o nosso servidor não abre
-    const r = await dialog.showMessageBox({ type: 'warning', buttons: [L('Tentar de novo'), L('Sair')], defaultId: 0, cancelId: 1, message: L('A porta {port} está em uso por outra conta deste computador (ou por outro programa).', { port: PORT }), detail: L('O app não consegue abrir assim. Feche o outro programa ou mude a porta dele e tente de novo. No OBS (Ferramentas > Configurações do servidor WebSocket), a porta padrão é 4455.') });
+    const r = await dialog.showMessageBox({ type: 'warning', buttons: [L('Tentar de novo'), L('Sair')], defaultId: 0, cancelId: 1, message: L('A porta {port} está em uso por outra conta deste computador (ou por outro programa).', { port: PORT }), detail: L('O app não consegue abrir assim. Feche o outro programa ou mude a porta dele e tente de novo. No OBS, pode ser um plugin de outro fabricante (MiraBox, Ulanzi) ou o servidor WebSocket fora da porta padrão, 4455.') });
     if (r.response !== 0) return false;
   }
   startServer();

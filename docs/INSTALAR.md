@@ -41,7 +41,7 @@ O app avisa quando sai uma versão nova e atualiza **com um clique** (no menu do
 A atualização com um clique existe a partir da versão que a introduziu: para chegar nela, baixe uma vez pela página de Releases.
 
 ## Outro programa na mesma porta
-O app usa a porta **8765**. Se outro programa também a usar, `localhost:8765` no navegador pode abrir esse programa em vez do app (aparece, por exemplo, "Upgrade Required"). O app avisa e deixa um item no menu do ícone. Use `http://127.0.0.1:8765` ou mude a porta do outro programa. Caso comum: o servidor WebSocket do **OBS** (Ferramentas > Configurações do servidor WebSocket), cuja porta padrão é 4455. Se o outro programa abrir antes, o app não consegue iniciar: ele avisa e oferece **Tentar de novo** depois que a porta for liberada.
+O app usa a porta **8765**. Se outro programa também a usar, `localhost:8765` no navegador pode abrir esse programa em vez do app (aparece, por exemplo, "Upgrade Required"). O app avisa e deixa um item no menu do ícone. Use `http://127.0.0.1:8765` ou mude a porta do outro programa. Caso comum: o servidor WebSocket do **OBS** (Ferramentas > Configurações do servidor WebSocket), cuja porta padrão é 4455, ou um plugin do OBS de outro fabricante (os da MiraBox e da Ulanzi, instalados pelos programas deles); para o nosso plugin do OBS eles não são necessários. Se o outro programa abrir antes, o app não consegue iniciar: ele avisa e oferece **Tentar de novo** depois que a porta for liberada.
 
 ## MiraBox N4 Pro
 O suporte vem nos pacotes das Releases a partir da v1.4.0: instale como acima, **feche o programa oficial (Stream Dock)** e conecte o N4 pelo cabo; ele aparece sozinho na página de configuração. Não é preciso gravar firmware nem parear. Detalhes: [N4PRO.md](N4PRO.md).
