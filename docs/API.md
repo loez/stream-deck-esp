@@ -3,7 +3,7 @@
 Para automatizar o deck a partir de scripts ou de um assistente com suporte a MCP. Tudo roda **no próprio computador** e precisa do app aberto.
 
 ## Token
-Ao iniciar, o app cria o arquivo `api-token` na pasta de dados, legível só pelo seu usuário. A CLI e o servidor MCP o leem sozinhos (app instalado, ou `data/` do repositório). Para outra pasta use `DECK_DATA`; `DECK_TOKEN` passa o token direto e `DECK_PORT` muda a porta (8765). Para trocar o token, apague o arquivo e reinicie o app.
+Ao iniciar, o app cria o arquivo `api-key` na pasta de dados, legível só pelo seu usuário. A CLI e o servidor MCP o leem sozinhos (app instalado, ou `data/` do repositório). Para outra pasta use `DECK_DATA`; `DECK_TOKEN` passa o token direto e `DECK_PORT` muda a porta (8765). Para trocar o token, apague o arquivo e reinicie o app.
 
 ## O que dá para fazer
 Consultar aparelhos e páginas, mostrar uma página, tocar um botão já configurado e ligar, apagar ou ajustar o brilho da tela.

@@ -1,5 +1,5 @@
 // API local com token (/api/v1/...), para a CLI (cli.ts) e o servidor MCP (mcp.ts).
-// Só do próprio computador, só com o token de DATA/api-token (arquivo 0600) e sem Origin (não é para navegador).
+// Só do próprio computador, só com o token de DATA/api-key (arquivo 0600) e sem Origin (não é para navegador).
 // Não edita botões, não liga a permissão de comandos, não instala plugins, não devolve segredos e não toca em botões que executam comandos.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import { boardBlocked } from './lock.ts';
 import type { Button } from './config.ts';
 import type { Workspace, Workspaces } from './workspaces.ts';
 
-export const API_TOKEN_FILE = path.join(DATA, 'api-token');
+export const API_TOKEN_FILE = path.join(DATA, 'api-key');
 
 /** Lê (ou cria) o token. O arquivo fica legível só pelo usuário. */
 export function apiToken(file = API_TOKEN_FILE): string {

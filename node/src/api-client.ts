@@ -1,16 +1,16 @@
 // Cliente da API local com token (/api/v1), usado pela CLI (cli.ts) e pelo servidor MCP (mcp.ts). Sem dependências.
-// Onde está o token: DECK_TOKEN, ou o arquivo api-token em DECK_DATA; sem eles, a pasta de dados do app instalado e, por fim, <repositório>/data.
+// Onde está o token: DECK_TOKEN, ou o arquivo api-key em DECK_DATA; sem eles, a pasta de dados do app instalado e, por fim, <repositório>/data.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function tokenFiles(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home: string = os.homedir()): string[] {
-  if (env.DECK_DATA) return [path.join(path.resolve(env.DECK_DATA), 'api-token')];
+  if (env.DECK_DATA) return [path.join(path.resolve(env.DECK_DATA), 'api-key')];
   const app = 'Stream Deck ESP';
   const base = platform === 'darwin' ? path.join(home, 'Library', 'Application Support') : platform === 'win32' ? env.APPDATA || path.join(home, 'AppData', 'Roaming') : env.XDG_CONFIG_HOME || path.join(home, '.config');
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'data');
-  return [path.join(base, app, 'dados', 'api-token'), path.join(repo, 'api-token')];
+  return [path.join(base, app, 'dados', 'api-key'), path.join(repo, 'api-key')];
 }
 
 function token(): string {

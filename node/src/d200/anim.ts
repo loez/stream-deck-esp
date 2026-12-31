@@ -45,7 +45,8 @@ export async function animOf(store: Store, pid: number, slot: number, now: numbe
   if (!src || src.gif.frames.length < 2) return null;
   const sig = `${pid}:${slot}:${src.sig}`;
   if (old?.sig === sig) { old.cache.clear(); return old; }   // título, estado etc. podem ter mudado: redesenha os quadros
-  const { idx, delay } = pickFrames(src.gif.frames.map((f) => f.delay), { minDelay: ANIM_MS, maxFrames: ANIM_MAX_FRAMES, maxBytes: Infinity });
+  let { idx, delay } = pickFrames(src.gif.frames.map((f) => f.delay), { minDelay: ANIM_MS, maxFrames: ANIM_MAX_FRAMES, maxBytes: Infinity });
+  if (idx.length < 2) { idx = [0, Math.floor(src.gif.frames.length / 2)]; delay = [ANIM_MS, ANIM_MS]; }   // volta mais curta que um envio: alterna dois quadros
   return { sig, gif: src.gif, upload, idx, delay, frame: 0, next: now + delay[0]!, cache: new Map(), pid, slot };
 }
 

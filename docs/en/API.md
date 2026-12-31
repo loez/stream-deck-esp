@@ -3,7 +3,7 @@
 To automate the deck from scripts or from an assistant with MCP support. Everything runs **on your own computer** and needs the app open.
 
 ## Token
-On start the app creates the `api-token` file in the data folder, readable only by your user. The CLI and the MCP server read it by themselves (installed app, or the repository `data/`). Use `DECK_DATA` for another folder; `DECK_TOKEN` passes the token directly and `DECK_PORT` changes the port (8765). To rotate the token, delete the file and restart the app.
+On start the app creates the `api-key` file in the data folder, readable only by your user. The CLI and the MCP server read it by themselves (installed app, or the repository `data/`). Use `DECK_DATA` for another folder; `DECK_TOKEN` passes the token directly and `DECK_PORT` changes the port (8765). To rotate the token, delete the file and restart the app.
 
 ## What you can do
 Query devices and pages, show a page, press an already configured button, and turn the screen on/off or change its brightness.
