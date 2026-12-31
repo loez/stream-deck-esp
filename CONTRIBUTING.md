@@ -9,6 +9,17 @@ cd ../app && npm ci          # Electron app (optional)
 pip install platformio       # firmware
 ```
 
+## Branches (Git Flow)
+| Branch | Starts from | Merges into | Use |
+|---|---|---|---|
+| `main` | | | released versions only; tags `vX.Y.Z` |
+| `develop` | `main` | | next version; **open pull requests here** |
+| `feature/<name>` | `develop` | `develop` | new features and non-urgent fixes |
+| `release/X.Y.Z` | `develop` | `main` and `develop` | version bump and final fixes |
+| `hotfix/X.Y.Z` | `main` | `main` and `develop` | urgent fix to a released version |
+
+Merges are merge commits (`--no-ff`). / Abra pull requests para a `develop`; a `main` só recebe releases e hotfixes.
+
 ## Before opening a PR
 - `cd node && npm run typecheck && npm run test:ci` must pass. `npm test` (full suite) needs macOS.
 - Firmware changes: `pio run` must compile. Anything touching the board needs to be tested on hardware — say in the PR what you tested on which board.
