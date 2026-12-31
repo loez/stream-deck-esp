@@ -87,6 +87,9 @@ Detalhes e um roteiro de teste manual para o Windows: [docs/PLATAFORMAS.md](docs
 ## Segurança
 O servidor escuta em todas as interfaces para a placa alcançá-lo, mas a página de configuração aceita **só localhost**; a placa se autentica com um token obtido numa janela de pareamento de 90 s. Não exponha a porta 8765 fora da sua rede local. **Plugins executam código com as permissões do seu usuário**: instale só os de confiança. O modo autônomo guarda segredos de webhook/Home Assistant/MQTT em claro na flash da placa; nunca publique um dump da flash. Veja [SECURITY.md](SECURITY.md).
 
+## Privacidade: verificação de atualização
+O app pergunta ao GitHub se há uma release mais nova (ao abrir e a cada 6 horas). Não envia conta, chave nem identificador, nada é instalado sem o seu clique e dá para desligar no menu do ícone ou em Configurações ([detalhes](docs/INSTALAR.md#atualizações)).
+
 ## Créditos
 Quem fez: [CONTRIBUTORS.md](CONTRIBUTORS.md). Referências dos decks USB: [MiraBox N4 Pro](docs/N4PRO.md#referências) · [Ulanzi D200/D200H](docs/D200.md#referências).
 

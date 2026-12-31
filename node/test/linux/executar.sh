@@ -8,6 +8,7 @@ pactl load-module module-null-sink sink_name=micbase >/dev/null && pactl load-mo
 "${PYBIN:-python3}" test/linux/mpris_mock.py & sleep 2
 node test/linux-media.ts
 node test/linux-mic.ts
+node test/update.ts
 Xvfb :99 -screen 0 800x600x24 >/dev/null 2>&1 &
 XVFB=$!; trap 'kill $XVFB 2>/dev/null' EXIT; sleep 1
 DISPLAY=:99 timeout 120 node test/linux-open.ts

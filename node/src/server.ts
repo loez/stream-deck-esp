@@ -62,6 +62,7 @@ import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLock
 import { getSaver, setSaver, addSaverImage, saverImagePath, saverFrame, composeSaver, cut, saverPreview, exportSaver, importSaver, modesFor, SAVER_MAX_IMAGES } from './screensaver.ts';
 import type { SaverKind, Rect } from './screensaver.ts';
 import { commandsAllowed, allowCommands } from './command.ts';
+import { watchUpdates, updateState, requestUpdate } from './update.ts';
 import { iconIndex, iconSvg, renderIcon, HEX, ICON_ID } from './icones.ts';
 import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
 import { saveBackground, bgFiles, animUnders, BG_MAX_BYTES } from './background.ts';
@@ -159,6 +160,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
   const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
   const sweeps = new WeakMap<http.ServerResponse, () => void>();
+  watchUpdates();
   let clip: Clip | null = null;   // "copiar" botão/página (copy.ts): só na memória
   /** Fundos que um pedido deixou de citar (botão limpo, trocado, página apagada, backup importado...) e que ninguém mais usa, em nenhum perfil ou aparelho: apaga. */
   const bgSweeper = (): (() => void) => {
@@ -438,6 +440,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (p === '/n4.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.js')), 'text/javascript');
         if (p === '/bg.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'bg.js')), 'text/javascript');
         if (p === '/d200.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'd200.js')), 'text/javascript');
+        if (p === '/update.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'update.js')), 'text/javascript');
+        if (p === '/api/update') { if (!localOnly(req, res)) return; return send(res, 200, updateState()); }   // versão nova do app (só dentro do app)
         if (p === '/copy.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'copy.js')), 'text/javascript');
         if (p === '/car.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'car.js')), 'text/javascript');
         if (p === '/n4.css') return send(res, 200, fs.readFileSync(path.join(WEB, 'n4.css')), 'text/css');
@@ -586,6 +590,11 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!needType(req, res, /^application\/octet-stream/i)) return;
           let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
           try { return send(res, 200, { ok: true, name: await addSaverImage(saverKey(ws), body) }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
+        }
+        if (p === '/api/update') {   // verificar, instalar (só pelo clique) e ligar/desligar a verificação: repassado ao app
+          if (!needType(req, res, /^application\/json/i)) return;
+          let d: any; try { d = await readJson(req, 200); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          return requestUpdate(d) ? send(res, 200, { ok: true }) : send(res, 400, { erro: 'pedido inválido' });
         }
         if (p === '/api/commands') {   // liga/desliga "Executar comando". Só localhost e da nossa página (localOnly), e só JSON
           if (!needType(req, res, /^application\/json/i)) return;

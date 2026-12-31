@@ -28,6 +28,18 @@ O firewall pergunta uma vez pela rede privada: permita (a placa precisa).
 `tar xzf Stream-Deck-ESP-*-linux-*.tar.gz` e rode `Stream Deck ESP`. Dependências: ver `PLATAFORMAS.md`.
 Para abrir automaticamente no login (iniciando oculto na bandeja com `--hidden`), marque **Abrir ao iniciar o sistema** no menu da bandeja — isso grava `~/.config/autostart/stream-deck-esp.desktop` e atualiza o caminho sozinho se você mover a pasta do app.
 
+## Atualizações
+O app avisa quando sai uma versão nova e atualiza **com um clique** (no menu do ícone ou no aviso da página). Nada é instalado sem o clique.
+
+- **De onde vem:** a última Release pública do projeto no GitHub. O app consulta ao abrir e a cada 6 horas; sem internet, não diz nada. A consulta não leva chave, conta nem identificador seu (o GitHub vê o seu endereço IP, como em qualquer acesso).
+- **Desligar:** desmarque **Verificar atualizações automaticamente** no menu do ícone ou em Configurações > Placa e tela. **Verificar atualizações** continua funcionando quando você pedir.
+- **O que é conferido:** só vale o pacote do próprio repositório, por HTTPS, com o mesmo SHA-256 que o GitHub publica para o arquivo (sem isso o app não instala). No Mac, a assinatura do app baixado também é conferida.
+- **Como troca:** o pacote é preparado numa pasta temporária ao lado do app; o app fecha, a versão atual é guardada, a nova vai para o lugar e o app abre de novo. Se algo falhar, a versão anterior volta. Botões, perfis e ajustes ficam na pasta de dados e não são tocados.
+- **Quando só avisa** (e abre a página da versão): sem permissão de escrita na pasta do app, app rodando pelo código-fonte, pasta com arquivos que não são do app (no Windows e no Linux, deixe o app numa pasta só dele), app aberto direto do `.dmg`, ou Linux com o `chrome-sandbox` ajustado como root.
+- **macOS:** como os pacotes têm assinatura ad hoc, o sistema pode pedir de novo as permissões (Acessibilidade, Automação) depois de atualizar.
+
+A atualização com um clique existe a partir da versão que a introduziu: para chegar nela, baixe uma vez pela página de Releases.
+
 ## MiraBox N4 Pro
 O suporte vem nos pacotes das Releases a partir da v1.4.0: instale como acima, **feche o programa oficial (Stream Dock)** e conecte o N4 pelo cabo; ele aparece sozinho na página de configuração. Não é preciso gravar firmware nem parear. Detalhes: [N4PRO.md](N4PRO.md).
 

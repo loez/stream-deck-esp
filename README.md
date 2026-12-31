@@ -88,6 +88,9 @@ Every document is also available in Portuguese (the `docs/` root).
 ## Security model
 The server listens on all interfaces so the board can reach it, but the configuration page and settings accept **localhost only**; the board authenticates with a token obtained in a 90-second pairing window. Do not expose port 8765 outside your LAN. **Plugins run code with your user's permissions** — install only plugins you trust. Standalone mode stores webhook/Home Assistant/MQTT secrets in the board's flash in clear text; never publish a flash dump. See [SECURITY.md](SECURITY.md).
 
+## Privacy: update check
+The desktop app asks GitHub whether there is a newer release (at startup and every 6 hours). No account, key or identifier is sent, nothing is installed without your click, and you can turn it off in the tray menu or in Settings ([details](docs/en/INSTALL.md#updates)).
+
 ## Credits
 Who made it: [CONTRIBUTORS.md](CONTRIBUTORS.md). References for the USB decks: [MiraBox N4 Pro](docs/en/N4PRO.md#references) · [Ulanzi D200/D200H](docs/en/D200.md#references).
 

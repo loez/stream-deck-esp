@@ -9,6 +9,7 @@ const http = require('node:http');
 const os = require('node:os');
 const { watchLinuxLock } = require('./linux-lock.cjs');
 const { isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('./linux-autostart.cjs');
+const { createUpdater, originFor } = require('./update.cjs');
 
 const PORT = Number(process.env.DECK_PORT || 8765);
 const ORIGIN = `http://localhost:${PORT}`;
@@ -21,7 +22,7 @@ const REPO = path.resolve(__dirname, '..');   // raiz do repositório (só em de
 function dirs() {
   if (app.isPackaged) {
     const base = app.getPath('userData');
-    return { data: path.join(base, 'dados'), cache: path.join(base, 'cache'), plugins: path.join(base, 'plugins'), logs: app.getPath('logs') };
+    return { data: path.join(base, 'dados'), cache: path.join(base, 'cache'), plugins: path.join(base, 'plugins'), logs: process.env.DECK_LOGS || app.getPath('logs') };
   }
   return { data: path.join(REPO, 'data'), cache: path.join(REPO, 'data', 'cache'), plugins: path.join(REPO, 'node', 'plugins'), logs: path.join(os.tmpdir(), 'streamdeck-app-logs') };
 }
@@ -43,6 +44,15 @@ const EN = {
   '{d200} conectado': '{d200} connected', '{d200}: procurando': '{d200}: searching', '{d200}: desligado': '{d200}: off',
   '{d200}: feche o Ulanzi Studio': '{d200}: close Ulanzi Studio', '{d200}: USB indisponível': '{d200}: USB unavailable',
   'Abrir Stream Deck ESP': 'Open Stream Deck ESP', 'Parear placa ESP (90 s)': 'Pair ESP board (90 s)', 'Abrir ao ligar o Mac': 'Open when the Mac starts', 'Abrir ao iniciar o sistema': 'Open at system startup',
+  'Verificar atualizações': 'Check for updates', 'Verificar atualizações automaticamente': 'Check for updates automatically', 'Atualizar para a versão {v}': 'Update to version {v}', 'Versão {v} disponível (abrir a página)': 'Version {v} available (open the page)',
+  'Baixando a atualização… {p}%': 'Downloading the update… {p}%', 'Instalando a atualização…': 'Installing the update…', 'Atualizar agora': 'Update now', 'Abrir a página': 'Open the page', 'Depois': 'Later', 'Atualização': 'Update',
+  'Há uma versão nova: {v}.': 'A new version is available: {v}.', 'Você já está na versão mais recente ({v}).': 'You already have the latest version ({v}).', 'O app fecha, troca de versão e abre de novo. Seus botões e ajustes não mudam.': 'The app closes, switches versions and opens again. Your buttons and settings do not change.',
+  'Não consegui verificar agora. Confira a internet.': 'Could not check right now. Check your internet connection.', 'O download falhou. Confira a internet e tente de novo.': 'The download failed. Check your internet connection and try again.',
+  'O arquivo baixado não confere com o publicado. Nada foi alterado.': 'The downloaded file does not match the published one. Nothing was changed.', 'A assinatura do app baixado não confere. Nada foi alterado.': 'The signature of the downloaded app does not match. Nothing was changed.',
+  'Não consegui abrir o pacote baixado. Nada foi alterado.': 'Could not open the downloaded package. Nothing was changed.', 'Não há espaço ou permissão para preparar a atualização. Nada foi alterado.': 'Not enough space or permission to prepare the update. Nothing was changed.',
+  'Não consegui iniciar a instalação. Nada foi alterado.': 'Could not start the installation. Nothing was changed.', 'Não foi possível trocar os arquivos. A versão anterior continua instalada.': 'Could not replace the files. The previous version is still installed.', 'A atualização falhou. Nada foi alterado.': 'The update failed. Nothing was changed.',
+  'Rodando pelo código-fonte: atualize com git.': 'Running from source: update with git.', 'Sem permissão para escrever na pasta do app: baixe pela página.': 'No permission to write to the app folder: download it from the page.', 'Instalação fora do padrão: baixe pela página.': 'Non-standard installation: download it from the page.',
+  'Esta versão não tem como ser conferida: baixe pela página.': 'This version cannot be verified: download it from the page.', 'Ainda não há pacote para este sistema.': 'There is no package for this system yet.',
   'Mostrar a pasta de dados': 'Show the data folder', 'Mostrar o log do servidor': 'Show the server log', 'Sair do Stream Deck ESP': 'Quit Stream Deck ESP',
 };
 function lang() {
@@ -82,6 +92,58 @@ function startAdvertise() {
 }
 function stopAdvertise() { try { adv && adv.kill('SIGTERM'); } catch { /* já saiu */ } }
 
+// ---------- atualização (verificação e instalação com um clique: update.cjs) ----------
+const UPDATE_ERRORS = {
+  check: 'Não consegui verificar agora. Confira a internet.', network: 'O download falhou. Confira a internet e tente de novo.', hash: 'O arquivo baixado não confere com o publicado. Nada foi alterado.',
+  signature: 'A assinatura do app baixado não confere. Nada foi alterado.', package: 'Não consegui abrir o pacote baixado. Nada foi alterado.', extract: 'Não consegui abrir o pacote baixado. Nada foi alterado.',
+  disk: 'Não há espaço ou permissão para preparar a atualização. Nada foi alterado.', helper: 'Não consegui iniciar a instalação. Nada foi alterado.', swap: 'Não foi possível trocar os arquivos. A versão anterior continua instalada.', other: 'A atualização falhou. Nada foi alterado.',
+};
+const UPDATE_REASONS = { dev: 'Rodando pelo código-fonte: atualize com git.', readonly: 'Sem permissão para escrever na pasta do app: baixe pela página.', layout: 'Instalação fora do padrão: baixe pela página.', sandbox: 'Instalação fora do padrão: baixe pela página.', 'no-package': 'Ainda não há pacote para este sistema.' };
+let updater = null;
+function startUpdater() {
+  const origin = originFor({ packaged: app.isPackaged, appDir: __dirname, env: process.env });
+  if (origin.test) log(`[atualização] origem de TESTE: ${origin.api}`);
+  updater = createUpdater({
+    packaged: app.isPackaged, current: app.getVersion(), platform: process.platform, arch: process.arch, execPath: process.execPath, origin, log,
+    settingsFile: path.join(DATA, 'update.json'), resultFile: path.join(DATA, 'update-result.json'), keep: [DATA, D.cache, D.plugins, D.logs], quit: () => app.quit(),
+    relaunchArgs: () => [...process.argv.slice(1).filter((a) => a.startsWith('--user-data-dir=')), ...(win && !win.isDestroyed() ? [] : ['--hidden'])],
+    onChange: () => { sendUpdateState(); if (tray) { const s = updater?.state; const sig = s ? `${s.phase}|${s.latest}|${s.auto}|${Math.floor(s.percent / 10)}` : ''; if (sig !== updateSig) { updateSig = sig; tray.setContextMenu(buildMenu()); } } },
+  });
+  updater.start();
+}
+let updateSig = '';
+function sendUpdateState() { if (updater && child?.connected) child.send({ update: updater.state }, () => {}); }
+/** Pedidos da página (chegam pelo servidor, só de localhost): o clique em "Atualizar" é o único caminho para instalar, além do menu. */
+function updateRequest(m) {
+  if (!updater) return;
+  if (m.action === 'check') void updater.check(true);
+  else if (m.action === 'install') void updater.install();
+  else if (m.action === 'auto') updater.setAuto(m.value === true);
+  sendUpdateState();
+}
+async function installFromMenu() {
+  if (await updater.install()) return;
+  const e = updater.state.error; if (e) dialog.showErrorBox(L('Atualização'), L(UPDATE_ERRORS[e] ?? UPDATE_ERRORS.other));
+}
+async function checkFromMenu() {
+  const s = await updater.check(true);
+  if (s.error === 'check') { dialog.showErrorBox(L('Atualização'), L(UPDATE_ERRORS.check)); return; }
+  if (s.phase !== 'available') { await dialog.showMessageBox({ type: 'info', message: L('Você já está na versão mais recente ({v}).', { v: s.current }) }); return; }
+  const r = await dialog.showMessageBox({ type: 'question', buttons: [s.canInstall ? L('Atualizar agora') : L('Abrir a página'), L('Depois')], defaultId: 0, cancelId: 1, message: L('Há uma versão nova: {v}.', { v: s.latest }),
+    detail: s.canInstall ? L('O app fecha, troca de versão e abre de novo. Seus botões e ajustes não mudam.') : L(UPDATE_REASONS[s.reason] ?? 'Esta versão não tem como ser conferida: baixe pela página.') });
+  if (r.response !== 0) return;
+  if (s.canInstall) await installFromMenu(); else void shell.openExternal(s.page);
+}
+function updateMenu() {
+  const s = updater?.state; if (!s) return [];
+  const item = s.phase === 'downloading' ? { label: L('Baixando a atualização… {p}%', { p: s.percent }), enabled: false }
+    : ['preparing', 'installing'].includes(s.phase) ? { label: L('Instalando a atualização…'), enabled: false }
+    : s.phase === 'available' && s.canInstall ? { label: L('Atualizar para a versão {v}', { v: s.latest }), click: () => { void installFromMenu(); } }
+    : s.phase === 'available' ? { label: L('Versão {v} disponível (abrir a página)', { v: s.latest }), click: () => { void shell.openExternal(s.page); } }
+    : { label: L('Verificar atualizações'), enabled: s.phase !== 'checking', click: () => { void checkFromMenu(); } };
+  return [item, { label: L('Verificar atualizações automaticamente'), type: 'checkbox', checked: s.auto, click: (m) => updater.setAuto(m.checked) }, { type: 'separator' }];
+}
+
 // ---------- servidor ----------
 let child = null, quitting = false, restarts = [], usingExternal = false, locked = false;
 const get = (p, ms = 1500) => new Promise((resolve) => {
@@ -95,6 +157,7 @@ function startServer() {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
   child = spawn(process.execPath, [SERVER_MAIN], { env, cwd: path.join(__dirname, 'server'), stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });   // ipc: aviso de dormir/acordar
   log(`servidor iniciado (pid ${child.pid})`);
+  child.on('message', (m) => { if (m?.update) updateRequest(m.update); });
   setTimeout(() => { if (locked && child?.connected) child.send({ power: 'lock-screen' }, () => {}); }, 3000);   // reiniciou com a tela bloqueada: o servidor precisa saber
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => logWrite(d));
   child.on('exit', (code, sig) => {
@@ -174,6 +237,7 @@ function buildMenu() {
     { label: L('Mostrar a pasta de dados'), click: () => shell.openPath(DATA) },
     { label: L('Mostrar o log do servidor'), click: () => shell.showItemInFolder(LOG) },
     { type: 'separator' },
+    ...updateMenu(),
     { label: L('Sair do Stream Deck ESP'), accelerator: 'CommandOrControl+Q', click: () => app.quit() },
   ]);
 }
@@ -200,7 +264,7 @@ else {
   app.on('second-instance', (_e, argv) => { if (!Array.isArray(argv) || !argv.includes('--hidden')) openWindow(); });
   app.on('activate', () => openWindow());                      // clique no ícone do Dock
   app.on('window-all-closed', () => { /* continua na barra de menu */ });
-  app.on('before-quit', (e) => { if (quitting) return; quitting = true; stopAdvertise(); stopLockWatch(); if (child) { e.preventDefault(); stopServer().then(() => app.quit()); } });
+  app.on('before-quit', (e) => { if (quitting) return; quitting = true; updater?.stop(); stopAdvertise(); stopLockWatch(); if (child) { e.preventDefault(); stopServer().then(() => app.quit()); } });
 
   app.whenReady().then(async () => {
     if (process.platform === 'linux' && app.isPackaged) syncLinuxAutostart({ execPath: process.execPath, iconPath: path.join(__dirname, 'build', 'icon.png') });
@@ -212,6 +276,7 @@ else {
     stopLockWatch = watchLinuxLock(sendPower, log);
     if (!(await ensureServer())) { app.quit(); return; }
     if (!usingExternal) startAdvertise();
+    startUpdater();
     await refreshStatus(); setInterval(refreshStatus, 5000);
     const startHidden = process.argv.includes('--hidden');
     const hidden = startHidden || (app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin);   // aberto no login ou com --hidden: fica só na barra de menu
