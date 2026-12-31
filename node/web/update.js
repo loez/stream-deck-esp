@@ -1,6 +1,6 @@
 // ---------- atualização do app: aviso na página e bloco em Configurações (só quando a página é servida pelo app) ----------
 // Instalar só acontece pelo clique em "Atualizar". Nenhum texto vindo da internet entra aqui: só o número da versão, já validado pelo app.
-let upd = null, updSig = '', updLater = '';
+let upd = null, updSig = '', updLater = '', updSeen = false;   // updSeen: a falha da troca já foi lida
 const UPD_ERRORS = () => ({
   check: t('Não consegui verificar agora. Confira a internet.'), network: t('O download falhou. Confira a internet e tente de novo.'), hash: t('O arquivo baixado não confere com o publicado. Nada foi alterado.'),
   signature: t('A assinatura do app baixado não confere. Nada foi alterado.'), package: t('Não consegui abrir o pacote baixado. Nada foi alterado.'), extract: t('Não consegui abrir o pacote baixado. Nada foi alterado.'),
@@ -24,12 +24,13 @@ function updBind(id) {
 }
 function updNote() {
   const el = $('updnote'); if (!el) return;
-  const failed = upd?.phase === 'error' && upd.error === 'swap';
+  if (updBusy()) updSeen = false;
+  const failed = upd?.error === 'swap' && !updBusy() && !updSeen;   // depois de reabrir, a verificação automática volta para 'available' com o erro junto
   const show = upd?.supported && (updBusy() || failed || (upd.phase === 'available' && updLater !== upd.latest));
   el.hidden = !show; el.style.display = show ? 'flex' : 'none'; if (!show) return;
   el.innerHTML = failed ? `<span>${UPD_ERRORS().swap}</span> <button type="button" id="upd_later">${t('Entendi')}</button>` : updOffer('upd') + (updBusy() ? '' : ` <button type="button" id="upd_later">${t('Depois')}</button>`);
   updBind('upd');
-  const later = $('upd_later'); if (later) later.onclick = () => { updLater = upd.latest; if (failed) upd.error = null, upd.phase = 'idle'; updNote(); };
+  const later = $('upd_later'); if (later) later.onclick = () => { updLater = upd.latest; if (failed) updSeen = true; updNote(); };
 }
 function updBox() {
   const box = $('set_update'); if (!box) return;
