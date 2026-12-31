@@ -197,8 +197,8 @@ Cada botão pode ter **cor** e **tamanho** de título próprios (Pequeno, Normal
 | | ESP | N4 | D200 |
 |---|---|---|---|
 | Formato enviado | RGB565 (deflate) | JPEG até 9000 bytes; PNG com transparência até 28000 | PNG (ou JPEG se grande), em ZIP |
-| GIF no botão | anima | anima | **mostra parado** |
-| Limites de animação | 8 botões por página, 32 quadros, 480 KB por botão, 3 MB por página, atraso mínimo 70 ms (sobe conforme a área: S3 1,0 Mpx/s, P4 6,0 Mpx/s) | 64 quadros, atraso mínimo 100 ms, até 3 quadros por volta de 90 ms (~30 quadros/s somando as telas) | não se aplica |
+| GIF no botão | anima | anima | anima, com limites (até 4 teclas) |
+| Limites de animação | 8 botões por página, 32 quadros, 480 KB por botão, 3 MB por página, atraso mínimo 70 ms (sobe conforme a área: S3 1,0 Mpx/s, P4 6,0 Mpx/s) | 64 quadros, atraso mínimo 100 ms, até 3 quadros por volta de 90 ms (~30 quadros/s somando as telas) | 4 teclas, 20 quadros, atraso mínimo 250 ms, ~14 KB por quadro; para no toque, bloqueio e repouso |
 | Fundo de página | imagem parada dentro dos botões (GIF/vídeo: 1º quadro) | imagem, GIF ou vídeo (até 20 s, ~12 quadros/s) | não tem |
 
 - **GIF enviado:** até 10 MB, 2048x2048, 600 quadros e 100 milhões de pixels somando os quadros. Vídeo de fundo: arquivo até 100 MB.

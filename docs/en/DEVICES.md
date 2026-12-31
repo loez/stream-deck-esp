@@ -197,8 +197,8 @@ Each button can have its own title **color** and **size** (Small, Normal, Large,
 | | ESP | N4 | D200 |
 |---|---|---|---|
 | Format sent | RGB565 (deflate) | JPEG up to 9000 bytes; PNG with transparency up to 28000 | PNG (or JPEG if large), in a ZIP |
-| GIF on a button | animates | animates | **shown still** |
-| Animation limits | 8 buttons per page, 32 frames, 480 KB per button, 3 MB per page, minimum delay 70 ms (raised according to area: S3 1.0 Mpx/s, P4 6.0 Mpx/s) | 64 frames, minimum delay 100 ms, up to 3 frames per 90 ms tick (~30 frames/s across all screens) | not applicable |
+| GIF on a button | animates | animates | animates, with limits (up to 4 keys) |
+| Animation limits | 8 buttons per page, 32 frames, 480 KB per button, 3 MB per page, minimum delay 70 ms (raised according to area: S3 1.0 Mpx/s, P4 6.0 Mpx/s) | 64 frames, minimum delay 100 ms, up to 3 frames per 90 ms tick (~30 frames/s across all screens) | 4 keys, 20 frames, minimum delay 250 ms, ~14 KB per frame; pauses on press, lock and sleep |
 | Page background | still image inside the buttons (GIF/video: first frame) | image, GIF or video (up to 20 s, ~12 frames/s) | none |
 
 - **Uploaded GIF:** up to 10 MB, 2048x2048, 600 frames and 100 million pixels over all frames. Background video: file up to 100 MB.
