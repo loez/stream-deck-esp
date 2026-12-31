@@ -32,6 +32,8 @@ export async function fakeHost(name: string, o: { env?: Record<string, string>; 
     ui(id: string, payload: object) { host.send({ type: 'message', ...buttons.get(id), payload }); },
     clear() { got.length = 0; },
     face: (id: string) => svgOf(got.filter((m) => m.type === 'button.set' && m.id === id).at(-1)),
+    /** Arquivo de imagem (relativo ao plugin) e texto do botão: "resources/x.png|texto". Arquivo que não existe vira "AUSENTE". */
+    shown: (id: string) => { const m = got.filter((x) => x.type === 'button.set' && x.id === id).at(-1), f = m?.image?.file; return `${f ? (fs.existsSync(path.join(dir, f)) || fs.existsSync(path.join(src, f)) ? f : 'AUSENTE') : ''}|${m?.text ?? ''}`; },
     stop() { child.kill(); wss.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); },
   };
   wss.on('connection', (ws) => { sock = ws; ws.on('message', (raw) => {

@@ -1,7 +1,7 @@
 {
   "id": "com.smartlife.ulanzistudio.accontrol",
   "name": "Casa Inteligente (Tuya)",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "Luiz Mello",
   "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -11,7 +11,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.power",
       "name": "Ar: liga/desliga",
       "tooltip": "Liga ou desliga o ar-condicionado",
-      "icon": "resources/power.svg",
+      "icon": "resources/keys/power-off.png",
       "controllers": [
         "Keypad"
       ],
@@ -19,7 +19,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/power.svg"
+          "image": "resources/keys/power-off.png"
         }
       ]
     },
@@ -27,7 +27,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.tempup",
       "name": "Ar: temperatura +1",
       "tooltip": "Aumenta 1 °C",
-      "icon": "resources/tempup.svg",
+      "icon": "resources/keys/tempup.png",
       "controllers": [
         "Keypad"
       ],
@@ -35,7 +35,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/tempup.svg"
+          "image": "resources/keys/tempup.png"
         }
       ]
     },
@@ -43,7 +43,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.tempdown",
       "name": "Ar: temperatura -1",
       "tooltip": "Diminui 1 °C",
-      "icon": "resources/tempdown.svg",
+      "icon": "resources/keys/tempdown.png",
       "controllers": [
         "Keypad"
       ],
@@ -51,7 +51,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/tempdown.svg"
+          "image": "resources/keys/tempdown.png"
         }
       ]
     },
@@ -59,7 +59,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.tempdial",
       "name": "Ar: knob de temperatura",
       "tooltip": "Girar muda a temperatura; apertar liga/desliga",
-      "icon": "resources/tempdial.svg",
+      "icon": "resources/keys/tempdial.png",
       "controllers": [
         "Encoder",
         "Keypad"
@@ -68,7 +68,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/tempdial.svg"
+          "image": "resources/keys/tempdial.png"
         }
       ]
     },
@@ -76,7 +76,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.preset",
       "name": "Ar: preset",
       "tooltip": "Liga com temperatura, modo, vento e oscilação escolhidos",
-      "icon": "resources/preset.svg",
+      "icon": "resources/keys/preset.png",
       "controllers": [
         "Keypad"
       ],
@@ -84,7 +84,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/preset.svg"
+          "image": "resources/keys/preset.png"
         }
       ]
     },
@@ -92,7 +92,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.currenttemp",
       "name": "Ar: temperatura atual",
       "tooltip": "Mostra a temperatura ajustada; tocar relê",
-      "icon": "resources/currenttemp.svg",
+      "icon": "resources/keys/currenttemp-on.png",
       "controllers": [
         "Keypad"
       ],
@@ -100,7 +100,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/currenttemp.svg"
+          "image": "resources/keys/currenttemp-on.png"
         }
       ]
     },
@@ -108,7 +108,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.mode",
       "name": "Ar: modo",
       "tooltip": "Alterna frio, quente, vento, seco e auto",
-      "icon": "resources/mode.svg",
+      "icon": "resources/keys/mode-cold.png",
       "controllers": [
         "Keypad"
       ],
@@ -116,7 +116,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/mode.svg"
+          "image": "resources/keys/mode-cold.png"
         }
       ]
     },
@@ -124,7 +124,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.fanspeed",
       "name": "Ar: velocidade do vento",
       "tooltip": "Alterna a velocidade; no knob, gire",
-      "icon": "resources/fanspeed.svg",
+      "icon": "resources/keys/fan-auto.png",
       "controllers": [
         "Keypad",
         "Encoder"
@@ -133,7 +133,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/fanspeed.svg"
+          "image": "resources/keys/fan-auto.png"
         }
       ]
     },
@@ -141,7 +141,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.swing",
       "name": "Ar: oscilação",
       "tooltip": "Liga/desliga a oscilação (não existe em controle IR)",
-      "icon": "resources/swing.svg",
+      "icon": "resources/keys/swing-on.png",
       "controllers": [
         "Keypad"
       ],
@@ -149,7 +149,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/swing.svg"
+          "image": "resources/keys/swing-on.png"
         }
       ]
     },
@@ -157,7 +157,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.plugpower",
       "name": "Tomada: liga/desliga",
       "tooltip": "Liga/desliga e mostra o consumo, se a tomada informar",
-      "icon": "resources/plugpower.svg",
+      "icon": "resources/keys/plugpower-on.png",
       "controllers": [
         "Keypad"
       ],
@@ -165,7 +165,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/plugpower.svg"
+          "image": "resources/keys/plugpower-on.png"
         }
       ]
     },
@@ -173,7 +173,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.plugtimer",
       "name": "Tomada: timer",
       "tooltip": "Liga e agenda o desligamento; de novo cancela",
-      "icon": "resources/plugtimer.svg",
+      "icon": "resources/keys/plugtimer-on.png",
       "controllers": [
         "Keypad"
       ],
@@ -181,7 +181,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/plugtimer.svg"
+          "image": "resources/keys/plugtimer-on.png"
         }
       ]
     },
@@ -189,7 +189,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.irpower",
       "name": "TV (IR): liga/desliga",
       "tooltip": "Envia a tecla Power pelo controle IR",
-      "icon": "resources/irpower.svg",
+      "icon": "resources/keys/irpower.png",
       "controllers": [
         "Keypad"
       ],
@@ -197,7 +197,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/irpower.svg"
+          "image": "resources/keys/irpower.png"
         }
       ]
     },
@@ -205,7 +205,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.irvolume",
       "name": "TV (IR): volume",
       "tooltip": "Girar muda o volume; apertar é Mudo",
-      "icon": "resources/irvolume.svg",
+      "icon": "resources/keys/irvolume.png",
       "controllers": [
         "Keypad",
         "Encoder"
@@ -214,7 +214,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/irvolume.svg"
+          "image": "resources/keys/irvolume.png"
         }
       ]
     },
@@ -222,7 +222,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.irchannel",
       "name": "TV (IR): canal",
       "tooltip": "Girar troca de canal; apertar vai ao favorito",
-      "icon": "resources/irchannel.svg",
+      "icon": "resources/keys/irchannel.png",
       "controllers": [
         "Keypad",
         "Encoder"
@@ -231,7 +231,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/irchannel.svg"
+          "image": "resources/keys/irchannel.png"
         }
       ]
     },
@@ -239,7 +239,7 @@
       "id": "com.smartlife.ulanzistudio.accontrol.irkey",
       "name": "TV (IR): tecla do controle",
       "tooltip": "Qualquer tecla do controle IR",
-      "icon": "resources/irkey.svg",
+      "icon": "resources/keys/irkey.png",
       "controllers": [
         "Keypad"
       ],
@@ -247,7 +247,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/irkey.svg"
+          "image": "resources/keys/irkey.png"
         }
       ]
     }

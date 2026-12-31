@@ -3,7 +3,6 @@
 // SDK do projeto (deck-plugin.mjs, protocolo v2). Sem dependências.
 import { Plugin } from './deck-plugin.mjs';
 import { Manager } from './manager.mjs';
-import { icon, COLORS } from './icons.mjs';
 
 const plugin = new Plugin();
 const EN = plugin.language.startsWith('en');
@@ -23,20 +22,20 @@ const ready = plugin.ready.then(() => plugin.getGlobal()).then((config) => {
   });
 });
 
+/** [imagem em resources/keys (null = o ícone da ação), texto]. */
 function face(b) {
   const a = short(b), s = manager.snapshot();
-  if (!s.host || !s.paired) return ['projector', COLORS.warn, T('PAREAR', 'PAIR'), T('Parear\nprojetor', 'Pair\nprojector')];
-  const color = s.connected ? COLORS.fg : COLORS.off;
-  if (a === 'jmgopower') return s.connected && s.power ? ['power', COLORS.on, 'ON', T('LIGADO', 'ON')] : ['power', COLORS.off, 'OFF', s.connected ? T('DESLIGADO', 'OFF') : 'OFFLINE'];
-  if (a === 'jmgovolup') return ['volup', color, 'VOL +', 'VOL +'];
-  if (a === 'jmgovoldown') return ['voldown', color, 'VOL -', 'VOL -'];
-  if (!s.connected) return ['volume', COLORS.off, '--', 'OFFLINE'];
-  return s.muted ? ['mute', COLORS.warn, T('MUDO', 'MUTE'), T('MUDO', 'MUTE')] : ['volume', COLORS.fg, s.volume === null ? '--' : String(s.volume), String(s.volume ?? '--')];
+  if (!s.host || !s.paired) return [null, T('Parear\nprojetor', 'Pair\nprojector')];
+  if (a === 'jmgopower') return s.connected && s.power ? ['power-on', T('LIGADO', 'ON')] : ['power-off', s.connected ? T('DESLIGADO', 'OFF') : 'OFFLINE'];
+  if (a === 'jmgovolup') return ['volup', 'VOL +'];
+  if (a === 'jmgovoldown') return ['voldown', 'VOL -'];
+  if (!s.connected) return ['volume', 'OFFLINE'];
+  return s.muted ? ['mute', T('MUDO', 'MUTE')] : ['volume', String(s.volume ?? '--')];
 }
 function draw(b) {
-  const [glyph, color, value, text] = face(b);
+  const [file, text] = face(b);
   const title = b.settings.jmgoTitle ? `${b.settings.jmgoTitle}\n` : '';
-  b.set({ image: icon(glyph, color, value), text: `${title}${text}` });
+  b.set({ imageFile: file ? `resources/keys/${file}.png` : null, text: `${title}${text}` });
 }
 
 const offline = () => T('Projetor fora da rede; tentando reconectar', 'Projector unreachable; reconnecting');

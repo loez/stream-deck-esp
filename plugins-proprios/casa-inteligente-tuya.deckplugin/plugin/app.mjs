@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import { Plugin } from './deck-plugin.mjs';
 import { TuyaClient, TuyaError, safeEndpoint, scrub } from './tuya.mjs';
 import * as D from './devices.mjs';
-import { icon, COLORS } from './icons.mjs';
 
 const plugin = new Plugin();
 const EN = plugin.language.startsWith('en');
@@ -65,7 +64,6 @@ const buttonsOf = (deviceId) => plugin.list().filter((b) => deviceOf(b) === devi
 // ---------- desenho ----------
 const MODE_LABEL = { cold: T('FRIO', 'COOL'), hot: T('QUENTE', 'HEAT'), wind: T('VENTO', 'FAN'), wet: T('SECO', 'DRY'), auto: 'AUTO' };
 const SPEED_LABEL = { auto: 'AUTO', low: T('BAIXA', 'LOW'), middle: T('MÉDIA', 'MID'), high: T('ALTA', 'HIGH') };
-const MODE_COLOR = { cold: COLORS.cold, hot: COLORS.hot, wind: COLORS.wind, wet: COLORS.wet, auto: COLORS.auto };
 
 function keyLabel(irKey, channel) {
   const fixed = { switch: 'POWER', 'volume:1': 'VOL +', 'volume:-1': 'VOL -', 'channel:1': T('CANAL +', 'CH +'), 'channel:-1': T('CANAL -', 'CH -'), 'direction:up': T('CIMA', 'UP'), 'direction:down': T('BAIXO', 'DOWN'), 'direction:left': T('ESQ', 'LEFT'), 'direction:right': T('DIR', 'RIGHT') };
@@ -74,45 +72,52 @@ function keyLabel(irKey, channel) {
   return fixed[irKey] || String(irKey).replace(/^option:/, '').toUpperCase();
 }
 
-/** O que o botão mostra: [desenho, cor, valor grande, linha de texto opcional]. */
+/** O que o botão mostra: [imagem em resources/keys, valor, linha de texto opcional]. */
 function face(b) {
   const a = short(b), id = deviceOf(b), s = b.settings;
-  if (!tuya.configured) return ['setup', COLORS.warn, 'TUYA', T('Configurar\nTuya', 'Set up\nTuya')];
-  if (!id) return ['setup', COLORS.warn, T('ESCOLHA', 'PICK'), T('Selecionar\naparelho', 'Select\ndevice')];
+  // sem configurar, sem aparelho ou com erro: o ícone da própria ação
+  if (!tuya.configured) return [null, 'TUYA', T('Configurar\nTuya', 'Set up\nTuya')];
+  if (!id) return [null, T('ESCOLHA', 'PICK'), T('Selecionar\naparelho', 'Select\ndevice')];
   const st = state(id);
-  if (st.error) return ['setup', COLORS.error, st.error, T('Erro', 'Error')];
+  if (st.error) return [null, st.error, `${T('Erro', 'Error')}\n${st.error}`];
   if (D.IR_ACTIONS.has(a)) {
-    if (a === 'irpower') return ['power', COLORS.fg, 'TV'];
-    if (a === 'irvolume') return ['volume', COLORS.fg, 'VOL'];
-    if (a === 'irchannel') return ['channel', COLORS.fg, s.irChannelNumber ? String(s.irChannelNumber) : T('CANAL', 'CH')];
-    const dir = /^direction:(up|down|left|right)$/.exec(s.irKey || '')?.[1];
-    return [dir || (s.irKey === 'switch' ? 'power' : 'key'), COLORS.fg, keyLabel(s.irKey, s.irChannelNumber)];
+    if (a === 'irpower') return [a, 'TV'];
+    if (a === 'irvolume') return [a, 'VOL'];
+    if (a === 'irchannel') return [a, s.irChannelNumber ? String(s.irChannelNumber) : T('CANAL', 'CH')];
+    return [a, keyLabel(s.irKey, s.irChannelNumber)];
   }
   const temp = st.known ? `${st.temperature}°` : '--';
-  const onColor = st.power ? COLORS.on : COLORS.off;
+  const onOff = st.power ? 'on' : 'off';
+  const acText = !st.known ? '--' : st.power ? temp : 'OFF';
   switch (a) {
-    case 'power': return ['power', onColor, !st.known ? '--' : st.power ? temp : 'OFF'];
-    case 'tempup': return ['tempup', COLORS.hot, temp];
-    case 'tempdown': return ['tempdown', COLORS.cold, temp];
-    case 'tempdial': return ['dial', onColor, !st.known ? '--' : st.power ? temp : 'OFF'];
-    case 'preset': return ['preset', COLORS.warn, `${Number(s.targetTemp) || 22}°`];
-    case 'currenttemp': return ['temp', onColor, !st.known ? '--' : st.power ? temp : 'OFF'];
-    case 'mode': { const m = D.normalMode(st.mode); return [D.MODES.includes(m) ? m : 'auto', MODE_COLOR[m] || COLORS.fg, st.known ? (MODE_LABEL[m] || m.toUpperCase()) : '--']; }
-    case 'fanspeed': { const v = D.normalSpeed(st.fanSpeed); return ['fan', COLORS.wind, st.known ? (SPEED_LABEL[v] || v.toUpperCase()) : '--']; }
-    case 'swing': return ['swing', st.swing ? COLORS.on : COLORS.off, st.known ? (st.swing ? 'ON' : 'OFF') : '--'];
-    case 'plugpower': return ['plug', onColor, !st.known ? '--' : st.power ? (D.formatWatts(st.watts) || 'ON') : 'OFF'];
+    case 'power': return [`power-${onOff}`, acText];
+    case 'tempup': case 'tempdown': return [a, temp];
+    case 'tempdial': return [a, acText];
+    case 'preset': return [a, `${Number(s.targetTemp) || 22}°`];
+    case 'currenttemp': {
+      if (!st.known) return ['currenttemp-off', '--'];
+      // a temperatura já vem desenhada na imagem (16 a 30 °C): o texto leva só o nome do aparelho
+      const t = Math.round(st.temperature);
+      if (!st.power) return ['temp-off', ''];
+      return t >= 16 && t <= 30 ? [`temp-${t}`, ''] : ['currenttemp-on', temp];
+    }
+    case 'mode': { const m = D.normalMode(st.mode); return [`mode-${D.MODES.includes(m) ? m : 'auto'}`, st.known ? (MODE_LABEL[m] || m.toUpperCase()) : '--']; }
+    case 'fanspeed': { const v = D.normalSpeed(st.fanSpeed); return [`fan-${['low', 'mid', 'high'].includes(v) ? v : 'auto'}`, st.known ? (SPEED_LABEL[v] || v.toUpperCase()) : '--']; }
+    case 'swing': return [`swing-${st.swing ? 'on' : 'off'}`, st.known ? (st.swing ? 'ON' : 'OFF') : '--'];
+    case 'plugpower': return [`plugpower-${onOff}`, !st.known ? '--' : st.power ? (D.formatWatts(st.watts) || 'ON') : 'OFF'];
     case 'plugtimer': {
       const left = st.countdownEndsAt - Date.now();
-      return ['timer', left > 0 ? COLORS.on : COLORS.fg, left > 0 ? `${Math.ceil(left / 60000)}min` : `${D.timerMinutes(s)}m`];
+      return [`plugtimer-${left > 0 ? 'on' : 'off'}`, left > 0 ? `${Math.ceil(left / 60000)}min` : `${D.timerMinutes(s)}m`];
     }
-    default: return ['setup', COLORS.fg, ''];
+    default: return [null, ''];
   }
 }
 
 function draw(b) {
-  const [glyph, color, value, text] = face(b);
+  const [file, value, text] = face(b);
   const name = b.settings.deviceName ? `${b.settings.deviceName}\n` : '';
-  b.set({ image: icon(glyph, color, value), text: text ?? `${name}${value}` });
+  // sem imagem própria, a chave fica de fora para o ícone do plugin.json valer
+  b.set({ ...(file ? { imageFile: `resources/keys/${file}.png` } : { imageFile: null }), text: text ?? `${name}${value}`.trim() });
 }
 const drawDevice = (id) => buttonsOf(id).forEach(draw);
 const drawAll = () => plugin.list().forEach(draw);

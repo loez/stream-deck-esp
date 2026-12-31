@@ -1,7 +1,7 @@
 {
   "id": "io.github.loez.androidtv",
   "name": "Projetor JMGO (Android TV)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Luiz Mello",
   "description": "Liga/desliga, volume e mudo de projetor JMGO (Android TV) pela rede local. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -11,7 +11,7 @@
       "id": "io.github.loez.androidtv.jmgopower",
       "name": "Projetor: liga/desliga",
       "tooltip": "Desliga ou liga (Wake-on-LAN quando fora da rede)",
-      "icon": "resources/jmgopower.svg",
+      "icon": "resources/keys/power-on.png",
       "controllers": [
         "Keypad"
       ],
@@ -19,7 +19,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/jmgopower.svg"
+          "image": "resources/keys/power-on.png"
         }
       ]
     },
@@ -27,7 +27,7 @@
       "id": "io.github.loez.androidtv.jmgovolup",
       "name": "Projetor: volume +",
       "tooltip": "Aumenta o volume",
-      "icon": "resources/jmgovolup.svg",
+      "icon": "resources/keys/volup.png",
       "controllers": [
         "Keypad"
       ],
@@ -35,7 +35,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/jmgovolup.svg"
+          "image": "resources/keys/volup.png"
         }
       ]
     },
@@ -43,7 +43,7 @@
       "id": "io.github.loez.androidtv.jmgovoldown",
       "name": "Projetor: volume -",
       "tooltip": "Diminui o volume",
-      "icon": "resources/jmgovoldown.svg",
+      "icon": "resources/keys/voldown.png",
       "controllers": [
         "Keypad"
       ],
@@ -51,7 +51,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/jmgovoldown.svg"
+          "image": "resources/keys/voldown.png"
         }
       ]
     },
@@ -59,7 +59,7 @@
       "id": "io.github.loez.androidtv.jmgomute",
       "name": "Projetor: mudo / volume",
       "tooltip": "Tocar silencia; no knob, gire para o volume",
-      "icon": "resources/jmgomute.svg",
+      "icon": "resources/keys/volume.png",
       "controllers": [
         "Keypad",
         "Encoder"
@@ -68,7 +68,7 @@
       "states": [
         {
           "name": "default",
-          "image": "resources/jmgomute.svg"
+          "image": "resources/keys/volume.png"
         }
       ]
     }
