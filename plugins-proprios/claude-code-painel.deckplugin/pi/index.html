@@ -1,62 +1,52 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-deck-kit>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Painel do Claude Code</title>
-<style>
-  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
-  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
-  label.check { display: flex; gap: 6px; align-items: center; color: #e5e7eb; }
-  input, select, textarea { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
-  input[type=checkbox] { width: auto; }
-  textarea { height: 150px; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
-  button { margin: 8px 6px 0 0; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
-  button.second { background: #3a3b44; }
-  h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; color: #9ca3af; border-bottom: 1px solid #2e2f37; padding-bottom: 3px; }
-  small { display: block; color: #8b8f98; margin-top: 3px; overflow-wrap: anywhere; }
-  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #1e293b; overflow-wrap: anywhere; }
-  .msg.error { background: #451a1a; color: #fca5a5; } .msg.ok { background: #143522; color: #86efac; }
-  ul { margin: 6px 0; padding-left: 18px; }
-  [hidden] { display: none !important; }
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div id="slotBox" hidden>
+<section class="card" id="slotBox" hidden>
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
   <label for="slot" data-pt="Sessão desta tecla" data-en="Session on this key"></label>
   <select id="slot"></select>
-  <small data-pt="Automática: as teclas seguem a ordem em que as sessões começaram, da esquerda para a direita e de cima para baixo. Toque escolhe a sessão; segurar tira do painel." data-en="Automatic: keys follow the order the sessions started, left to right and top to bottom. Press selects the session; hold removes it from the panel."></small>
-</div>
+  <small data-pt="Automática: as teclas seguem a ordem em que as sessões começaram. Toque escolhe a sessão; segurar tira do painel." data-en="Automatic: keys follow the order the sessions started. Press selects the session; hold removes it from the panel."></small>
+</section>
 
-<h2 data-pt="Hooks do Claude Code" data-en="Claude Code hooks"></h2>
-<div id="status" class="msg"></div>
-<small id="file"></small>
-<button id="install" data-pt="Instalar hooks" data-en="Install hooks"></button>
-<button id="uninstall" class="second" data-pt="Remover hooks" data-en="Remove hooks"></button>
-<div id="result" class="msg" hidden></div>
-<small data-pt="Instalar acrescenta entradas ao seu settings.json, guarda uma cópia do arquivo anterior na mesma pasta e não mexe no que já existe. Os hooks só anotam o estado: nunca aprovam nem negam nada." data-en="Installing adds entries to your settings.json, keeps a copy of the previous file in the same folder and leaves everything else alone. The hooks only record the state: they never approve or deny anything."></small>
-<details>
-  <summary data-pt="Prefiro colar à mão" data-en="I would rather paste it myself"></summary>
-  <textarea id="snippet" readonly spellcheck="false"></textarea>
-  <small data-pt="Junte o conteúdo de “hooks” ao do seu settings.json, sem apagar os hooks que você já tem." data-en="Merge the contents of “hooks” into your settings.json without deleting hooks you already have."></small>
+<details class="card" id="hooksBox" open>
+  <summary><span data-pt="Hooks do Claude Code" data-en="Claude Code hooks"></span></summary>
+  <div id="status" hidden class="status"></div>
+  <small id="file"></small>
+  <div class="actions">
+    <button type="button" id="install" class="primary" data-pt="Instalar hooks" data-en="Install hooks"></button>
+    <button type="button" id="uninstall" class="danger" data-pt="Remover hooks" data-en="Remove hooks"></button>
+  </div>
+  <div id="result" class="status" hidden></div>
+  <small data-pt="Instalar acrescenta entradas ao seu settings.json (com cópia do anterior na mesma pasta) sem mexer no que já existe. Os hooks só anotam o estado: nunca aprovam nem negam nada." data-en="Installing adds entries to your settings.json (keeping a copy of the previous one in the same folder) and leaves everything else alone. The hooks only record the state: they never approve or deny anything."></small>
+  <details>
+    <summary data-pt="Prefiro colar à mão" data-en="I would rather paste it myself"></summary>
+    <textarea id="snippet" rows="9" readonly spellcheck="false" aria-label="settings.json"></textarea>
+    <small data-pt="Junte o conteúdo de “hooks” ao do seu settings.json, sem apagar os hooks que você já tem." data-en="Merge the contents of “hooks” into your settings.json without deleting hooks you already have."></small>
+  </details>
 </details>
 
-<h2 data-pt="Painel (vale para todos os botões)" data-en="Panel (all buttons)"></h2>
-<label class="check"><input type="checkbox" id="names"><span data-pt="Mostrar o nome da pasta do projeto" data-en="Show the project folder name"></span></label>
-<label class="check"><input type="checkbox" id="blink"><span data-pt="Piscar quando esperar por você" data-en="Blink when waiting for you"></span></label>
-<label for="hours" data-pt="Tirar sessão sem notícia há (horas)" data-en="Drop a session with no news for (hours)"></label>
-<input id="hours" type="number" min="1" max="168">
-<ul id="sessions"></ul>
-<button id="clear" class="second" data-pt="Esquecer todas as sessões" data-en="Forget all sessions"></button>
+<section class="card">
+  <h2><span data-pt="Painel" data-en="Panel"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small></h2>
+  <label class="check"><input type="checkbox" id="names"><span data-pt="Mostrar o nome da pasta do projeto" data-en="Show the project folder name"></span></label>
+  <label class="check"><input type="checkbox" id="blink"><span data-pt="Piscar quando esperar por você" data-en="Blink when waiting for you"></span></label>
+  <label for="hours" data-pt="Tirar sessão sem notícia há (horas)" data-en="Drop a session with no news for (hours)"></label>
+  <input id="hours" type="number" min="1" max="168">
+  <ul id="sessions"></ul>
+  <div class="actions"><button type="button" id="clear" data-pt="Esquecer todas as sessões" data-en="Forget all sessions"></button></div>
+</section>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-  const ui = new DeckUI();
-  const EN = String(ui.language).startsWith('en');
-  const T = (pt, en) => (EN ? en : pt);
-  const $ = (id) => document.getElementById(id);
-  document.documentElement.lang = EN ? 'en' : 'pt-BR';
-  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
+  const { ui, T, $, status, hello } = DeckKit();
+  let opened = false;
+  status('status', T('Carregando...', 'Loading...'), 'busy');
   $('slotBox').hidden = String(ui.action || '').split('.').pop() !== 'session';
   $('slot').replaceChildren(...[['', T('Automática', 'Automatic')], ...Array.from({ length: 16 }, (_, i) => [String(i + 1), `${T('Sessão', 'Session')} ${i + 1}`])].map(([value, text]) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }));
 
@@ -64,15 +54,15 @@
   ui.onSettings((s) => { settings = { ...s }; $('slot').value = settings.slot || ''; });
   ui.onMessage((m) => {
     if (m.type !== 'state') return;
-    const s = m.state, el = $('status');
-    el.textContent = { installed: T('Instalados.', 'Installed.'), partial: T('Incompletos ou desatualizados: clique em Instalar.', 'Incomplete or outdated: click Install.'), none: T('Não instalados.', 'Not installed.'), invalid: T('O settings.json não é um JSON válido.', 'settings.json is not valid JSON.'), unreadable: T('Não foi possível ler o settings.json.', 'Could not read settings.json.') }[s.hooks];
-    el.className = 'msg ' + (s.hooks === 'installed' ? 'ok' : s.hooks === 'invalid' || s.hooks === 'unreadable' ? 'error' : '');
+    const s = m.state;
+    status('status', { installed: T('Instalados.', 'Installed.'), partial: T('Incompletos ou desatualizados: clique em Instalar.', 'Incomplete or outdated: click Install.'), none: T('Não instalados.', 'Not installed.'), invalid: T('O settings.json não é um JSON válido.', 'settings.json is not valid JSON.'), unreadable: T('Não foi possível ler o settings.json.', 'Could not read settings.json.') }[s.hooks], { installed: 'ok', partial: 'warn', none: 'warn' }[s.hooks] || 'error');
+    if (!opened) { opened = true; $('hooksBox').open = s.hooks !== 'installed'; }
     $('file').textContent = s.file;
     $('snippet').value = s.snippet;
     $('names').checked = s.options.names; $('blink').checked = s.options.blink;
     if (document.activeElement !== $('hours')) $('hours').value = s.options.hours;
     $('sessions').replaceChildren(...s.sessions.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));   // nomes de pasta: só textContent
-    if (s.result) { $('result').hidden = false; $('result').textContent = s.result.text; $('result').className = 'msg ' + (s.result.ok ? 'ok' : 'error'); }
+    if (s.result) status('result', s.result.text, s.result.ok ? 'ok' : 'error');
   });
   $('slot').onchange = () => { settings = { ...settings, slot: $('slot').value }; ui.save(settings); };
   // dois cliques: o primeiro só pergunta
@@ -89,7 +79,7 @@
   confirmed($('clear'), T('Clique de novo para esquecer', 'Click again to forget'), () => ui.send({ type: 'clear' }));
   const options = () => ui.send({ type: 'options', names: $('names').checked, blink: $('blink').checked, hours: Number($('hours').value) });
   for (const id of ['names', 'blink', 'hours']) $(id).onchange = options;
-  ui.ready.then(() => ui.send({ type: 'hello' }));
+  ui.ready.then(() => hello('status'));
 </script>
 </body>
 </html>

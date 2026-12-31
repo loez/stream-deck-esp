@@ -1,54 +1,47 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-deck-kit>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Docker e portas</title>
-<style>
-  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
-  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
-  input, select { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
-  small { display: block; color: #8b8f98; margin-top: 6px; }
-  .msg { padding: 6px 8px; border-radius: 6px; background: #451a1a; color: #fca5a5; }
-  [hidden] { display: none !important; }
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div id="status" class="msg" hidden></div>
+<div id="status" hidden class="status"></div>
 
-<div id="containerBox" hidden>
-  <label for="target" data-pt="Contêiner ou projeto Compose desta tecla" data-en="Container or Compose project of this key"></label>
-  <select id="target"></select>
-  <small data-pt="Parado: um toque inicia. Rodando: toque duas vezes (em até 5 s) para parar. Só o escolhido aqui é afetado." data-en="Stopped: one tap starts it. Running: tap twice (within 5 s) to stop it. Only the one chosen here is affected."></small>
-</div>
-<div id="listBox" hidden>
-  <label for="list" data-pt="O que percorrer" data-en="What to browse"></label>
-  <select id="list">
-    <option value="containers" data-pt="Contêineres" data-en="Containers"></option>
-    <option value="projects" data-pt="Projetos Compose" data-en="Compose projects"></option>
-    <option value="all" data-pt="Projetos e contêineres" data-en="Projects and containers"></option>
-  </select>
-  <small data-pt="Knob: girar percorre; apertar pula para o próximo com problema ou parado. Tecla: cada toque mostra o próximo. A lista não inicia nem para nada." data-en="Knob: turn to browse; press to jump to the next one with a problem or stopped. Key: each tap shows the next one. The list never starts or stops anything."></small>
-</div>
-<div id="portBox" hidden>
-  <label for="port" data-pt="Porta TCP deste computador" data-en="TCP port on this computer"></label>
-  <input id="port" type="number" min="1" max="65535" placeholder="3000">
-  <small data-pt="Só verifica se a porta atende (127.0.0.1 ou ::1). Um toque confere na hora e dá o aviso de queda como visto." data-en="It only checks whether the port answers (127.0.0.1 or ::1). A tap checks right away and clears the went-down warning."></small>
-</div>
-<div id="titleBox">
-  <label for="title" data-pt="Título (vazio: nome ou porta)" data-en="Title (empty: name or port)"></label>
-  <input id="title" maxlength="30">
-</div>
+<section class="card">
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <div id="containerBox" hidden>
+    <label for="target" data-pt="Contêiner ou projeto Compose" data-en="Container or Compose project"></label>
+    <select id="target"></select>
+    <small data-pt="Parado: um toque inicia. Rodando: toque duas vezes (em até 5 s) para parar. Só o escolhido aqui é afetado." data-en="Stopped: one tap starts it. Running: tap twice (within 5 s) to stop it. Only the one chosen here is affected."></small>
+  </div>
+  <div id="listBox" hidden>
+    <label for="list" data-pt="O que percorrer" data-en="What to browse"></label>
+    <select id="list">
+      <option value="containers" data-pt="Contêineres" data-en="Containers"></option>
+      <option value="projects" data-pt="Projetos Compose" data-en="Compose projects"></option>
+      <option value="all" data-pt="Projetos e contêineres" data-en="Projects and containers"></option>
+    </select>
+    <small data-pt="Knob: girar percorre; apertar pula para o próximo com problema ou parado. Tecla: cada toque mostra o próximo. A lista não inicia nem para nada." data-en="Knob: turn to browse; press to jump to the next one with a problem or stopped. Key: each tap shows the next one. The list never starts or stops anything."></small>
+  </div>
+  <div id="portBox" hidden>
+    <label for="port" data-pt="Porta TCP deste computador" data-en="TCP port on this computer"></label>
+    <input id="port" type="number" min="1" max="65535" placeholder="3000">
+    <small data-pt="Só verifica se a porta atende (127.0.0.1 ou ::1). Um toque confere na hora e dá o aviso de queda como visto." data-en="It only checks whether the port answers (127.0.0.1 or ::1). A tap checks right away and clears the went-down warning."></small>
+  </div>
+  <div id="titleBox">
+    <label for="title" data-pt="Nome na tecla (vazio: nome ou porta)" data-en="Name on the key (empty: name or port)"></label>
+    <input id="title" maxlength="30">
+  </div>
+</section>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-  const ui = new DeckUI();
-  const EN = String(ui.language).startsWith('en');
-  const T = (pt, en) => (EN ? en : pt);
-  const $ = (id) => document.getElementById(id);
+  const { ui, T, $, status, hello } = DeckKit();
   const short = String(ui.action || '').split('.').pop();
-  document.documentElement.lang = EN ? 'en' : 'pt-BR';
-  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
+  if (short !== 'port') status('status', T('Carregando...', 'Loading...'), 'busy');
   $('containerBox').hidden = short !== 'container';
   $('listBox').hidden = short !== 'list';
   $('portBox').hidden = short !== 'port';
@@ -76,14 +69,14 @@
     lists = m; fill();
     const text = { missing: T('Docker não encontrado neste computador.', 'Docker was not found on this computer.'), off: T('O Docker está parado. Abra o Docker: a lista aparece sozinha.', 'Docker is not running. Start it and the list shows up.'),
       denied: T('Sem permissão para usar o Docker (no Linux, entre no grupo "docker").', 'No permission to use Docker (on Linux, join the "docker" group).') }[m.docker];
-    $('status').textContent = text || ''; $('status').hidden = !text || short === 'port';
+    status('status', short === 'port' ? '' : text, m.docker === 'off' ? 'warn' : 'error');
   });
   const change = (key, value) => { settings = { ...settings, [key]: value }; ui.save(settings); };
   $('target').onchange = () => change('target', $('target').value);
   $('list').onchange = () => change('list', $('list').value);
   $('port').onchange = () => change('port', Number($('port').value) || '');
   $('title').onchange = () => change('title', $('title').value.trim());
-  ui.ready.then(() => { if (short !== 'port') ui.send({ type: 'hello' }); });
+  ui.ready.then(() => { if (short !== 'port') hello('status'); });
 </script>
 </body>
 </html>

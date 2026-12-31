@@ -1,60 +1,69 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Tocador Remoto</title>
-<style>
-body{font:13px system-ui;background:#16171b;color:#eee;margin:0;padding:12px}
-label{display:block;margin:10px 0 4px}input[type=text],input[type=number],select{width:100%;padding:6px;background:#2a2a31;color:#eee;border:1px solid #444;border-radius:6px;box-sizing:border-box}
-button{margin:8px 6px 0 0;padding:7px 14px}a{color:#8ea2ff}.dim{color:#9a9daa}details{margin-top:10px}summary{cursor:pointer}code{background:#2a2a31;padding:1px 4px;border-radius:4px;user-select:all}
-.msg{margin:8px 0;min-height:1em;color:#ffd479}section{border-top:1px solid #333;margin-top:12px;padding-top:4px}[hidden]{display:none}
-</style></head>
+<html lang="pt-BR" data-deck-kit>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tocador Remoto</title>
+<link rel="stylesheet" href="theme.css">
+</head>
 <body>
-<p class="dim" data-t="intro"></p>
-<div class="msg" id="msg"></div>
+<div class="status" id="msg" hidden></div>
 
 <div id="out" hidden>
-  <ol>
-    <li><span data-t="s1"></span> <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a></li>
-    <li><span data-t="s2"></span> <code id="redirect">http://127.0.0.1:8898/callback</code></li>
-    <li data-t="s3"></li>
-  </ol>
-  <label for="clientId">Client ID</label><input type="text" id="clientId" autocomplete="off" spellcheck="false" maxlength="32">
-  <details><summary data-t="termsTitle"></summary>
-    <ul id="terms"></ul>
-    <b data-t="privacyTitle"></b><ul id="privacy"></ul>
-    <a href="https://developer.spotify.com/terms" target="_blank" rel="noopener">Spotify Developer Terms</a> ·
-    <a href="https://developer.spotify.com/policy" target="_blank" rel="noopener">Developer Policy</a>
-  </details>
-  <label><input type="checkbox" id="accept"> <span data-t="accept"></span></label>
-  <button id="login" data-t="login"></button>
-  <p id="authLink" hidden><a target="_blank" rel="noopener" data-t="openAuth"></a></p>
+  <section class="card">
+    <h2 data-t="setup"></h2>
+    <small data-t="intro"></small>
+    <ol>
+      <li><span data-t="s1"></span> <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a></li>
+      <li><span data-t="s2"></span> <code id="redirect">http://127.0.0.1:8898/callback</code></li>
+      <li data-t="s3"></li>
+    </ol>
+    <label for="clientId">Client ID</label><input type="text" id="clientId" autocomplete="off" spellcheck="false" maxlength="32">
+    <label class="check"><input type="checkbox" id="accept"><span data-t="accept"></span></label>
+    <details>
+      <summary data-t="termsTitle"></summary>
+      <ul id="terms"></ul>
+      <b data-t="privacyTitle"></b><ul id="privacy"></ul>
+      <a href="https://developer.spotify.com/terms" target="_blank" rel="noopener">Spotify Developer Terms</a> ·
+      <a href="https://developer.spotify.com/policy" target="_blank" rel="noopener">Developer Policy</a>
+    </details>
+    <div class="actions"><button type="button" id="login" class="primary" data-t="login"></button></div>
+    <p id="authLink" hidden><a target="_blank" rel="noopener" data-t="openAuth"></a></p>
+  </section>
 </div>
 
 <div id="in" hidden>
-  <p><span data-t="connected"></span> <span class="dim">Client ID …<span id="clientEnd"></span></span></p>
-  <p id="now"></p>
-  <p id="nowLink" hidden><a target="_blank" rel="noopener">OPEN SPOTIFY</a></p>
-
-  <section data-for="tocar"><label for="face" data-t="face"></label><select id="face"><option value="capa" data-t="faceCover"></option><option value="icone" data-t="faceIcon"></option></select></section>
-  <section data-for="volmais volmenos mudo"><label for="step" data-t="step"></label><input type="number" id="step" min="1" max="50"></section>
-  <section data-for="volume"><label for="value" data-t="value"></label><input type="number" id="value" min="0" max="100"></section>
-  <section data-for="playlist">
+  <section class="card" data-for="tocar"><h2 data-t="thisButton"></h2><label for="face" data-t="face"></label><select id="face"><option value="capa" data-t="faceCover"></option><option value="icone" data-t="faceIcon"></option></select></section>
+  <section class="card" data-for="volmais volmenos mudo"><h2 data-t="thisButton"></h2><label for="step" data-t="step"></label><input type="number" id="step" min="1" max="50"></section>
+  <section class="card" data-for="volume"><h2 data-t="thisButton"></h2><label for="value" data-t="value"></label><input type="number" id="value" min="0" max="100"></section>
+  <section class="card" data-for="playlist">
+    <h2 data-t="thisButton"></h2>
     <label for="list">Playlist</label><select id="list"></select>
-    <button id="reload" data-t="reload"></button>
+    <div class="actions"><button type="button" id="reload" data-t="reload"></button></div>
     <label for="link" data-t="link"></label><input type="text" id="link" placeholder="https://open.spotify.com/playlist/…">
     <p id="listLink" hidden><a target="_blank" rel="noopener">OPEN SPOTIFY</a></p>
   </section>
-  <section><button id="logout" data-t="logout"></button><p class="dim" data-t="revoke"></p></section>
+  <section class="card">
+    <h2><span data-t="account"></span></h2>
+    <div><span data-t="connected"></span> <small>Client ID …<span id="clientEnd"></span></small></div>
+    <p id="now"></p>
+    <p id="nowLink" hidden><a target="_blank" rel="noopener">OPEN SPOTIFY</a></p>
+    <div class="actions"><button type="button" id="logout" class="danger" data-t="logout"></button></div>
+    <small data-t="revoke"></small>
+  </section>
 </div>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-const ui = new DeckUI(), $ = (id) => document.getElementById(id), EN = ui.language.startsWith('en');
+const { ui, EN, $, status } = DeckKit();
 const action = (ui.action || '').split('.').pop();
 const TXT = {
   pt: {
     intro: 'Controla o player da sua conta. Exige Spotify Premium e um aplicativo seu (Client ID), criado de graça no painel de desenvolvedor. Não é um produto da Spotify nem tem o apoio dela.',
     s1: 'Crie um aplicativo (marque "Web API") em', s2: 'Em "Redirect URIs" cadastre exatamente:', s3: 'Copie o "Client ID" e cole abaixo. Não precisa do Client Secret.',
     termsTitle: 'Termos de uso e privacidade', privacyTitle: 'Privacidade', accept: 'Li e aceito os termos de uso e a política de privacidade', login: 'Entrar', openAuth: 'Se o navegador não abriu, clique aqui',
-    connected: 'Conectado.', face: 'O que a tecla mostra', faceCover: 'Capa e nome da faixa', faceIcon: 'Só o ícone', step: 'Passo do volume (%)', value: 'Volume (%)', reload: 'Atualizar lista', link: 'Ou cole o link de uma playlist', choose: '(escolha)',
+    setup: 'Configurar o acesso', account: 'Conta', thisButton: 'Este botão', connected: 'Conectado.', face: 'O que a tecla mostra', faceCover: 'Capa e nome da faixa', faceIcon: 'Só o ícone', step: 'Passo do volume (%)', value: 'Volume (%)', reload: 'Atualizar lista', link: 'Ou cole o link de uma playlist', choose: '(escolha)',
     logout: 'Desconectar e apagar os dados', revoke: 'Para retirar também a permissão na Spotify: spotify.com/account/apps.', nothing: 'Nada tocando.',
     terms: ['Uso pessoal e não comercial. O software é oferecido como está (licença MIT), sem garantias.', 'Em nome da Spotify não se faz nenhuma garantia; ficam excluídas as garantias implícitas de comercialização, adequação a um fim e não violação sobre a plataforma, o serviço e o conteúdo da Spotify.', 'É proibido modificar ou criar obras derivadas da plataforma, do serviço ou do conteúdo da Spotify.', 'É proibido descompilar, fazer engenharia reversa ou desmontar a plataforma, o serviço ou o conteúdo da Spotify, no limite da lei.', 'O autor do plugin e você (dono do aplicativo cadastrado) respondem por ele; a Spotify e outros terceiros não têm responsabilidade.', 'A Spotify é terceira beneficiária destes termos e pode exigir o cumprimento deles diretamente.', 'Ao criar o seu aplicativo você também aceita os Developer Terms e a Developer Policy.'],
     privacy: ['Fica só neste computador: Client ID e tokens de acesso, no arquivo config.json da pasta do plugin (permissão 0600, fora do backup do app).', 'O plugin lê: o que está tocando, o aparelho e o volume, suas playlists e se a faixa está curtida; capas e nomes ficam só na memória.', 'Ele só conversa com os servidores da Spotify (login, API e capas). Nada é enviado ao autor nem a terceiros, não há anúncios, estatísticas nem cookies.', '"Desconectar" apaga tudo na hora. Apagar o plugin no app também.', 'Dúvidas: abra uma issue em github.com/loez/stream-deck-esp.'],
@@ -63,13 +72,12 @@ const TXT = {
     intro: 'Controls the player of your account. Requires Spotify Premium and an app of your own (Client ID), created for free on the developer dashboard. Not a Spotify product and not endorsed by Spotify.',
     s1: 'Create an app (tick "Web API") at', s2: 'Under "Redirect URIs" register exactly:', s3: 'Copy the "Client ID" and paste it below. The Client Secret is not needed.',
     termsTitle: 'Terms of use and privacy', privacyTitle: 'Privacy', accept: 'I have read and accept the terms of use and the privacy policy', login: 'Log in', openAuth: 'If the browser did not open, click here',
-    connected: 'Connected.', face: 'What the key shows', faceCover: 'Cover and track name', faceIcon: 'Icon only', step: 'Volume step (%)', value: 'Volume (%)', reload: 'Reload list', link: 'Or paste a playlist link', choose: '(choose)',
+    setup: 'Set up access', account: 'Account', thisButton: 'This button', connected: 'Connected.', face: 'What the key shows', faceCover: 'Cover and track name', faceIcon: 'Icon only', step: 'Volume step (%)', value: 'Volume (%)', reload: 'Reload list', link: 'Or paste a playlist link', choose: '(choose)',
     logout: 'Disconnect and delete data', revoke: 'To also remove the permission on Spotify: spotify.com/account/apps.', nothing: 'Nothing playing.',
     terms: ['Personal, non-commercial use. The software is provided as is (MIT license), without warranties.', 'No warranties or representations are made on behalf of Spotify; all implied warranties of merchantability, fitness for a particular purpose and non-infringement regarding the Spotify platform, service and content are disclaimed.', 'You may not modify or create derivative works of the Spotify platform, service or content.', 'You may not decompile, reverse engineer or disassemble the Spotify platform, service or content, to the full extent allowed by law.', 'The plugin author and you (owner of the registered app) are responsible for it; Spotify and other third parties have no liability.', 'Spotify is a third party beneficiary of these terms and is entitled to enforce them directly.', 'By creating your app you also accept the Developer Terms and the Developer Policy.'],
     privacy: ['Stored only on this computer: Client ID and access tokens, in config.json in the plugin folder (mode 0600, left out of the app backup).', 'The plugin reads: what is playing, the device and volume, your playlists and whether the track is liked; covers and names stay in memory only.', 'It only talks to Spotify servers (login, API and covers). Nothing is sent to the author or third parties; no ads, statistics or cookies.', '"Disconnect" deletes everything at once. Deleting the plugin in the app does too.', 'Questions: open an issue at github.com/loez/stream-deck-esp.'],
   },
 }[EN ? 'en' : 'pt'];
-document.documentElement.lang = EN ? 'en' : 'pt-BR';
 document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = TXT[el.dataset.t]; });
 for (const id of ['terms', 'privacy']) for (const line of TXT[id]) $(id).append(Object.assign(document.createElement('li'), { textContent: line }));
 document.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(action); });
@@ -100,7 +108,7 @@ ui.onMessage((m) => {
   if (m.type !== 'status') return;
   answered = true;
   $('in').hidden = !m.connected; $('out').hidden = m.connected;
-  $('msg').textContent = m.message || m.error || '';
+  status('msg', m.message || m.error || '', m.error ? 'error' : '');
   $('redirect').textContent = m.redirect; $('clientEnd').textContent = m.clientEnd;
   link($('authLink'), m.authUrl);
   $('now').textContent = m.track ? `${m.track.title} - ${m.track.artist}` : TXT.nothing;
@@ -109,5 +117,6 @@ ui.onMessage((m) => {
 });
 // o serviço pode ainda estar ligando: pergunta até ele responder
 let answered = false;
+status('msg', EN ? 'Loading...' : 'Carregando...', 'busy');
 ui.ready.then(() => { const ask = () => { if (!answered) { ui.send({ type: 'status' }); setTimeout(ask, 1000); } }; ask(); });
 </script></body></html>

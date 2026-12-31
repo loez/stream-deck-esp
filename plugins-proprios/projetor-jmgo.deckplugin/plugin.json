@@ -1,7 +1,7 @@
 {
   "id": "io.github.loez.androidtv",
   "name": "Projetor JMGO (Android TV)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Luiz Mello",
   "description": "Liga/desliga, volume e mudo de projetor JMGO (Android TV) pela rede local. Projeto não oficial.",
   "icon": "resources/plugin.svg",

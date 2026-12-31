@@ -1,62 +1,56 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-deck-kit>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Android TV</title>
-<style>
-  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
-  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
-  input, select { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
-  button { margin: 8px 6px 0 0; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
-  button.second { background: #3a3b44; }
-  h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; color: #9ca3af; border-bottom: 1px solid #2e2f37; padding-bottom: 3px; }
-  small { display: block; color: #8b8f98; margin-top: 3px; }
-  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #1e293b; }
-  .msg.error { background: #451a1a; color: #fca5a5; } .msg.ok { background: #143522; color: #86efac; }
-  [hidden] { display: none !important; }
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div id="status" class="msg"></div>
-<div id="blocked" class="msg error" hidden data-pt="O macOS pode estar bloqueando a rede local deste app: Ajustes > Privacidade e Segurança > Rede Local." data-en="macOS may be blocking local network access for this app: System Settings > Privacy & Security > Local Network."></div>
+<div id="status" hidden class="status"></div>
+<div id="blocked" class="status" data-kind="error" hidden data-pt="O macOS pode estar bloqueando a rede local deste app: Ajustes > Privacidade e Segurança > Rede Local." data-en="macOS may be blocking local network access for this app: System Settings > Privacy & Security > Local Network."></div>
 
-<h2 data-pt="Projetor (vale para todos os botões)" data-en="Projector (all buttons)"></h2>
-<button type="button" id="search" data-pt="Procurar na rede" data-en="Search the network"></button>
-<select id="found" hidden></select>
-<label for="host" data-pt="Endereço (IP ou nome)" data-en="Address (IP or name)"></label>
-<input id="host" autocomplete="off" spellcheck="false">
-<label for="mac" data-pt="MAC (para ligar pela rede)" data-en="MAC (to wake over the network)"></label>
-<input id="mac" autocomplete="off" spellcheck="false">
-<small data-pt="O MAC é preenchido sozinho depois de conectar. Para ligar desligado, ative o despertar pela rede no projetor." data-en="The MAC is filled in after connecting. To power on from off, enable network wake on the projector."></small>
+<section class="card" id="buttonBox">
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <label for="jmgoTitle" data-pt="Nome na tecla (opcional)" data-en="Name on the key (optional)"></label>
+  <input id="jmgoTitle">
+  <div class="actions"><button type="button" id="test" data-pt="Testar este botão" data-en="Test this button"></button></div>
+</section>
 
-<h2 data-pt="Pareamento" data-en="Pairing"></h2>
-<button type="button" id="pair" data-pt="Parear" data-en="Pair"></button>
-<button type="button" id="forget" class="second" data-pt="Esquecer" data-en="Forget"></button>
-<form id="codeForm" hidden>
-  <label for="code" data-pt="Código que apareceu na tela do projetor" data-en="Code shown on the projector screen"></label>
-  <input id="code" maxlength="6" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
-  <button data-pt="Confirmar" data-en="Confirm"></button>
-  <button type="button" id="cancel" class="second" data-pt="Cancelar" data-en="Cancel"></button>
-</form>
-<div id="pairing" class="msg" hidden></div>
-
-<h2 data-pt="Este botão" data-en="This button"></h2>
-<label for="jmgoTitle" data-pt="Título (texto enviado à placa)" data-en="Title (text sent to the device)"></label>
-<input id="jmgoTitle">
-<button type="button" id="test" class="second" data-pt="Testar este botão" data-en="Test this button"></button>
+<details class="card" id="deviceBox" open>
+  <summary><span data-pt="Projetor" data-en="Projector"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small></summary>
+  <div class="actions"><button type="button" id="search" data-pt="Procurar na rede" data-en="Search the network"></button></div>
+  <select id="found" hidden aria-label="Projetores encontrados"></select>
+  <label for="host" data-pt="Endereço (IP ou nome)" data-en="Address (IP or name)"></label>
+  <input id="host" autocomplete="off" spellcheck="false">
+  <label for="mac" data-pt="MAC (para ligar pela rede)" data-en="MAC (to wake over the network)"></label>
+  <input id="mac" autocomplete="off" spellcheck="false">
+  <small data-pt="Preenchido sozinho depois de conectar. Para ligar o projetor desligado, ative o despertar pela rede nele." data-en="Filled in after connecting. To power it on from off, enable network wake on the projector."></small>
+  <div class="actions">
+    <button type="button" id="pair" class="primary" data-pt="Parear" data-en="Pair"></button>
+    <button type="button" id="forget" class="danger" data-pt="Esquecer" data-en="Forget"></button>
+  </div>
+  <form id="codeForm" hidden>
+    <label for="code" data-pt="Código que apareceu na tela do projetor" data-en="Code shown on the projector screen"></label>
+    <input id="code" maxlength="6" autocomplete="off" spellcheck="false" style="text-transform:uppercase">
+    <div class="actions">
+      <button class="primary" data-pt="Confirmar" data-en="Confirm"></button>
+      <button type="button" id="cancel" data-pt="Cancelar" data-en="Cancel"></button>
+    </div>
+  </form>
+  <div id="pairing" class="status" hidden></div>
+</details>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-  const ui = new DeckUI();
-  const EN = String(ui.language).startsWith('en');
-  const T = (pt, en) => (EN ? en : pt);
-  const $ = (id) => document.getElementById(id);
-  document.documentElement.lang = EN ? 'en' : 'pt-BR';
-  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
+  const { ui, T, $, status, hello } = DeckKit();
+  $('found').setAttribute('aria-label', T('Projetores encontrados', 'Projectors found'));
+  let placed = null;   // pareado: o botão vem primeiro e o projetor fica recolhido
+  const place = (paired) => { if (placed === paired) return; placed = paired; document.body.insertBefore($('deviceBox'), paired ? $('buttonBox').nextSibling : $('buttonBox')); $('deviceBox').open = !paired; };
+  status('status', T('Carregando...', 'Loading...'), 'busy');
 
   let settings = {};
-  const msg = (id, text, kind) => { const el = $(id); el.hidden = !text; el.textContent = text || ''; el.className = 'msg ' + (kind || ''); };
   const ERRORS = {
     codigo: T('Código incorreto. Clique em Parear de novo.', 'Wrong code. Click Pair again.'),
     formato: T('O código tem 6 caracteres (0-9 e A-F).', 'The code has 6 characters (0-9 and A-F).'),
@@ -65,15 +59,16 @@
     recusado: T('O projetor encerrou o pareamento.', 'The projector ended the pairing.'),
   };
   function render(s) {
-    msg('status', !s.paired ? T('Ainda não pareado.', 'Not paired yet.') : !s.connected ? T('Pareado, fora da rede ou desligado.', 'Paired, unreachable or off.') : s.power ? T('Conectado (ligado).', 'Connected (on).') : T('Conectado (em espera).', 'Connected (standby).'), s.connected ? 'ok' : '');
+    place(!!s.paired);
+    status('status', !s.paired ? T('Ainda não pareado.', 'Not paired yet.') : !s.connected ? T('Pareado, fora da rede ou desligado.', 'Paired, unreachable or off.') : s.power ? T('Conectado (ligado).', 'Connected (on).') : T('Conectado (em espera).', 'Connected (standby).'), s.connected ? 'ok' : 'warn');
     $('blocked').hidden = !s.blocked;
     if (document.activeElement !== $('host')) $('host').value = s.host;
     if (document.activeElement !== $('mac')) $('mac').value = s.mac;
     $('codeForm').hidden = s.pairing !== 'code';
     $('pair').disabled = s.pairing === 'starting' || s.pairing === 'code';
-    if (s.pairing === 'starting') msg('pairing', T('Conectando para parear...', 'Connecting to pair...'));
-    else if (s.pairing === 'success') msg('pairing', T('Pareado.', 'Paired.'), 'ok');
-    else msg('pairing', ERRORS[s.pairingError] || '', 'error');
+    if (s.pairing === 'starting') status('pairing', T('Conectando para parear...', 'Connecting to pair...'), 'busy');
+    else if (s.pairing === 'success') status('pairing', T('Pareado.', 'Paired.'), 'ok');
+    else status('pairing', ERRORS[s.pairingError] || '', 'error');
   }
   ui.onSettings((s) => { settings = { ...s }; $('jmgoTitle').value = settings.jmgoTitle || ''; });
   ui.onMessage((m) => {
@@ -95,7 +90,7 @@
   $('codeForm').onsubmit = (e) => { e.preventDefault(); ui.send({ type: 'code', code: $('code').value }); };
   $('jmgoTitle').onchange = () => { settings = { ...settings, jmgoTitle: $('jmgoTitle').value.trim() }; ui.save(settings); };
   $('test').onclick = () => ui.send({ type: 'test' });
-  ui.ready.then(() => ui.send({ type: 'hello' }));
+  ui.ready.then(() => hello('status'));
 </script>
 </body>
 </html>

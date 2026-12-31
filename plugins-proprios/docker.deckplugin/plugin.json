@@ -1,7 +1,7 @@
 {
   "id": "io.github.loez.docker",
   "name": "Docker e portas",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Luiz Mello",
   "description": "Contêineres e projetos Compose ao vivo, iniciar e parar o escolhido, e aviso de porta local fora do ar. Projeto não oficial.",
   "icon": "resources/plugin.svg",

@@ -1,7 +1,7 @@
 {
   "id": "com.loez.deck.tocador",
   "name": "Tocador Remoto",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Luiz Mello",
   "description": "Controla o player e mostra o que está tocando. Para Spotify (exige Premium e um Client ID seu). Não é um produto da Spotify.",
   "icon": "resources/tocar.svg",

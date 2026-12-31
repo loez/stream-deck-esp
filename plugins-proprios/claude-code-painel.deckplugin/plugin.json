@@ -1,7 +1,7 @@
 {
   "id": "io.github.loez.claude-code-painel",
   "name": "Painel do Claude Code",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Luiz Mello",
   "description": "Uma tecla por sessão do Claude Code: trabalhando, esperando você, terminou ou ociosa. Só mostra. Projeto não oficial.",
   "icon": "resources/plugin.svg",

@@ -1,50 +1,42 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-deck-kit>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Soundboard</title>
-<style>
-  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
-  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
-  input[type=text] { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
-  input[type=range] { width: 100%; }
-  label.check { display: flex; gap: 6px; align-items: center; color: #e5e7eb; }
-  button { margin: 8px 6px 0 0; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
-  button.second { background: #3a3b44; }
-  small { display: block; color: #8b8f98; margin-top: 8px; }
-  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #451a1a; color: #fca5a5; }
-  [hidden] { display: none !important; }
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div id="soundBox" hidden>
+<section class="card" id="soundBox" hidden>
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
   <label for="file" data-pt="Arquivo de som (caminho completo)" data-en="Sound file (full path)"></label>
   <input id="file" type="text" spellcheck="false">
-  <button type="button" id="pick" data-pt="Escolher arquivo…" data-en="Choose file…"></button>
+  <div class="actions"><button type="button" id="pick" data-pt="Escolher arquivo…" data-en="Choose file…"></button></div>
   <label for="title" data-pt="Nome na tecla (vazio: nome do arquivo)" data-en="Name on the key (empty: file name)"></label>
   <input id="title" type="text">
   <label for="volume"><span data-pt="Volume desta tecla" data-en="Volume of this key"></span>: <b id="volumeValue"></b></label>
   <input id="volume" type="range" min="0" max="100" step="5">
   <label class="check"><input id="loop" type="checkbox"><span data-pt="Repetir até tocar de novo" data-en="Repeat until pressed again"></span></label>
-  <button type="button" id="test" data-pt="Ouvir" data-en="Play"></button>
-  <button type="button" id="stop" class="second" data-pt="Parar" data-en="Stop"></button>
-  <div id="status" class="msg" hidden></div>
-  <small data-pt="O som sai pela saída de áudio padrão do computador. Tocar a tecla de novo para o som. O arquivo não é copiado: se você o mover, escolha de novo." data-en="Sound plays on the computer's default audio output. Press the key again to stop it. The file is not copied: if you move it, choose it again."></small>
-</div>
-<small id="other" hidden></small>
+  <div class="actions">
+    <button type="button" id="test" class="primary" data-pt="Ouvir" data-en="Play"></button>
+    <button type="button" id="stop" data-pt="Parar" data-en="Stop"></button>
+  </div>
+  <div id="status" class="status" hidden></div>
+  <small data-pt="Sai pela saída de áudio padrão. Tocar a tecla de novo para o som. O arquivo não é copiado: se você o mover, escolha de novo." data-en="Plays on the default audio output. Press the key again to stop it. The file is not copied: if you move it, choose it again."></small>
+</section>
+<section class="card" id="otherBox" hidden>
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <div id="other"></div>
+  <small data-pt="Este botão não tem opções." data-en="This button has no options."></small>
+</section>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-  const ui = new DeckUI();
-  const EN = String(ui.language).startsWith('en');
-  const T = (pt, en) => (EN ? en : pt);
-  const $ = (id) => document.getElementById(id);
+  const { ui, T, $, status: line } = DeckKit();
   const short = String(ui.action || '').split('.').pop();
-  document.documentElement.lang = EN ? 'en' : 'pt-BR';
-  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
   $('soundBox').hidden = short !== 'sound';
-  $('other').hidden = short === 'sound';
+  $('otherBox').hidden = short === 'sound';
   $('other').textContent = {
     stopall: T('Para todos os sons do Soundboard que estiverem tocando.', 'Stops every Soundboard sound that is playing.'),
     volume: T('Volume geral do Soundboard. No knob, gire para ajustar e aperte para parar tudo; numa tecla, tocar para tudo. Vale a partir do próximo toque.', 'Soundboard master volume. On a knob, turn to adjust and press to stop all; on a key, tapping stops all. Applies from the next play.'),
@@ -54,7 +46,7 @@
 
   let settings = {};
   const show = () => { $('volumeValue').textContent = `${$('volume').value}%`; };
-  const status = (text) => { $('status').textContent = text; $('status').hidden = !text; };
+  const status = (text) => line('status', text, 'error');
   const change = (key, value) => { settings = { ...settings, [key]: value }; ui.save(settings); ui.send({ type: 'hello' }); };
   ui.onSettings((s) => {
     settings = { ...s };
