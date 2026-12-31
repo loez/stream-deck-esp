@@ -69,6 +69,7 @@
   #wd_box input[type=number] { background:var(--bg2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 8px; font:inherit; }
   .cpbtns { display:flex; align-items:center; gap:2px; } button.icon.cp:hover { color:var(--acc); }
   button.icon { border:0; background:transparent; color:var(--dim); padding:6px; } button.icon:hover { color:var(--bad); background:transparent; }
+  .titlestyle { align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; } .titlestyle label { margin: 0; } .titlestyle input[type=color] { width: 34px; height: 24px; padding: 0; } .titlestyle select { width: auto; }
   .titlerow { display:flex; align-items:center; gap:12px; } .titlerow select { width:auto; flex:none; } .titlerow label { margin:0; font-size:15px; text-transform:none; letter-spacing:0; color:var(--txt); }
   .empty { color:var(--dim); padding:34px 0; text-align:center; }
   .search { padding:10px 10px 6px; display:flex; gap:8px; }
@@ -208,7 +209,7 @@
     <div class="modal-head"><span data-i18n>Configurações</span><button class="iconbtn" id="set_close" title="Fechar"><span id="set_closeic"></span></button></div>
     <div class="tabs2"><button class="tab2 on" data-tab="board" data-i18n>Placa e tela</button><button class="tab2" data-tab="auto" data-i18n>Modo autônomo</button><button class="tab2" data-tab="plugins" data-i18n>Plugins de Terceiros</button><button class="tab2" data-tab="notif" data-i18n>Notificações</button><button class="tab2" data-tab="profiles" data-i18n>Perfis</button><button class="tab2" data-tab="backup" data-i18n>Backup</button></div>
     <div class="modal-body">
-      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div><div id="set_saver"></div><div id="set_lock"></div></div>
+      <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div><div id="set_saver"></div><div id="set_lock"></div><div id="set_update"></div></div>
       <div id="set_auto" hidden></div>
       <div id="set_plugins" hidden></div>
       <div id="set_notif" hidden></div>
@@ -217,6 +218,7 @@
     </div>
   </div>
 </div>
+<div id="updnote" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:62;width:max-content;max-width:min(640px,94vw);background:#16283d;border:1px solid #3a6ea8;border-radius:8px;padding:10px 14px;font-size:13px;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 4px 18px #0008"></div>
 <div id="toast" hidden></div>
 <script>
 // ---------- idiomas: o texto em português é a chave; /api/i18n devolve o dicionário do idioma atual (vazio em português)
@@ -428,14 +430,17 @@ function drawGridBar() {
     ${cfg.dock ? `<button id="g_dock_edit">${t('Editar barra fixa')}</button>` : ''}
     <label class="chk" style="margin:0"><input type="checkbox" id="g_status" ${st.status ? 'checked' : ''}> ${t('faixa de status no topo da placa (Mac conectado, nome da página)')}</label>
     <label>${t('Brilho da tela')} <input type="range" id="g_bl" min="10" max="100" step="10" value="100" style="width:130px;padding:0"> <span id="g_blv">100%</span></label>
+    <label>${t('Apagar a tela após')} <select id="g_sleep"></select></label>
     <button id="g_off" title="${t('Apaga a tela da placa; qualquer toque acende de novo')}">${t('Apagar tela')}</button>
     <button id="g_pwr" title="${t('Desliga a placa (deep sleep); para ligar de novo, aperte o botão RESET dela')}">${t('Desligar placa')}</button>
     <small>${t('Botão de {w}x{h} px, título em até {n}.', { w: st.geom.w, h: st.geom.h, n: plural(st.geom.lines, '1 linha', '{n} linhas') })} ${t('Botões fora da grade ficam guardados.')}</small>`;
   $('g_lang').onchange = async () => { const r = await api('/api/settings', j('PUT', { lang: $('g_lang').value })); if (r.erro) return alert(r.erro); location.reload(); };
-  const blShow = (d) => { if (!d || !$('g_bl')) return; $('g_bl').value = d.pct; $('g_blv').textContent = d.off ? t('apagada') : d.pct + '%'; };
+  const blShow = (d) => { if (!d || !$('g_bl')) return; $('g_bl').value = d.pct; $('g_blv').textContent = d.off || d.idle ? t('apagada') : d.pct + '%';
+    const sl = $('g_sleep'); if (sl && document.activeElement !== sl) sl.innerHTML = [...new Set([0, 1, 5, 10, 30, 60, d.sleepMin || 0])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${m === (d.sleepMin || 0) ? 'selected' : ''}>${m ? t('{n} min sem uso', { n: m }) : t('nunca')}</option>`).join(''); };
   api('/api/status').then(r => blShow(r.display)).catch(() => {});
   $('g_bl').oninput = () => { $('g_blv').textContent = $('g_bl').value + '%'; };
   $('g_bl').onchange = async () => blShow(await api('/api/display', j('POST', { op: 'set', value: +$('g_bl').value })));
+  $('g_sleep').onchange = async () => { const r = await api('/api/display', j('POST', { op: 'sleep', value: +$('g_sleep').value })); if (r.erro) return toast(r.erro); $('g_sleep').blur(); blShow(r); };
   $('g_off').onclick = async () => blShow(await api('/api/display', j('POST', { op: 'off' })));
   $('g_pwr').onclick = async () => { if (!confirm(t('Desligar a placa?\n\nPara ligar de novo, aperte o botão RESET dela.'))) return; await api('/api/display', j('POST', { op: 'poweroff' })); };
   $('g_dock').onchange = async () => {
@@ -623,7 +628,14 @@ async function uploadImage(slot, file) {
   if (r.erro) return toast(r.erro);
   await load(); selectButton(slot); toast(r.gif ? t('GIF enviado: a placa mostra a animação.') : t('Imagem enviada.'));
 }
-function selectButton(i) { sel = i; pending = false; rectSel = null; const b = page().buttons[i]; draft = { label: b.label, labelPos: b.labelPos, color: b.color, action: b.action ? JSON.parse(JSON.stringify(b.action)) : null, alt: b.alt ? JSON.parse(JSON.stringify(b.alt)) : null }; drawGrid(); drawPanel(); }
+// Cor e tamanho do título (a mesma linha no painel do botão e no do carrossel)
+const titleStyleRow = () => `<div class="row titlestyle"><label for="f_tc">${t('Cor do título')}</label><input type="color" id="f_tc" value="${draft.titleColor || '#ffffff'}"><label class="chk" style="margin:0"><input type="checkbox" id="f_tcd" ${draft.titleColor ? '' : 'checked'}> ${t('padrão')}</label><label for="f_ts">${t('Tamanho:')}</label><select id="f_ts">${opts({ '': 'Normal', sm: 'Pequeno', lg: 'Grande', xl: 'Muito grande' }, draft.titleSize || '')}</select></div>`;
+function bindTitleStyle() {
+  $('f_tc').oninput = () => { $('f_tcd').checked = false; draft.titleColor = $('f_tc').value; };
+  $('f_tcd').onchange = () => { draft.titleColor = $('f_tcd').checked ? undefined : $('f_tc').value; };
+  $('f_ts').onchange = () => { draft.titleSize = $('f_ts').value || undefined; };
+}
+function selectButton(i) { sel = i; pending = false; rectSel = null; const b = page().buttons[i]; draft = { label: b.label, labelPos: b.labelPos, titleColor: b.titleColor, titleSize: b.titleSize, color: b.color, action: b.action ? JSON.parse(JSON.stringify(b.action)) : null, alt: b.alt ? JSON.parse(JSON.stringify(b.alt)) : null }; drawGrid(); drawPanel(); }
 // ---------- biblioteca de ações (lado direito): arraste para um botão
 const svg = (d, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
@@ -835,11 +847,11 @@ function fields(a, path) {
         <div class="plug-box" id="plugin_pi"></div>`;
     }
     case 'multi': {
-      const mode = a.mode || 'seq', types = mode === 'seq' ? Object.assign({}, STEP_TYPES, { delay: 'Esperar' }) : STEP_TYPES;
-      return `<label>${t('Modo')}</label><select ${f('mode')} data-rr>${opts(MODES, mode)}</select>`
+      const mode = a.mode || 'seq', nested = /\.steps\.\d+$/.test(path), types = mode === 'seq' ? Object.assign({}, STEP_TYPES, { delay: 'Esperar' }) : mode === 'cycle' ? Object.assign({}, STEP_TYPES, { multi: 'Sequência de passos' }) : STEP_TYPES;
+      return (nested ? '' : `<label>${t('Modo')}</label><select ${f('mode')} data-rr>${opts(MODES, mode)}</select>`)   // dentro de um "Alternar": sempre em sequência
         + (mode === 'seq' ? `<label class="chk"><input type="checkbox" ${f('keep')} ${a.keep ? 'checked' : ''}> ${t('continuar mesmo se um passo falhar')}</label>` : '')
         + (mode === 'par' ? `<div class="note">${t('Atalho de teclado e texto ao mesmo tempo podem se misturar: para esses prefira "Em sequência".')}</div>` : '')
-        + (mode === 'cycle' ? `<div class="note">${t('Útil para ligar/desligar: o botão lembra em que passo parou (volta ao 1º se o app reiniciar ou se os passos forem editados). Precisa de 2 passos ou mais. Título, ícone e cor de cada passo são opcionais: o botão mostra os do passo que o próximo toque vai executar.')}</div>` : '')
+        + (mode === 'cycle' ? `<div class="note">${t('Útil para ligar/desligar: o botão lembra em que passo parou (volta ao 1º se o app reiniciar ou se os passos forem editados). Precisa de 2 passos ou mais. Título, ícone e cor de cada passo são opcionais: o botão mostra os do passo que o próximo toque vai executar.')}</div><div class="note">${t('Cada estado pode ser um passo só ou uma sequência inteira (ex.: começar / encerrar reunião). Passos que alternam (mudo, play/pausa) podem sair de sincronia: o estado do botão é só a lembrança do último toque.')}</div>` : '')
         + (mode === 'random' ? `<div class="note">${t('Precisa de 2 passos ou mais.')}</div>` : '')
         + `<label>${t(MODE_LABEL[mode])}</label>` + a.steps.map((st, k) => `<div class="step"><div class="steprow"><span class="n">${k + 1}</span>
         <select data-type="${path}.steps.${k}">${opts(types, typeKey(st))}</select>
@@ -883,6 +895,7 @@ function drawPanel() {
       </div>
       <div class="cfg-right">
         <div class="titlerow"><label for="f_label">${t('Título:')}</label><input type="text" id="f_label" maxlength="30" value="${esc(draft.label)}" placeholder="${t('Digite um título (vazio: sem texto nem faixa preta)')}"><select id="f_pos" title="${t('Posição do título')}" aria-label="${t('Posição do título')}">${opts({ bottom: 'Embaixo', top: 'Em cima' }, draft.labelPos || 'bottom')}</select></div>
+        ${titleStyleRow()}
         <div class="msg" id="fit"></div>
         <label>${t('O que este botão faz')}</label>
         <select data-type="action">${opts(cx.types, typeKey(a))}</select>
@@ -897,6 +910,7 @@ function drawPanel() {
   btnBgBind(sel, ...boxSize(b, cx), (text) => { drawPanel(); msg(text, 'ok'); });
   $('f_label').oninput = () => { draft.label = $('f_label').value; fitCheck(); }; fitCheck();
   $('f_pos').onchange = () => { draft.labelPos = $('f_pos').value === 'top' ? 'top' : undefined; };
+  bindTitleStyle();
   $('f_color').oninput = () => { $('f_auto').checked = false; draft.color = $('f_color').value; };
   $('f_auto').onchange = () => { draft.color = $('f_auto').checked ? null : $('f_color').value; };
   if ($('b_fav')) $('b_fav').onclick = async () => {   // ícone do site: usa o endereço digitado agora (mesmo sem salvar a ação)
@@ -932,6 +946,7 @@ function bindFields() {
         const act = getAt(el.dataset.f.slice(0, el.dataset.f.lastIndexOf('.')));
         if (act.type === 'multi') {   // só a ação múltipla tem passos (o controle deslizante também tem um campo "mode")
         if (v !== 'seq') { act.steps = act.steps.filter(x => x.type !== 'delay'); act.keep = false; }
+        if (v !== 'cycle') act.steps = act.steps.flatMap(x => x.type === 'multi' ? x.steps.filter(y => v === 'seq' || y.type !== 'delay') : [x]).slice(0, 12);   // fora do "Alternar" não há sequência dentro: os passos dela sobem
         if (v === 'cycle' || v === 'random') while (act.steps.length < 2) act.steps.push(DEFAULTS.app());
         if (!act.steps.length) act.steps.push(DEFAULTS.app());
         }
@@ -1017,7 +1032,7 @@ function bindStruct() {
 let appNav = null;   // navegação feita nesta janela que ainda não chegou à placa: { id, até } (evita que uma leitura antiga do estado "volte" a página)
 function goPage(id) { pg = id; sel = null; pending = false; menuFor = null; drawTabs(); drawGrid(); drawPanel(); if (!(cfg.pages.find(x => x.id === id) || {}).dock) showOnBoard(id); }   // a barra fixa nunca vira a página da placa
 function showOnBoard(id) { if (!cfg || id === live) return; live = cfg.current = id; markLive(); appNav = { id, until: Date.now() + 3000 }; api('/api/current/' + id, j('POST')).catch(() => {}); }
-let draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.labelPos || null, draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.labelPos || null, b.color || null, b.action || null, b.alt || null]); };
+let draftDirty = () => { if (sel === null || !draft || !cfg) return false; const b = page().buttons[sel]; if (!b) return false; return JSON.stringify([draft.label || '', draft.labelPos || null, draft.titleColor || null, draft.titleSize || null, draft.color || null, draft.action || null, draft.alt || null]) !== JSON.stringify([b.label || '', b.labelPos || null, b.titleColor || null, b.titleSize || null, b.color || null, b.action || null, b.alt || null]); };
 function followBoard(id) {   // a placa mudou de página: esta janela vai junto, a menos que haja algo não salvo sendo editado
   if (pg === id || pending || draftDirty() || !cfg.pages.some(x => x.id === id) || (cfg.pages.find(x => x.id === pg) || {}).dock) return;   // editando a barra fixa: não vai junto (ela não é página da placa)
   pg = id; sel = null; menuFor = null; drawTabs(); drawGrid(); drawPanel();
@@ -1090,7 +1105,7 @@ function closeSettings() { $('settings').hidden = true; }
 function setTab(t) {
   document.querySelectorAll('.tab2[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif'; $('set_profiles').hidden = t !== 'profiles';
-  if (t === 'board') { drawCommandBox(); drawSaverBox(); drawLockBox(); }
+  if (t === 'board') { drawCommandBox(); drawSaverBox(); drawLockBox(); drawUpdateBox(); }
   if (t === 'notif') drawNotifPane();
   if (t === 'plugins') drawPluginsPane();
   if (t === 'backup') drawBackupPane();
@@ -1284,13 +1299,22 @@ async function installZipFromWindow(f) {
   pluginsInfo = await api('/api/plugins'); drawLib(); if (!$('settings').hidden && !$('set_plugins').hidden) drawPluginsPane();
   toast(r.updated ? t('Plugin "{name}" atualizado.', { name: r.name }) : t('Plugin "{name}" instalado. As ações dele aparecem na lista da direita.', { name: r.name }));
 }
+// Plugins que pediram eventos do computador: uma linha discreta dizendo o que observam
+function watchText(p) {
+  const has = (...e) => e.some((x) => p.events.includes(x)), what = [];
+  if (has('lock', 'unlock')) what.push(t('bloqueio da tela'));
+  if (has('suspend', 'resume')) what.push(t('suspensão do computador'));
+  if (has('frontApp')) what.push(t('app em foco'));
+  if (has('appLaunch', 'appExit')) what.push(p.watchApps.length ? t('apps abertos ou fechados ({apps})', { apps: p.watchApps.join(', ') }) : t('apps abertos ou fechados'));
+  return t('Este plugin observa: {o}', { o: what.join(', ') });
+}
 async function drawPluginsPane() {
   pluginsInfo = await api('/api/plugins');
   const box = $('set_plugins'), icon = (p) => p.icon ? `<img src="/plugins/${encodeURIComponent(p.dir)}/${p.icon.split('/').map(encodeURIComponent).join('/')}" alt="">` : `<img alt="">`;
   const st = (p) => !p.supported ? `<i class="bad"></i>${t('não suportado')}` : p.failed ? `<i class="bad"></i>${t('com falha')}` : p.ready ? `<i class="ok"></i>${t('em uso')}` : p.running ? `<i class="ok"></i>${t('iniciando')}` : `<i></i>${t('parado (inicia quando um botão o usa)')}`;
   box.innerHTML = `<h3>${t('Instalados')}</h3>
     ${pluginsInfo.enabled ? '' : `<div class="note">${t('Os plugins estão desativados neste servidor.')}</div>`}
-    ${pluginsInfo.plugins.length ? pluginsInfo.plugins.map(p => `<div class="plrow">${icon(p)}<span class="nm">${esc(p.name)}<small>${esc(p.version)}${p.author ? ' · ' + esc(p.author) : ''} · ${plural(p.actions.length, '1 ação', '{n} ações')}</small>${p.supported ? '' : `<div class="note">${esc(p.why)}</div>`}${p.lanBlocked ? `<div class="warn">${t('O macOS está bloqueando a rede local para este app (aparelhos como um projetor ou uma TV ficam "inacessíveis"). Abra Ajustes do Sistema &gt; Privacidade e Segurança &gt; Rede Local e ative "Stream Deck ESP" (se já estiver ativo, desligue e ligue de novo); depois reabra o app.')}</div>` : ''}</span><span class="st">${st(p)}</span><button class="plrm" data-rm="${esc(p.uuid)}" title="${t('Apagar este plugin')}">${t('Apagar')}</button></div>`).join('') : `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`}
+    ${pluginsInfo.plugins.length ? pluginsInfo.plugins.map(p => `<div class="plrow">${icon(p)}<span class="nm">${esc(p.name)}<small>${esc(p.version)}${p.author ? ' · ' + esc(p.author) : ''} · ${plural(p.actions.length, '1 ação', '{n} ações')}</small>${p.supported ? '' : `<div class="note">${esc(p.why)}</div>`}${p.events ? `<div class="note">${esc(watchText(p))}</div>` : ''}${p.lanBlocked ? `<div class="warn">${t('O macOS está bloqueando a rede local para este app (aparelhos como um projetor ou uma TV ficam "inacessíveis"). Abra Ajustes do Sistema &gt; Privacidade e Segurança &gt; Rede Local e ative "Stream Deck ESP" (se já estiver ativo, desligue e ligue de novo); depois reabra o app.')}</div>` : ''}</span><span class="st">${st(p)}</span><button class="plrm" data-rm="${esc(p.uuid)}" title="${t('Apagar este plugin')}">${t('Apagar')}</button></div>`).join('') : `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`}
     <h3 style="margin-top:22px">${t('Instalar do GitHub ou de um .zip')}</h3>
     <div class="note">${t('Cole a URL de um repositório público do GitHub (ou de uma pasta dele: <code>…/tree/ramo/pasta</code>) ou arraste o <code>.zip</code> de um plugin para cá. Se o plugin já estiver instalado, ele é atualizado no lugar (seus botões e configurações ficam). Plugins rodam com as permissões do app: instale só de quem você confia.')}</div>
     <div class="row" style="margin:6px 0"><input id="gh_url" placeholder="${t('https://github.com/dono/repositorio')}" style="flex:1"><button id="gh_go">${t('Instalar')}</button></div>
@@ -1381,7 +1405,7 @@ function resolveApps(a) {   // liga o nome digitado ao app instalado (caminho ex
 }
 async function save(extra) {
   const p = page();
-  const body = Object.assign({ label: (draft.label || '').trim(), labelPos: draft.labelPos || null, action: resolveApps(draft.action), alt: resolveApps(draft.alt) || null, color: draft.color }, extra);
+  const body = Object.assign({ label: (draft.label || '').trim(), labelPos: draft.labelPos || null, titleColor: draft.titleColor || null, titleSize: draft.titleSize || null, action: resolveApps(draft.action), alt: resolveApps(draft.alt) || null, color: draft.color }, extra);
   const r = await api(`/api/button/${p.id}/${sel}`, j('PUT', body)); if (!r.erro) { pending = false; await load(); const sb = page().buttons[sel]; if (sb && sb.label !== body.label) { draft.label = sb.label; } if (draft.action && draft.action.type === 'folder' && sb && sb.action) draft.action = JSON.parse(JSON.stringify(sb.action)); }   // a pasta (id) é criada pelo servidor ao salvar
   return r;
 }
@@ -1447,9 +1471,11 @@ $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? E
 <script src="/car.js"></script>
 <script src="/bg.js"></script>
 <script src="/copy.js"></script>
+<script src="/update.js"></script>
 <script>
 (async () => {
   await loadI18n();
+  startUpdateWatch();
   apps = await api('/api/apps'); pluginsInfo = await api('/api/plugins');
   $('apps').innerHTML = apps.map(a => `<option value="${esc(a.name)}">`).join('');
   bindDrop(); drawLib();

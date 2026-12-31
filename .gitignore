@@ -15,6 +15,7 @@ node_modules/
 .pio/
 app/dist/
 app/server/
+app/update-test.json
 node/out/
 
 # Dumps de flash da placa: o NVS guarda a senha do Wi-Fi

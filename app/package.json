@@ -12,7 +12,8 @@
     "dev": "npm run build:server && electron .",
     "dist": "npm run build:server && node scripts/dist.mjs",
     "pack": "node scripts/pack.mjs",
-    "release": "npm run dist && npm run pack"
+    "release": "npm run dist && npm run pack",
+    "update-kit": "npm run build:server && node scripts/update-kit.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.0",

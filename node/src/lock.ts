@@ -6,8 +6,10 @@ import { DATA } from './env.ts';
 import { readJson, writeAtomic } from './safe-file.ts';
 
 const file = () => path.join(DATA, 'lock.json');
-let locked = false, since = 0, sleeping = false;
-export const setLocked = (on: boolean): void => { if (on && !locked) since = Date.now(); locked = on; };
+let locked = false, since = 0, sleeping = false, unlocked = 0;
+export const setLocked = (on: boolean): void => { if (on && !locked) since = Date.now(); if (!on && locked) unlocked = Date.now(); locked = on; };
+/** Quando (ms) a tela foi desbloqueada pela última vez: o apagar por inatividade da ESP recomeça daqui. */
+export const unlockedSince = (): number => unlocked;
 export const setSleeping = (on: boolean): void => { sleeping = on; };
 export const isLocked = (): boolean => locked;
 export const isSleeping = (): boolean => sleeping;

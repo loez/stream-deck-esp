@@ -14,7 +14,7 @@ export type D200Event = { t: 'key'; i: number; down: boolean };   // i: 0..13 (1
 export interface D200Device {
   readonly info: { model: 'D200' | 'D200H' | 'D200X'; serial: string; firmware: string; hardware: string };
   /** Guarda a imagem (em pé, 196x196; índice 13: D200_WIDE_PX). Só vai para o aparelho no commit(). */
-  setImage(i: number, rgba: Rgba): Promise<void>;
+  setImage(i: number, rgba: Rgba, o?: { maxBytes?: number }): Promise<void>;   // maxBytes: teto menor para quadros de animação
   clear(i?: number): Promise<void>;          // sem argumento: tudo (preto)
   commit(): Promise<void>;                   // envia o que mudou (um ZIP: página inteira ou parcial)
   setBrightness(pct: number): Promise<void>; // 0..100

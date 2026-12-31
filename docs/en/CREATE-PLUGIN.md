@@ -75,6 +75,8 @@ The folder name does not need to end in `.deckplugin` when importing (the app na
 | `actions[].ui` | no | HTML of the configuration screen (section 8) |
 | `actions[].states[]` | no | ready-made icons (`image`); `[0]` is the default icon before the plugin sends one; use the others with `image: {state: n}` (section 7) |
 | `locales` | no | translations of what the **app** shows for your plugin (section 10) |
+| `events` | no | computer events the plugin wants to receive (below, in section 6) |
+| `apps` | no | apps followed by `appLaunch`/`appExit` (up to 32) |
 
 Rules validated on import: `id`, `name`, `main` and an action with an `id`; `main` exists inside the folder; two plugins cannot have the same `id`.
 
@@ -131,6 +133,16 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 | `log(msg, level)` | writes to the plugin log (`info`, `warn`, `error`) |
 | `ready` · `onClose` · `send(msg)` | connection promise · what to do when the app is lost · raw protocol message (advanced use) |
 
+**Computer events (optional).** Declare what you want in `plugin.json` and register with `plugin.on`:
+```json
+{ "events": ["lock", "unlock", "resume", "appLaunch", "appExit"], "apps": ["com.obsproject.obs-studio", "obs64.exe", "obs"] }
+```
+```js
+plugin.on('lock', () => plugin.list().forEach((b) => b.set({ text: 'locked' })));
+plugin.on('appLaunch', (app) => plugin.log(`opened ${app.name}`));
+```
+Events: `lock`, `unlock`, `suspend`, `resume`, `frontApp`, `appLaunch`, `appExit`. `plugin.watchApps([...])` changes the app list while running (for example, the app chosen on the configuration screen). Without `events`, nothing changes for your plugin. The Plugins screen tells the user what the plugin watches. App names on each system and limitations (GNOME Wayland, server without the app): [`PLUGIN-PROTOCOL.md`, section 2.1](PLUGIN-PROTOCOL.md). Plugins in the Ulanzi Studio format do not get these events.
+
 ## 7. Icons, text, GIF and states
 `b.set(...)` accepts:
 - `image`: data URI (PNG/JPG/GIF/SVG) or a PNG `Buffer`. **`imageFile`**: a path inside the plugin folder (`'resources/x.png'`).
@@ -178,7 +190,7 @@ The app is pt-BR and English ([`TRANSLATION.md`](TRANSLATION.md)). The service r
 To translate what the **app** shows for your plugin (name, description, actions, hints), use `locales` in `plugin.json` (the key is the original text; without a translation the original shows). What the **plugin** sends (`toast`, `text`) and the screen itself, you translate.
 
 ## 11. Talking to the app (local HTTP)
-Your service can query and control the app over HTTP at `http://127.0.0.1:${process.env.DECK_PORT || 8765}`. These are **local** calls (no token; requests from other sites are refused). Useful ones:
+Your service can query and control the app over HTTP at `http://127.0.0.1:${process.env.DECK_PORT || 8765}`. These are **local** calls (requests from other sites are refused) and work without a token for the **same operating-system account** that runs the app: your plugin, your scripts and your browser. From **another account** on the computer, send the contents of the `owner-key` file (data folder, readable only by the owner) in the `X-Deck-Owner` header (see [SECURITY.md](../../SECURITY.md)). Useful ones:
 
 | Call | What for |
 |---|---|

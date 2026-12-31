@@ -54,6 +54,8 @@ async function main() {
   check(!carmissing.length, 'o carrossel tem tradução', carmissing.join(' | '));
   const bg = fs.readFileSync(path.join(ROOT, 'web', 'bg.js'), 'utf8'), bgmissing = [...bg.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!).filter((k) => !(k in EN));
   check(!bgmissing.length, 'o bloco de fundo tem tradução', bgmissing.join(' | '));
+  const upd = fs.readFileSync(path.join(ROOT, 'web', 'update.js'), 'utf8'), updmissing = [...upd.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\n/g, '\n')).filter((k) => !(k in EN));
+  check(!updmissing.length, 'o aviso de atualização tem tradução', updmissing.join(' | '));
   check(n4keys.size > 60 && !n4missing.length, `todas as ${n4keys.size} chaves da página do N4 têm tradução`, n4missing.join(' | '));
   // Ulanzi D200 (web/d200.js): chaves t('...'), os textos neutros (WORDS) e os estados
   const d2 = fs.readFileSync(path.join(ROOT, 'web', 'd200.js'), 'utf8').replace(/\r\n/g, '\n'), d2keys = new Set<string>();

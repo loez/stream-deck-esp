@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { lineWatcher } from './watch.ts';
+import type { RunningApp } from './types.ts';
 import { unzipTo } from './unzip.ts';
 import { runCmd } from '../exec.ts';
 import { runShellProcess } from './shell.ts';
@@ -145,6 +147,12 @@ function startWatcher(): void {
 }
 process.on('exit', () => { try { watcher?.kill(); } catch { /* já saiu */ } });   // uma vez só (o monitor pode reiniciar muitas vezes)
 
+// ---------- apps abertos (eventos de plugin): outro PowerShell, só enquanto um plugin pede; imprime os processos desta sessão a cada 3 s e sai se o servidor morrer ----------
+export const runningPs = (parent: number): string => `[Console]::OutputEncoding = [Text.Encoding]::UTF8; $s = (Get-Process -Id $PID).SessionId
+while (Get-Process -Id ${parent} -ErrorAction SilentlyContinue) { [Console]::Out.WriteLine(((@(Get-Process | Where-Object { $_.SessionId -eq $s } | ForEach-Object { $_.ProcessName }) | Sort-Object -Unique) -join '|')); Start-Sleep -Seconds 3 }`;
+export const parseWinRunning = (line: string): RunningApp[] => line.split('|').filter(Boolean).map((n) => ({ ids: [n + '.exe', n], name: n }));
+const running = lineWatcher('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(runningPs(process.pid), 'utf16le').toString('base64')], parseWinRunning);
+
 // ---------- apps: atalhos do Menu Iniciar ----------
 const startMenus = () => [path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
 function scanLnk(dir: string, depth: number, out: AppInfo[]): void {
@@ -266,6 +274,8 @@ const win: Platform = {
   async appVolumeSet(app, pct) { const [rc, o] = await ps(`${SESSIONS} [WA.Mix]::Set('${winApp(app)}', ${(Math.max(0, Math.min(100, pct)) / 100).toFixed(2)})`, false, 8000); return rc !== 0 ? [false, 'erro ao ajustar o volume'] : Number(o.trim()) > 0 ? [true, 'ok'] : [false, 'app sem som tocando']; },
   async audioApps() { const [rc, o] = await ps(`${SESSIONS} [WA.Mix]::List()`, false, 8000); return rc === 0 ? o.trim().split(',').filter(Boolean) : []; },
   async front() { startWatcher(); return latest; },
+  async runningApps() { return running.read(); },
+  stopRunningApps() { running.stop(); },
   isAppPath: (p) => { try { return fs.statSync(p).isFile() || fs.statSync(p).isDirectory(); } catch { return false; } },
   listApps() {
     const out: AppInfo[] = [], seen = new Set<string>();

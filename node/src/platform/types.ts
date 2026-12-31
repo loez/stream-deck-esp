@@ -3,6 +3,7 @@
 export type Result = [boolean, string];
 export type Key = ['code', number] | ['char', string];   // 'code' = código de tecla do macOS (a página de atalhos guarda assim); 'char' = um caractere
 export type Front = { bundle: string; name: string };    // app em foco: bundle = identificador estável (bundle id no Mac, nome do .exe no Windows, WM_CLASS no Linux)
+export type RunningApp = { ids: string[]; name: string };   // app aberto: ids = os nomes pelos quais um plugin pode pedir por ele
 export type AppInfo = { name: string; path: string };     // path = .app (Mac), atalho .lnk (Windows), arquivo .desktop (Linux)
 
 /** O que o player de música está tocando (botão "Tocando agora"). art = URL (http/https/file) da capa, quando o player informa. */
@@ -30,6 +31,10 @@ export interface Platform {
   media(k: string): Promise<Result>;
   /** App em foco agora (null se não deu para saber, ex.: Linux com Wayland puro). */
   front(): Promise<Front | null>;
+  /** Apps abertos agora (eventos de plugin appLaunch/appExit). null = ainda não dá para saber. Sem processo novo a cada chamada. */
+  runningApps?(): Promise<RunningApp[] | null>;
+  /** Ninguém mais quer saber: encerra o processo auxiliar, se houver. */
+  stopRunningApps?(): void;
   /** O caminho é um app instalado (usado para escolher entre o caminho e o nome)? */
   isAppPath(p: string): boolean;
   listApps(): AppInfo[];

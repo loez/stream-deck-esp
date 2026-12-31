@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
+import { lineWatcher } from './watch.ts';
+import type { RunningApp } from './types.ts';
 import { ASSETS, DATA } from '../env.ts';
 import { macMic } from './mic.ts';
 import { unzipTo, checkZipSize } from './unzip.ts';
@@ -28,6 +30,21 @@ let lastAsn = '', lastFront: Front | null = null;
 const bundleCache = new Map<string, string>();
 
 /** Shell de LOGIN do usuário (-l): o app aberto pelo Finder tem um PATH mínimo. */
+// Apps abertos (eventos de plugin): um osascript fica rodando e imprime o NSWorkspace a cada 3 s (sem permissão de Automação). O run loop precisa girar para a lista se atualizar; sai sozinho se o servidor morrer.
+export const RUNNING_JXA = `ObjC.import('AppKit'); ObjC.bindFunction('getppid', ['int', []]);
+function run() {
+  const out = $.NSFileHandle.fileHandleWithStandardOutput, parent = $.getppid();
+  while ($.getppid() === parent) {
+    const list = $.NSWorkspace.sharedWorkspace.runningApplications, a = [];
+    for (let i = 0; i < list.count; i++) { const x = list.objectAtIndex(i); a.push([ObjC.unwrap(x.bundleIdentifier) || '', ObjC.unwrap(x.localizedName) || '']); }
+    out.writeData($(JSON.stringify(a) + '\\n').dataUsingEncoding($.NSUTF8StringEncoding));
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(3));
+    delay(0.05);
+  }
+}`;
+export const parseMacRunning = (line: string): RunningApp[] => (JSON.parse(line) as [string, string][]).map(([id, name]) => ({ ids: [id, name].filter(Boolean), name: name || id }));
+const running = lineWatcher('/usr/bin/osascript', ['-l', 'JavaScript', '-e', RUNNING_JXA], parseMacRunning);
+
 export const macShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/zsh', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
 
 /** pbcopy/pbpaste leem o texto pela localidade: aberto pelo Finder ou no login o app não tem LANG, e os acentos saíam trocados. */
@@ -121,6 +138,8 @@ const mac: Platform = {
     lastAsn = asn; lastFront = bundle ? { bundle, name } : null;
     return lastFront;
   },
+  async runningApps() { return running.read(); },
+  stopRunningApps() { running.stop(); },
   async resources(want) {   // GPU: ioreg (IOAccelerator, sem sudo; Apple Silicon e AMD/Intel). RAM como o Monitor de Atividade: anônima + fixa (wired) + comprimida
     const gpuTxt = await out('ioreg', ['-r', '-d', '1', '-w0', '-c', 'IOAccelerator']);
     const g = [...gpuTxt.matchAll(/"Device Utilization %"=(\d+)/g)].map((m) => Number(m[1]));

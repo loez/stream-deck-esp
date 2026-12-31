@@ -1,0 +1,143 @@
+{
+  "id": "io.github.loez.obs",
+  "name": "OBS Studio",
+  "version": "1.0.0",
+  "author": "Luiz Mello",
+  "description": "Cenas, gravação, transmissão, áudio e câmera virtual do OBS pelo WebSocket dele. Projeto não oficial.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.obs.scene",
+      "name": "OBS: cena",
+      "tooltip": "Vai para a cena escolhida (destaca a cena no ar)",
+      "icon": "resources/scene.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/scene.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.obs.record",
+      "name": "OBS: gravar",
+      "tooltip": "Começa ou para a gravação",
+      "icon": "resources/record.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/record.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.obs.pause",
+      "name": "OBS: pausar gravação",
+      "tooltip": "Pausa ou retoma a gravação",
+      "icon": "resources/pause.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/pause.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.obs.stream",
+      "name": "OBS: transmitir",
+      "tooltip": "Começa ou encerra a transmissão",
+      "icon": "resources/stream.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/stream.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.obs.mute",
+      "name": "OBS: mudo de fonte",
+      "tooltip": "Silencia ou reativa uma fonte de áudio",
+      "icon": "resources/mute.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/mute.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.obs.virtualcam",
+      "name": "OBS: câmera virtual",
+      "tooltip": "Liga ou desliga a câmera virtual",
+      "icon": "resources/virtualcam.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/virtualcam.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.obs.replay",
+      "name": "OBS: salvar replay",
+      "tooltip": "Salva o buffer de replay",
+      "icon": "resources/replay.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/replay.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "OBS Studio": "OBS Studio",
+      "Cenas, gravação, transmissão, áudio e câmera virtual do OBS pelo WebSocket dele. Projeto não oficial.": "OBS scenes, recording, streaming, audio and virtual camera over its WebSocket. Unofficial project.",
+      "OBS: cena": "OBS: scene",
+      "Vai para a cena escolhida (destaca a cena no ar)": "Switches to the chosen scene (highlights the live one)",
+      "OBS: gravar": "OBS: record",
+      "Começa ou para a gravação": "Starts or stops recording",
+      "OBS: pausar gravação": "OBS: pause recording",
+      "Pausa ou retoma a gravação": "Pauses or resumes recording",
+      "OBS: transmitir": "OBS: stream",
+      "Começa ou encerra a transmissão": "Starts or ends the stream",
+      "OBS: mudo de fonte": "OBS: mute source",
+      "Silencia ou reativa uma fonte de áudio": "Mutes or unmutes an audio source",
+      "OBS: câmera virtual": "OBS: virtual camera",
+      "Liga ou desliga a câmera virtual": "Turns the virtual camera on or off",
+      "OBS: salvar replay": "OBS: save replay",
+      "Salva o buffer de replay": "Saves the replay buffer"
+    }
+  }
+}

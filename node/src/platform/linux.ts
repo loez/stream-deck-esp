@@ -13,7 +13,7 @@ import { killGroup, runShellProcess } from './shell.ts';
 import { pyRepr, sleep, strip } from '../util.ts';
 import { keyName } from './types.ts';
 import { linuxMic } from './mic.ts';
-import type { AppInfo, BatteryInfo, Key, NetCounters, NowPlaying, Platform, Result } from './types.ts';
+import type { AppInfo, BatteryInfo, Key, NetCounters, NowPlaying, Platform, Result, RunningApp } from './types.ts';
 
 const out = (cmd: string, args: string[]) => new Promise<string>((r) => execFile(cmd, args, { timeout: 3000 }, (e, o) => r(e ? '' : String(o))));
 const missing = (tool: string, how: string): Result => [false, `instale ${tool}${how ? ` (${how})` : ''}`];
@@ -433,6 +433,23 @@ export function readLinuxBattery(powerDir = '/sys/class/power_supply'): BatteryI
   return { percent: Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length), charging };
 }
 
+/** Apps abertos (eventos de plugin): lê /proc direto, sem processo nenhum, e só os processos deste usuário. Vale em X11 e Wayland. Identifica pelo nome do processo (comm, até 15 letras) e pelo arquivo do argv[0]. */
+export async function readProc(root = '/proc', uid = process.getuid?.()): Promise<RunningApp[] | null> {
+  let pids: string[];
+  try { pids = (await fs.promises.readdir(root)).filter((d) => /^\d+$/.test(d)); } catch { return null; }
+  const found = await Promise.all(pids.map(async (pid): Promise<RunningApp | null> => {
+    try {
+      const dir = `${root}/${pid}`;
+      if (uid !== undefined && (await fs.promises.stat(dir)).uid !== uid) return null;
+      const comm = (await fs.promises.readFile(`${dir}/comm`, 'utf8')).trim();
+      const argv0 = (await fs.promises.readFile(`${dir}/cmdline`, 'utf8')).split('\0')[0]!;
+      if (!argv0) return null;   // thread do kernel ou zumbi
+      return { ids: [comm, argv0.slice(argv0.lastIndexOf('/') + 1)], name: comm };
+    } catch { return null; }   // o processo saiu no meio da leitura
+  }));
+  return found.filter((x): x is RunningApp => x !== null);
+}
+
 /** Shell de LOGIN do usuário (-l): aberto pelo menu do sistema, o app tem um PATH mais curto que o do terminal. */
 export const linuxShell = (env: NodeJS.ProcessEnv = process.env): string => [env.SHELL, '/bin/bash', '/bin/sh'].find((s) => !!s && s.startsWith('/') && fs.existsSync(s)) ?? '/bin/sh';
 
@@ -542,6 +559,7 @@ const linux: Platform = {
     if (!cls) return null;
     return { bundle: cls.toLowerCase(), name: cls };
   },
+  runningApps: () => readProc(),
   isAppPath: (p) => /\.desktop$/.test(p) && fs.existsSync(p),
   listApps() {
     const seen = new Set<string>(), res: AppInfo[] = [];

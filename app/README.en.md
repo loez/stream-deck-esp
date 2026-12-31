@@ -25,6 +25,9 @@ npm run dist        # produces dist/Stream Deck ESP-darwin-arm64/Stream Deck ESP
 ```
 `npm run build:server` only compiles the server (`../node/tsconfig.build.json` -> `app/server`) and copies `assets/` and `web/`.
 
+## App update
+`update.cjs` (check, download, verification) and `update-helper.cjs` / `update-helper.ps1` (swap with the app closed). Tests: `cd node && npm run test:update`. To try the whole cycle without publishing a release: `npm run update-kit` builds `dist/teste-atualizacao-<system>-<arch>/` (an app that asks `127.0.0.1:8955`, a higher version and a fake server); run `node servidor-falso.mjs` (options `--hash-errado`, `--cortar`) and then `iniciar-teste`. Published packages do not carry that test origin.
+
 ## macOS permissions
 The app is signed "ad hoc" (no Apple account): it runs on the Mac that built it without warnings. The first time a button sends a shortcut/text, macOS asks for **Accessibility** and **Automation (System Events)** for "Stream Deck ESP": grant them once (System Settings > Privacy & Security). These permissions then belong to the app, not to Terminal.
 

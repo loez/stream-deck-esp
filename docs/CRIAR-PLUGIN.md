@@ -75,6 +75,8 @@ O nome da pasta não precisa terminar em `.deckplugin` ao importar (o app dá o 
 | `actions[].ui` | não | HTML da tela de configuração (seção 8) |
 | `actions[].states[]` | não | ícones prontos (`image`); o `[0]` é o ícone padrão antes do plugin mandar um; use os outros com `image: {state: n}` (seção 7) |
 | `locales` | não | traduções do que o **app** mostra do seu plugin (seção 10) |
+| `events` | não | eventos do computador que o plugin quer receber (abaixo, na seção 6) |
+| `apps` | não | apps acompanhados por `appLaunch`/`appExit` (até 32) |
 
 Regras validadas ao importar: `id`, `name`, `main` e uma ação com `id`; `main` existe dentro da pasta; dois plugins não podem ter o mesmo `id`.
 
@@ -131,6 +133,16 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 | `log(msg, nível)` | escreve no log do plugin (`info`, `warn`, `error`) |
 | `ready` · `onClose` · `send(msg)` | promessa da conexão · o que fazer ao perder o app · mensagem crua do protocolo (uso avançado) |
 
+**Eventos do computador (opcionais).** Declare no `plugin.json` o que quer e registre com `plugin.on`:
+```json
+{ "events": ["lock", "unlock", "resume", "appLaunch", "appExit"], "apps": ["com.obsproject.obs-studio", "obs64.exe", "obs"] }
+```
+```js
+plugin.on('lock', () => plugin.list().forEach((b) => b.set({ text: 'bloqueado' })));
+plugin.on('appLaunch', (app) => plugin.log(`abriu ${app.name}`));
+```
+Eventos: `lock`, `unlock`, `suspend`, `resume`, `frontApp`, `appLaunch`, `appExit`. `plugin.watchApps([...])` troca a lista de apps em execução (por exemplo, o app escolhido na tela de configuração). Sem `events`, nada muda para o seu plugin. A tela de Plugins mostra ao usuário o que o plugin observa. Nomes dos apps em cada sistema e limitações (GNOME Wayland, servidor sem o app): [`PROTOCOLO-PLUGIN.md`, seção 2.1](PROTOCOLO-PLUGIN.md). Plugins no formato do Ulanzi Studio não têm esses eventos.
+
 ## 7. Ícones, texto, GIF e estados
 `b.set(...)` aceita:
 - `image`: data URI (PNG/JPG/GIF/SVG) ou `Buffer` PNG. **`imageFile`**: caminho dentro da pasta do plugin (`'resources/x.png'`).
@@ -178,7 +190,7 @@ O app é pt-BR e inglês ([`TRADUCAO.md`](TRADUCAO.md)). O serviço lê `plugin.
 Para traduzir o que o **app** mostra do seu plugin (nome, descrição, ações, dicas), use `locales` no `plugin.json` (a chave é o texto original; sem tradução aparece o original). O que o **plugin** envia (`toast`, `text`) e a própria tela, você traduz.
 
 ## 11. Falar com o app (HTTP local)
-Seu serviço pode consultar e controlar o app por HTTP em `http://127.0.0.1:${process.env.DECK_PORT || 8765}`. São chamadas **locais** (sem token; pedidos de outros sites são recusados). Úteis:
+Seu serviço pode consultar e controlar o app por HTTP em `http://127.0.0.1:${process.env.DECK_PORT || 8765}`. São chamadas **locais** (pedidos de outros sites são recusados) e valem para a **mesma conta do sistema** que roda o app, sem token: o seu plugin, os seus scripts e o seu navegador. De **outra conta** do computador, mande o conteúdo do arquivo `owner-key` (pasta de dados, legível só pelo dono) no cabeçalho `X-Deck-Owner` (ver [SECURITY.md](../SECURITY.md)). Úteis:
 
 | Chamada | Para quê |
 |---|---|

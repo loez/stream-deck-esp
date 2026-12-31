@@ -73,6 +73,8 @@ jobs:
         working-directory: app
       - run: node scripts/smoke-hid.mjs   # o app empacotado carrega o módulo nativo do node-hid (não abre nenhum aparelho)
         working-directory: app
+      - run: node scripts/smoke-update.mjs   # o pacote gerado é reconhecido como atualizável (um arquivo novo do Electron quebraria isso em silêncio)
+        working-directory: app
       - uses: actions/upload-artifact@v4
         with:
           name: stream-deck-esp-${{ matrix.os }}

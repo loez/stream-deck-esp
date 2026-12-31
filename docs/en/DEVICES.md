@@ -169,6 +169,8 @@ The font is Montserrat (the same on the server and the board). The title uses th
 - The smallest text the code accepts is **10 px**: about 1.8 mm on the S3, 1.5 mm on the P4, 1.6 mm on the N4 and 1.2 mm on the D200, using the ppi above. **Legibility on the device was not measured**; on the D200 prefer 16 px or more.
 - A larger font or a denser grid reduces the lines (2 only when at least 36 px remain for the icon).
 
+Each button can have its own title **color** and **size** (Small, Normal, Large, Extra large: font and bar scale from the grid font, the bar is capped at 60% of the height and lines that do not fit are dropped). Works on the ESP boards, N4, D200 and in the preview. On ESP boards a title with a custom color or size is drawn into the image (no firmware flashing). It does not apply to text the board itself draws in standalone mode (battery, brightness) nor to N4 knob names; multi-line command output takes the color, not the size.
+
 ## Rules for whoever draws (feature, widget, plugin)
 1. **Never assume a square or a fixed size.** Single-button ratios go from 0.44 (P4 8x2) to 5.73 (P4 2x6), and merged buttons go further. Test at least 73x45, 73x96, 112x112, 176x112, 121x88, 121x276, 196x196, 458x196 and 504x88.
 2. **Measure the text** (`measureText` on the canvas, `textWidth` in `fit.ts`) and shrink it or change the layout. Do not size by height alone: "99.9 MB/s" in a height-proportional font does not fit in half an N4 strip section. In the network monitor the side-by-side layout is only used when width >= 2x height; below that, download on top and upload below.
@@ -195,8 +197,8 @@ The font is Montserrat (the same on the server and the board). The title uses th
 | | ESP | N4 | D200 |
 |---|---|---|---|
 | Format sent | RGB565 (deflate) | JPEG up to 9000 bytes; PNG with transparency up to 28000 | PNG (or JPEG if large), in a ZIP |
-| GIF on a button | animates | animates | **shown still** |
-| Animation limits | 8 buttons per page, 32 frames, 480 KB per button, 3 MB per page, minimum delay 70 ms (raised according to area: S3 1.0 Mpx/s, P4 6.0 Mpx/s) | 64 frames, minimum delay 100 ms, up to 3 frames per 90 ms tick (~30 frames/s across all screens) | not applicable |
+| GIF on a button | animates | animates | animates, with limits (up to 4 keys) |
+| Animation limits | 8 buttons per page, 32 frames, 480 KB per button, 3 MB per page, minimum delay 70 ms (raised according to area: S3 1.0 Mpx/s, P4 6.0 Mpx/s) | 64 frames, minimum delay 100 ms, up to 3 frames per 90 ms tick (~30 frames/s across all screens) | 4 keys, 20 frames, minimum delay 250 ms, ~14 KB per frame; pauses on press, lock and sleep |
 | Page background | still image inside the buttons (GIF/video: first frame) | image, GIF or video (up to 20 s, ~12 frames/s) | none |
 
 - **Uploaded GIF:** up to 10 MB, 2048x2048, 600 frames and 100 million pixels over all frames. Background video: file up to 100 MB.

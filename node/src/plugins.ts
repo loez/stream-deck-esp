@@ -13,6 +13,9 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import net from 'node:net';
 import type { ChildProcess } from 'node:child_process';
+import { defaultAccess } from './access.ts';
+import type { Access } from './access.ts';
+import type http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { PLUGINS_DIR, PLUGIN_PORT, ULANZI_DIR, PORT, DATA, UPLOADS } from './env.ts';
 import type { Store, Button } from './config.ts';
@@ -32,9 +35,11 @@ import type { Raster } from './resample.ts';
 import { ACTIONS } from './actions.ts';
 import { decodeDeck, encodeDeck, decodeUlanzi, encodeUlanzi } from './plugin-protocol.ts';
 import type { In, Out, Proto, BtnRef, Controller } from './plugin-protocol.ts';
+import { PluginEvents, eventList, appList } from './plugin-events.ts';
+import type { EventName, PowerEvent } from './plugin-events.ts';
 
 type MAction = { id: string; name: string; icon?: string; tooltip?: string; ui?: string; states: { name?: string; image?: string }[]; controllers: Controller[] };
-type Manifest = { id: string; name: string; version?: string; author?: string; description?: string; icon?: string; main: string; actions: MAction[]; fmt: 'deck' | 'ulanzi'; jsOk: boolean; locales?: Record<string, Record<string, string>> };
+type Manifest = { id: string; name: string; version?: string; author?: string; description?: string; icon?: string; main: string; actions: MAction[]; fmt: 'deck' | 'ulanzi'; jsOk: boolean; locales?: Record<string, Record<string, string>>; events?: EventName[]; apps?: string[] };
 type Plugin = { dir: string; root: string; m: Manifest; supported: boolean; why: string; proc?: ChildProcess; sock?: WebSocket; wantRun: boolean; restarts: number[]; failed: boolean; told: Map<string, string>; activeTold: Map<string, boolean>; log: string[] };
 type Assign = { ctx: string; store: Store; pid: number; slot: number; visible: boolean; plugin: string; action: string; actionid: string; key: string; controller?: Controller; settings: Record<string, any>; active: boolean };
 type Held = { at: number; ran: boolean; rotated: boolean };   // botão/knob de plugin apertado agora (N4)
@@ -56,6 +61,7 @@ export function readManifest(root: string): Manifest {
     const j = read(own);
     if (!j.id || !j.name || !j.main || !Array.isArray(j.actions) || !j.actions.length) throw new Error('plugin.json precisa de id, name, main e actions');
     return { id: String(j.id), name: String(j.name), version: j.version, author: j.author, description: j.description, icon: j.icon, main: String(j.main), fmt: 'deck', jsOk: /\.m?js$/.test(String(j.main)), locales: j.locales && typeof j.locales === 'object' ? j.locales : undefined,
+      events: eventList(j.events), apps: appList(j.apps),   // eventos do computador que o plugin quer (opcional)
       actions: j.actions.map((a: any) => ({ id: String(a.id), name: String(a.name ?? a.id), icon: a.icon, tooltip: a.tooltip, ui: a.ui, states: Array.isArray(a.states) ? a.states : [], controllers: controllersOf(a.controllers) })) };
   }
   if (fs.existsSync(legacy)) {   // formato do Ulanzi Studio
@@ -109,7 +115,7 @@ function applyPatches(uuid: string, root: string): void {
 const PRIVATE_IP = /(?:192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)/;
 export const lanBlocked = (log: string[]): boolean => log.filter((l) => l.includes('EHOSTUNREACH') && PRIVATE_IP.test(l)).length >= 3;
 export type PluginInfo = { uuid: string; name: string; version: string; author: string; description: string; dir: string; supported: boolean; why: string; running: boolean; ready: boolean; failed: boolean; icon: string; lanBlocked: boolean; lanProbe: string; uses: number; dev: { linked: string; watching: boolean; reloadedAt: number; reloadWhy: string; error: string };
-  actions: { uuid: string; name: string; tooltip: string; hasPI: boolean; icon: string; controllers: Controller[] }[]; log: string[] };
+  actions: { uuid: string; name: string; tooltip: string; hasPI: boolean; icon: string; controllers: Controller[] }[]; log: string[]; events?: EventName[]; watchApps?: string[] };
 export type Importable = { dir: string; name: string; version: string; supported: boolean; why: string; sensitive: string[] };
 
 /** Atualização de um plugin com segredos vinda de outra origem: a página pergunta antes. */
@@ -129,13 +135,18 @@ export class PluginHost {
   private stopping = false;
   private syncTimer?: NodeJS.Timeout;
   private verCounter = 0;
+  private events = new PluginEvents();
+  private watching = new Map<string, string[]>();   // uuid -> apps pedidos agora (manifesto ou apps.watch), para a tela de plugins
 
   readonly workspaces: Workspaces | null;   // todos os aparelhos; sem isso, só `store`
   private held = new Map<string, Held>();                                  // por contexto
   private heldAt = new Map<string, string>();                              // "pid:slot" -> contexto apertado (o soltar vai para o MESMO item)
   private recent = new Map<string, { at: number; result: Promise<Result> }>();   // `run` enviado ao soltar, para o pluginPress do mesmo toque não repetir
-  constructor(store: Store, workspaces: Workspaces | null = null) { this.store = store; this.workspaces = workspaces; }
+  private access: Access;
+  constructor(store: Store, workspaces: Workspaces | null = null, access: Access = defaultAccess()) { this.store = store; this.workspaces = workspaces; this.access = access; }
   private stores(): Store[] { return this.workspaces ? this.workspaces.all().map((w) => w.store) : [this.store]; }
+  /** O computador bloqueou/desbloqueou/dormiu/acordou: avisa os plugins que pediram. */
+  power(event: PowerEvent): void { this.events.power(event); }
   private storeOf(pid: number): Store { return this.stores().find((s) => s.getPage(pid)) ?? this.store; }
   private bumpRev(): void { for (const s of this.stores()) s.cfg.rev++; }
   pluginPress(pid: number, slot: number): Promise<Result> { return this.press(pid, slot); }
@@ -186,7 +197,11 @@ export class PluginHost {
       const wss = new WebSocketServer({
         host: '127.0.0.1', port: PLUGIN_PORT,
         // Processos de plugin (Node) não enviam Origin. Páginas web enviam: só aceitamos a nossa própria página (a tela de configuração do plugin roda nela, num iframe).
-        verifyClient: (info: { origin?: string }) => !info.origin || allowed.has(info.origin),
+        // E só a conta dona (access.ts): os plugins que iniciamos e a página aberta por ela.
+        verifyClient: (info: { origin?: string; req: http.IncomingMessage }, done: (ok: boolean, code?: number) => void) => {
+          if (info.origin && !allowed.has(info.origin)) return done(false, 401);
+          this.access.allowed(info.req.socket, info.req.headers).then((ok) => done(ok, 403), () => done(false, 403));
+        },
       });
       wss.once('listening', () => { this.wss = wss; resolve(true); });
       wss.once('error', (e: Error) => { console.log(`[plugins] não foi possível abrir 127.0.0.1:${PLUGIN_PORT} (${e.message}): plugins desativados`); resolve(false); });
@@ -218,7 +233,7 @@ export class PluginHost {
   }
 
   stop(): void {
-    this.stopping = true; clearTimeout(this.syncTimer); for (const k of [...this.watchers.keys()]) this.unwatch(k);
+    this.stopping = true; this.events.stop(); clearTimeout(this.syncTimer); for (const k of [...this.watchers.keys()]) this.unwatch(k);
     for (const p of this.plugins.values()) { p.wantRun = false; p.proc?.kill('SIGTERM'); }
     this.wss?.close();
   }
@@ -263,6 +278,7 @@ export class PluginHost {
       uuid: p.m.id, name: L(p.m.name), version: p.m.version ?? '', author: p.m.author ?? '', description: L(p.m.description ?? ''), dir: p.dir, supported: p.supported, why: p.why,
       running: !!p.proc, ready: !!p.sock && p.sock.readyState === WebSocket.OPEN, failed: p.failed, icon: p.m.icon ?? '', lanBlocked: lanBlocked(p.log) && this.lanDenied(), lanProbe: this.lanProbe.detail, uses: this.buttonsUsing(p.m.id).length,
       actions: p.m.actions.map((a) => ({ uuid: a.id, name: L(a.name), tooltip: L(a.tooltip ?? ''), hasPI: !!a.ui, icon: a.icon ?? '', controllers: a.controllers })), log: p.log.slice(-40),
+      ...(p.m.events?.length ? { events: p.m.events, watchApps: this.watching.get(p.m.id) ?? p.m.apps ?? [] } : {}),
       dev: { linked: this.dev.links[p.m.id] ?? '', watching: this.dev.watch || !!this.dev.links[p.m.id], reloadedAt: this.devState.get(p.m.id)?.at ?? 0, reloadWhy: this.devState.get(p.m.id)?.why ?? '', error: this.devState.get(p.m.id)?.error ?? '' },
     }; });
   }
@@ -308,7 +324,7 @@ export class PluginHost {
       removeItems(b, (a) => a.type === 'plugin' && a.plugin === uuid);
       if (b.action && !(b.action.type === 'plugin' && b.action.plugin === uuid)) { b.imgrev++; invalidateRaw(pid, slot); store.bumpSlot(pid, slot); continue; }   // sobraram itens do carrossel: só os deste plugin saem
       if (b.image) removeUpload(path.join(UPLOADS, b.image));
-      const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.bg; b.imgrev++; if (span) b.span = span;
+      const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.titleColor; delete b.titleSize; delete b.bg; b.imgrev++; if (span) b.span = span;
       invalidateRaw(pid, slot); store.bumpSlot(pid, slot);
     }
     for (const [aid, a] of [...this.want.entries()]) if (a.plugin === uuid) { this.want.delete(aid); this.icons.delete(a.actionid); }
@@ -623,7 +639,7 @@ export class PluginHost {
     pipe(child.stdout); pipe(child.stderr);
     child.on('error', (e) => { p.log.push(`erro ao iniciar: ${e.message}`); });
     child.on('exit', (code, sig) => {
-      p.proc = undefined; p.sock = undefined; p.told.clear(); p.activeTold.clear();
+      p.proc = undefined; p.sock = undefined; p.told.clear(); p.activeTold.clear(); this.dropEvents(p);
       if (this.stopping || !p.wantRun) return;
       const now = Date.now(); p.restarts = p.restarts.filter((t) => now - t < 60_000); p.restarts.push(now);
       console.log(`[plugins] ${p.m.name} encerrou (código ${code}, sinal ${sig})`);
@@ -631,7 +647,8 @@ export class PluginHost {
       setTimeout(() => this.queueSync(), 1500);
     });
   }
-  private stopPlugin(p: Plugin): void { p.wantRun = false; p.sock?.close(); p.proc?.kill('SIGTERM'); }
+  private dropEvents(p: Plugin): void { this.events.remove(p); this.watching.delete(p.m.id); }
+  private stopPlugin(p: Plugin): void { this.dropEvents(p); p.wantRun = false; p.sock?.close(); p.proc?.kill('SIGTERM'); }
 
   // ================= mensagens =================
   /** Envia um evento do host para uma conexão, na língua dela (v2 ou legado). */
@@ -644,7 +661,7 @@ export class PluginHost {
   private onClose(ws: WebSocket): void {
     const meta = this.meta.get(ws); if (!meta) return;
     if (meta.role === 'pi' && meta.actionid) this.pis.get(meta.actionid)?.delete(ws);
-    if (meta.role === 'main' && meta.plugin && meta.plugin.sock === ws) { meta.plugin.sock = undefined; meta.plugin.told.clear(); meta.plugin.activeTold.clear(); }
+    if (meta.role === 'main' && meta.plugin && meta.plugin.sock === ws) { meta.plugin.sock = undefined; meta.plugin.told.clear(); meta.plugin.activeTold.clear(); this.dropEvents(meta.plugin); }
   }
 
   private onMessage(ws: WebSocket, msg: any): void {
@@ -684,6 +701,10 @@ export class PluginHost {
         this.out(this.plugins.get(id)?.sock, o); for (const [c, set] of this.pis) if (this.byActionId(c)?.plugin === id) set.forEach((x) => this.out(x, o));
         break;
       }
+      case 'apps.watch': {
+        const p = meta.plugin; if (meta.role !== 'main' || !p?.m.events?.some((e) => e === 'appLaunch' || e === 'appExit')) break;   // sem declarar no manifesto, nada é observado
+        const apps = appList(ev.apps); this.watching.set(p.m.id, apps); this.events.setApps(p, apps); this.bumpRev(); break;
+      }
       case 'unsupported': console.log(`[plugins] ${ev.what} não é suportado neste host`); break;
     }
   }
@@ -694,6 +715,7 @@ export class PluginHost {
     if (p.sock && p.sock.readyState === WebSocket.OPEN) { ws.close(); return; }   // um serviço principal por plugin: a primeira conexão vence (outro processo não derruba nem substitui o plugin em execução)
     p.sock = ws; p.told.clear(); p.activeTold.clear(); this.meta.set(ws, { role: 'main', proto, plugin: p });
     this.doSync();   // envia add/active de todos os botões deste plugin
+    if (proto === 'deck') this.events.add(p, p.m.events ?? [], p.m.apps ?? [], (event, app) => this.out(ws, { k: 'event', event, ...(app ? { app } : {}) }));
   }
   private registerUi(ws: WebSocket, actionid: string, proto: Proto): void {
     const a = [...this.collect().values()].find((x) => x.actionid === actionid);   // tela de configuração: precisa corresponder a um botão atribuído

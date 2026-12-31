@@ -115,6 +115,38 @@ ws.display!.set({ sleepMin: 1, brightness: 40 }); await go(500); check(dev.brigh
 await go(61_000); check(dev.asleep, 'apaga depois do tempo sem uso');
 const page0 = store.cfg.current; await key(8, true); await key(8, false); await go(500);
 check(!dev.asleep && store.cfg.current === page0, 'o toque que acorda não executa nada');
+// ---------- GIF animado (limites: anim.ts) ----------
+{
+  const { GifWriter } = (await import('omggif')).default ?? await import('omggif');
+  const gif = (w: number, frames: number[]) => { const buf = Buffer.alloc(w * w * frames.length * 2 + 2048), gw = new GifWriter(buf, w, w, { palette: [0, 0xff0000, 0x00ff00, 0x0000ff], loop: 0 }); for (const c of frames) gw.addFrame(0, 0, w, w, new Uint8Array(w * w).fill(c), { delay: 30 }); return buf.subarray(0, gw.end()); };
+  const { UPLOADS } = await import('../src/env.ts'); fs.mkdirSync(UPLOADS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOADS, 'anima.gif'), gif(32, [1, 2, 3]));
+  { const { animOf } = await import('../src/d200/anim.ts'); fs.writeFileSync(path.join(UPLOADS, 'curto.gif'), (() => { const buf = Buffer.alloc(8192), gw = new GifWriter(buf, 8, 8, { palette: [0, 0xff0000] }); for (const c of [0, 1]) gw.addFrame(0, 0, 8, 8, new Uint8Array(64).fill(c), { delay: 2 }); return buf.subarray(0, gw.end()); })());
+    set(0, { image: 'curto.gif' }); let a = null; for (let k = 0; k < 100 && !a; k++) { a = await animOf(store, store.cfg.current, 0, 0, undefined, () => {}); if (!a) await new Promise((r) => setTimeout(r, 20)); }
+    check(a?.idx.length === 2 && a.delay[0] === 250, 'GIF de volta muito curta ainda anima (2 quadros)', JSON.stringify(a?.delay)); }
+  const pg = store.getPage(store.cfg.current)!; pg.buttons.fill(emptyButton()); for (let k = 0; k < pg.buttons.length; k++) pg.buttons[k] = emptyButton();
+  for (const slot of [0, 1, 2, 3, 4, 8]) set(slot, { image: 'anima.gif' });
+  const px = (i: number) => { const im = dev.images.get(i)!, k = (60 * im.w + 98) * 4; return `${im.data[k]},${im.data[k + 1]},${im.data[k + 2]}`; };
+  const waitFrame = async () => { for (let k = 0; k < 100 && px(0) === '22,22,26'; k++) { await new Promise((r) => setTimeout(r, 20)); await go(100); } };
+  await go(1000); await waitFrame();
+  const seen = new Set<string>(), other = new Set<string>(); let c0 = dev.commits;
+  for (let k = 0; k < 20; k++) { await go(100); seen.add(px(0)); other.add(px(8)); }
+  check(seen.size >= 3, 'o GIF anima na tecla', [...seen].join(' '));
+  check(dev.commits - c0 <= 9 && dev.commits - c0 >= 4, 'no máximo ~4 envios por segundo', String(dev.commits - c0));
+  check(other.size === 1, 'no máximo 4 teclas animadas: a 6ª fica parada', [...other].join(' '));
+  dev.emit({ t: 'key', i: 9, down: true }); dev.emit({ t: 'key', i: 9, down: false }); await idle(); await go(100); c0 = dev.commits; await go(200);
+  check(dev.commits === c0, 'a animação espera logo depois de um toque', String(dev.commits - c0));
+  rt.setLocked(true); await go(500); c0 = dev.commits; await go(3000);
+  check(dev.asleep && dev.commits === c0, 'bloqueado: não envia quadros', String(dev.commits - c0));
+  rt.setLocked(false); await go(1500); c0 = dev.commits; await go(1000);
+  check(!dev.asleep && dev.commits > c0, 'ao desbloquear volta a animar');
+  ws.display!.set({ sleepMin: 1 }); await go(61_000); c0 = dev.commits; await go(3000);
+  check(dev.asleep && dev.commits === c0, 'em repouso não envia quadros', String(dev.commits - c0));
+  ws.display!.set({ sleepMin: 0 }); await go(500);
+  for (const slot of [0, 1, 2, 3, 4, 8]) set(slot, {});
+  await go(1000); c0 = dev.commits; await go(1500);
+  check(dev.commits === c0, 'tirou os GIFs: para de enviar', String(dev.commits - c0));
+}
 await rt.stop();
 
 // ---------- manager: bloqueio e suspensão, com backend e driver falsos ----------

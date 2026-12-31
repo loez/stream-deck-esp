@@ -1,5 +1,5 @@
 // Comportamento do D200/D200H: teclas do aparelho -> ações; configuração -> imagens. Sem HTTP.
-// Cada envio é um ZIP com o que mudou: as mudanças são juntadas (um commit por volta, no máximo um a cada COMMIT_MS) e GIF não é animado.
+// Cada envio é um ZIP com o que mudou: as mudanças são juntadas (um commit por volta, no máximo um a cada COMMIT_MS) e a animação de GIF tem limites próprios (anim.ts).
 import crypto from 'node:crypto';
 import { press } from '../press.ts';
 import { bindDisplay } from '../dial.ts';
@@ -13,6 +13,8 @@ import { d200Slot } from '../layout.ts';
 import { holdButton } from '../items.ts';
 import type { Button } from '../config.ts';
 import { renderSurface } from './surface.ts';
+import { animOf, animFrame, ANIM_KEYS, ANIM_MS, ANIM_FRAME_BYTES } from './anim.ts';
+import type { Anim } from './anim.ts';
 import { getSaver, saverFrame, composeSaver, cut, d200Rect, D200_VIEW } from '../screensaver.ts';
 import type { SaverFrame, SaverPrefs } from '../screensaver.ts';
 import type { Toast } from './surface.ts';
@@ -24,6 +26,7 @@ import type { D200Device, D200Event, Rgba } from './types.ts';
 export type RuntimeOpts = { host: PluginApi | null; now?: () => number; timers?: Timers };
 export const HOLD_MS = 600, TICK_MS = 100, COMMIT_MS = 200, TOAST_MS = 1500;
 const RETRY_MS = 2000;   // envio que falhou: tenta de novo depois disto
+const QUIET_MS = 400;    // depois de um toque a animação espera: o envio da resposta vem primeiro
 
 type Timer = ReturnType<typeof setTimeout>;
 type KeyHeld = { pid: number; slot: number; plugin: boolean; fired: boolean; timer?: Timer; release?: () => void; car?: Button };
@@ -51,6 +54,8 @@ export class Runtime {
   private lockedAt = 0;
   private saverKey = '';
   private saverLight = -1;
+  private anims = new Map<number, Anim>();
+  private animAt = 0;
 
   constructor(ws: Workspace, device: D200Device, opts: RuntimeOpts) {
     this.ws = ws; this.device = device; this.opts = opts;
@@ -210,13 +215,40 @@ export class Runtime {
     for (const [i, t] of this.toasts) if (t.until <= now) { this.toasts.delete(i); this.dirty = true; }
     if (now < this.retryAt || (this.lastPaint && now - this.lastPaint < COMMIT_MS)) return;   // junta as mudanças antes de enviar
     const sig = this.signature();
-    if (!this.dirty && sig === this.lastSig) return;
+    if (!this.dirty && sig === this.lastSig) return this.animTick(now);
     this.lastPaint = now;
-    const job: Promise<void> = this.paint(sig).catch((e) => {
+    this.run(this.paint(sig));
+  }
+
+  /** Um envio por vez (desenho ou quadro de animação). */
+  private run(work: Promise<void>): void {
+    const job: Promise<void> = work.catch((e) => {
       this.hashes.clear(); this.dirty = true; this.retryAt = this.now() + RETRY_MS; console.error('[d200] desenho', e instanceof Error ? e.message : e);
     }).finally(() => { if (this.job === job) this.job = null; });
     this.job = job;
   }
+
+  private animTick(now: number): void {
+    if (now < this.animAt || this.keys.size || now - this.lastInput < QUIET_MS) return;
+    const due = [...this.anims].filter(([, a]) => a.next <= now + TICK_MS / 2);
+    if (due.length) this.run(this.animate(now, due));
+  }
+
+  /** Avança os GIFs que venceram, num envio só. Se o aparelho estiver lento, o próximo espera o dobro do que este levou. */
+  private async animate(now: number, due: [number, Anim][]): Promise<void> {
+    const out: { i: number; hash: string }[] = [], started = Date.now();
+    for (const [i, a] of due) {
+      if (!this.running || this.asleep || this.locked || this.dirty) return;
+      a.frame = (a.frame + 1) % a.idx.length; a.next = Math.max(a.next + a.delay[a.frame]!, now);
+      const rgba = await animFrame(this.store, a, this.toastOf(i, a.pid)), hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
+      if (this.hashes.get(i) === hash) continue;
+      await this.device.setImage(i, rgba, { maxBytes: ANIM_FRAME_BYTES }); out.push({ i, hash });
+    }
+    if (out.length && this.running && !this.asleep && !this.locked) { await this.device.commit(); for (const x of out) this.hashes.set(x.i, x.hash); }
+    this.animAt = now + Math.max(ANIM_MS, 2 * (Date.now() - started));
+  }
+
+  private toastOf(i: number, pid: number): Toast | undefined { const t = this.toasts.get(i); return t && t.pid === pid ? t : undefined; }
 
   private sleep(): void {
     this.asleep = true; this.toasts.clear();
@@ -246,18 +278,23 @@ export class Runtime {
 
   private async paint(sig: string): Promise<void> {
     this.dirty = false; this.lastSig = sig;
-    const out: { i: number; rgba: Rgba; hash: string }[] = [];
+    const out: { i: number; rgba: Rgba; hash: string; anim: boolean }[] = [], anims = new Map<number, Anim>();
     for (const v of this.shown()) {
-      let rgba: Rgba;
+      let rgba: Rgba, anim: Anim | null = null;
       try {
-        const t = this.toasts.get(v.i), cv = await renderSurface(this.store, v.pid, v.slot, t && t.pid === v.pid ? t : undefined);
-        rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data };
+        if (anims.size < ANIM_KEYS) anim = await animOf(this.store, v.pid, v.slot, this.now(), this.anims.get(v.i), () => { this.dirty = true; });
+        if (anim) { anims.set(v.i, anim); rgba = await animFrame(this.store, anim, this.toastOf(v.i, v.pid)); }
+        else {
+          const cv = await renderSurface(this.store, v.pid, v.slot, this.toastOf(v.i, v.pid));
+          rgba = { w: cv.width, h: cv.height, data: cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data };
+        }
       } catch (e) { console.error(`[d200] não desenhou a tecla ${v.i}:`, e instanceof Error ? e.message : e); continue; }
       const hash = crypto.createHash('sha1').update(rgba.data).digest('base64');
-      if (this.hashes.get(v.i) !== hash) out.push({ i: v.i, rgba, hash });
+      if (this.hashes.get(v.i) !== hash) out.push({ i: v.i, rgba, hash, anim: !!anim });
     }
+    this.anims = anims;
     if (!this.running || this.asleep || this.locked || !out.length) { if (this.asleep) this.dirty = true; return; }
-    for (const x of out) await this.device.setImage(x.i, x.rgba);
+    for (const x of out) await this.device.setImage(x.i, x.rgba, x.anim ? { maxBytes: ANIM_FRAME_BYTES } : undefined);
     await this.device.commit();
     for (const x of out) this.hashes.set(x.i, x.hash);
   }

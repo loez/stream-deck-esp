@@ -10,6 +10,18 @@ import type { Store, Page } from './config.ts';
 export type { Front } from './platform/index.ts';
 /** App que está na frente agora (ou null se não deu para saber). */
 export async function readFront(): Promise<Front | null> {
+  const f = await readFrontNow();
+  frontReadAt = Date.now();
+  for (const w of frontWatchers) w(f);
+  return f;
+}
+// Quem mais quer saber do app em foco (os eventos de plugin) aproveita as leituras que a troca automática já faz.
+const frontWatchers = new Set<(f: Front | null) => void>();
+let frontReadAt = 0;
+export function watchFront(cb: (f: Front | null) => void): () => void { frontWatchers.add(cb); return () => { frontWatchers.delete(cb); }; }
+/** Há quanto tempo (ms) o app em foco foi lido pela última vez. */
+export const frontAge = (): number => Date.now() - frontReadAt;
+async function readFrontNow(): Promise<Front | null> {
   if (FRONT_FILE) {
     try { const [bundle, name] = fs.readFileSync(FRONT_FILE, 'utf8').trim().split('|'); return bundle ? { bundle, name: name || bundle } : null; } catch { return null; }
   }

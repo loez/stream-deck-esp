@@ -11,7 +11,7 @@ import { commandText } from './command-output.ts';
 import { ASSETS, OS } from './env.ts';
 import { tr } from './i18n.ts';
 import { cps, slice, strip } from './util.ts';
-import type { Action, Button } from './config.ts';
+import type { Action, Button, TitleSize } from './config.ts';
 import { hooks } from './hooks.ts';
 import { DEFAULT_NAMES } from './env.ts';
 
@@ -73,7 +73,21 @@ function wrapWords(text: string, px: number, TEXT_W: number): [string[], boolean
   return [lines, broke];
 }
 
-export type Fit = { text: string; fs: number; truncated: boolean; bar?: number };   // bar: altura da faixa quando é diferente da padrão
+export type Fit = { text: string; fs: number; truncated: boolean; bar?: number; color?: string };   // bar: altura da faixa quando é diferente da padrão; color: cor do título (ausente = branco)
+
+export const TITLE_SCALE: Record<TitleSize, number> = { sm: 0.8, lg: 1.35, xl: 1.75 };
+const lineHeight = (px: number): number => { const [a, d] = metrics(px); return a + d; };
+/** Título maior ou menor: fontes na escala pedida e a faixa junto (no máximo 60% da altura do botão; o que não couber perde linhas). */
+function sized(size: TitleSize, box: FitBox & { bar?: number }): { box: FitBox; bar: number } {
+  const k = TITLE_SCALE[size], cap = box.h ? Math.floor(box.h * 0.6) : Infinity;
+  let sizes = box.sizes.map((s) => Math.max(8, Math.round(s * k)));
+  while (sizes[0]! > 8 && lineHeight(sizes[0]!) > cap) sizes = sizes.map((s) => Math.max(8, s - 1));
+  const lines = Math.max(1, Math.min(box.maxLines, Math.floor(cap / lineHeight(sizes[0]!))));
+  return { box: { ...box, sizes, maxLines: lines }, bar: lines * lineHeight(sizes[0]!) };
+}
+export const isTitleSize = (v: unknown): v is TitleSize => typeof v === 'string' && Object.hasOwn(TITLE_SCALE, v);
+/** O botão tem cor ou tamanho de título próprios? */
+export const titleStyled = (b: Button): boolean => !!(b.titleColor || b.titleSize);
 
 // Texto vindo de plugin: a fonte do firmware (Montserrat) não tem setas, ✓ etc. Troca por equivalentes ASCII ou remove, para não aparecer um quadradinho.
 const GLYPH_MAP: Record<string, string> = { '↻': '~', '⟳': '~', '→': '>', '←': '<', '↑': '^', '↓': 'v', '•': '*', '…': '...', '✓': 'ok', '✔': 'ok', '✗': 'x', '✘': 'x', '×': 'x' };
@@ -110,7 +124,7 @@ function fitLines(text0: string, box: FitBox): Fit {
 }
 /** Altura da faixa do título deste botão (a padrão da grade, ou a das linhas da saída de um comando). */
 export function barFor(b: Button, box: FitBox & { bar: number }): number {
-  const out = commandText(b); return out.includes('\n') ? fitLines(out, box).bar! : box.bar;
+  const out = commandText(b); return out.includes('\n') ? fitLines(out, box).bar! : b.titleSize ? sized(b.titleSize, box).bar : box.bar;
 }
 
 export function fitLabel(text0: string, keepBreaks = false, box: FitBox = DEFAULT_BOX): Fit {
@@ -187,6 +201,8 @@ export const titleOnTop = (b: Button, pageName: (id: number) => string | undefin
 
 /** Texto do botão já ajustado ao espaço da placa (plugins: preserva as quebras de linha que o plugin pediu, salvo se o usuário digitou um nome). */
 export function labelFit(b: Button, pageName: (id: number) => string | undefined, box: FitBox = DEFAULT_BOX): Fit {
-  const out = commandText(b); if (out.includes('\n')) return fitLines(out, box);
-  return fitLabel(displayLabel(b, pageName), b.action?.type === 'plugin' && !b.label, box);
+  const color = b.titleColor ? { color: b.titleColor } : {};
+  const out = commandText(b); if (out.includes('\n')) return { ...fitLines(out, box), ...color };   // saída de comando: o tamanho é o que couber
+  const s = b.titleSize ? sized(b.titleSize, box) : null;
+  return { ...fitLabel(displayLabel(b, pageName), b.action?.type === 'plugin' && !b.label, s?.box ?? box), ...(s ? { bar: s.bar } : {}), ...color };
 }

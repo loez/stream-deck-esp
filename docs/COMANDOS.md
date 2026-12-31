@@ -75,6 +75,8 @@ No grupo "Casa inteligente" (ou "Relógio / Clima" > Mostrar). Funcionam em tecl
 - A imagem muda uma vez por segundo. N4 e D200 acompanham segundo a segundo; a placa ESP/P4 **por Wi-Fi consulta a cada 1,5 s**, então os segundos podem pular de dois em dois (por cabo, a cada 0,6 s). Não exige firmware novo.
 
 ## Alternar com ícone e título por estado
+Cada estado pode ser um passo só ou uma **Sequência de passos** (com "Esperar" e "continuar mesmo se um passo falhar"), por exemplo "começar reunião" e "encerrar reunião". A sequência roda em segundo plano; enquanto ela não termina, um novo toque é recusado, e se ela falhar no meio o botão volta ao estado anterior. Passos que alternam (mudo, play/pausa) podem sair de sincronia, porque o botão só lembra qual foi o último toque.
+
 Em "Várias ações" com o modo **Alternar**, cada passo pode ter seu **título**, **ícone** (do pacote local) e **cor de fundo**. O botão mostra os do passo que o **próximo toque** vai executar (ex.: passo 1 "Ligar", passo 2 "Desligar"). O que não for preenchido usa o do botão. O ícone do estado vale mais que a imagem enviada ao botão.
 
 - O estado é a lembrança do app, não uma leitura do aparelho ou programa controlado: se a coisa for ligada por outro caminho, o botão fica trocado (um toque acerta). Para estado real, use as ações que leem o sistema (mudo, mudo do microfone, Home Assistant).
