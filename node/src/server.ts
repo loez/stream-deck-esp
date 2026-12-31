@@ -41,6 +41,7 @@ import { haEntities } from './netactions.ts';
 import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
+import { createApiV1 } from './apiv1.ts';
 import { fitLabel, labelFit, textWidth, isTitleSize } from './fit.ts';
 import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, boardSaw, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
 import type { CarItem, Carousel } from './items.ts';
@@ -342,12 +343,14 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     if (isBoard(req)) { board.unpaired_ip = remote(req); board.unpaired_ts = now(); }
     send(res, 401, { erro: 'não pareado' }); return false;
   };
+  const apiV1 = createApiV1({ workspaces, board: () => ({ connected: now() - board.ts < 10 }), display: () => ({ ...display, idle: idleOff() }), displayOp, touched });
   return http.createServer(async (req, res) => {
     const method = req.method || 'GET'; let p = '?';
     try {
       // concatenado (e não new URL(req.url, base)): "//x" é caminho, não outro host; endereço que não dá para ler é 400, nunca uma queda
       let url: URL; try { if (!req.url?.startsWith('/')) throw new Error('x'); url = new URL('http://x' + req.url); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
       p = url.pathname;
+      if (p.startsWith('/api/v1/')) return await apiV1(req, res, url);   // API com token próprio (apiv1.ts); nada abaixo muda
       if (method !== 'GET') sweeps.set(res, bgSweeper());
       // Aparelho do pedido: rotas locais aceitam ?dev=n4 ou ?dev=d200 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
       const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
