@@ -14,7 +14,7 @@ const c = fs.readFileSync(file, 'utf8');
 setTimeout(() => process.exit(Number(/exit=(\\d+)/.exec(c)?.[1] ?? 0)), Number(/ms=(\\d+)/.exec(c)?.[1] ?? 60000));
 `);
 const sound = (name: string, content = '') => { const f = path.join(tmp, name); fs.writeFileSync(f, content); return f; };
-const long = sound('Buzina; $(x) "a" & b.wav'), other = sound('aplauso.mp3'), short = sound('curto.wav', 'ms=80'), broken = sound('quebrado.wav', 'ms=10 exit=3');
+const long = sound("Buzina; $(x) 'a' & b.wav")   /* sem aspas duplas: o Windows não as aceita em nome de arquivo */, other = sound('aplauso.mp3'), short = sound('curto.wav', 'ms=80'), broken = sound('quebrado.wav', 'ms=10 exit=3');
 const log = (): { pid: number; file: string; volume: string; loop: string }[] => { try { return fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const dead = (pid: number) => until(() => !alive(pid));
