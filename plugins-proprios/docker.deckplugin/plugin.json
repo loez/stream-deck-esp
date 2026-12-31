@@ -1,0 +1,72 @@
+{
+  "id": "io.github.loez.docker",
+  "name": "Docker e portas",
+  "version": "1.0.0",
+  "author": "Luiz Mello",
+  "description": "Contêineres e projetos Compose ao vivo, iniciar e parar o escolhido, e aviso de porta local fora do ar. Projeto não oficial.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.docker.container",
+      "name": "Docker: contêiner",
+      "tooltip": "Estado ao vivo; um toque inicia, dois toques param",
+      "icon": "resources/container.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/container.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.docker.list",
+      "name": "Docker: lista",
+      "tooltip": "Percorre contêineres e projetos (knob ou toque)",
+      "icon": "resources/list.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/list.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.docker.port",
+      "name": "Porta no ar",
+      "tooltip": "Mostra se uma porta TCP local atende e avisa quando cai",
+      "icon": "resources/port.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/port.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Docker e portas": "Docker and ports",
+      "Contêineres e projetos Compose ao vivo, iniciar e parar o escolhido, e aviso de porta local fora do ar. Projeto não oficial.": "Live containers and Compose projects, start and stop the chosen one, and a warning when a local port goes down. Unofficial project.",
+      "Docker: contêiner": "Docker: container",
+      "Estado ao vivo; um toque inicia, dois toques param": "Live state; one tap starts, two taps stop",
+      "Docker: lista": "Docker: list",
+      "Percorre contêineres e projetos (knob ou toque)": "Browses containers and projects (knob or tap)",
+      "Porta no ar": "Port up",
+      "Mostra se uma porta TCP local atende e avisa quando cai": "Shows whether a local TCP port answers and warns when it goes down"
+    }
+  }
+}
