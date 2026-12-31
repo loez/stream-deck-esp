@@ -72,6 +72,7 @@ import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
 import { saveBackground, bgFiles, animUnders, BG_MAX_BYTES } from './background.ts';
 import { PLATES } from './card.ts';
 import type { Background } from './config.ts';
+import { themedPage } from './pitheme.ts';
 
 // ---------- token de pareamento placa <-> Mac ----------
 const newToken = () => crypto.randomBytes(24).toString('base64url');   // 32 caracteres, como o token_urlsafe(24) do Python
@@ -503,8 +504,9 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         if (p === '/deck-ui.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'deck-ui.js')), 'text/javascript');   // SDK das telas de configuração dos plugins
         if (p.startsWith('/plugins/')) {   // arquivos da tela de configuração dos plugins (HTML, scripts, imagens; nunca arquivos de dados/segredos)
           const f = host?.staticFile(p); if (!f) return send(res, 404, { erro: 'não encontrado' });
-          return send(res, 200, fs.readFileSync(f.file), f.ctype);
+          return send(res, 200, f.ctype === 'text/html' ? themedPage(fs.readFileSync(f.file, 'utf8')) : fs.readFileSync(f.file), f.ctype);
         }
+        if (p === '/pi-theme.css' || p === '/pi-legacy.css') return send(res, 200, fs.readFileSync(path.join(WEB, p.slice(1))), 'text/css');   // tema das telas de plugin
         if (p === '/api/plugins') return send(res, 200, { enabled: !!host, plugins: host ? host.list() : [], dev: host ? host.devInfo() : { watch: false, links: {} } });
         if (p === '/api/plugins/available') return send(res, 200, host ? host.availableToImport() : []);
         if (p.startsWith('/api/button/') && p.endsWith('/plugin')) {   // atribuição atual e URL da tela de configuração do plugin

@@ -1,0 +1,25 @@
+/* Telas dos plugins no formato antigo (Ulanzi: classes uspi-* e sdpi-*), aplicadas pelo servidor por cima do CSS deles. Só aparência. */
+html, html body { background: var(--bg) !important; color: var(--txt) !important; }
+html { --uspi-bodybg: #1b1c20; --uspi-inputbg: #16171b; --uspi-textcolor: #f2f2f5; --uspi-unitcolor: #a9aab5; --uspi-bordercolor: #3a3b43; --uspi-borderradius: 8px; --uspi-theme: #19d9c8;
+  --sdpi-bgcolor: #1b1c20; --sdpi-background: #16171b; --sdpi-color: #f2f2f5; --sdpi-bordercolor: #3a3b43; --sdpi-buttonbordercolor: #3a3b43; --sdpi-borderradius: 8px; touch-action: auto !important; }
+html body { font-size: 13px !important; letter-spacing: normal; }
+.uspi-wrapper, .sdpi-wrapper { width: auto !important; max-width: 640px; margin: 0 auto; padding: 0 !important; }
+/* rótulo em cima, campo na largura toda */
+html .uspi-item, html .sdpi-item, html .sdpi-item[type] { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: none !important; min-height: 0; margin: 0 0 10px !important; padding: 0 !important; }
+html .with-account-wrapper .no-account, html .no-account-wrapper .with-account { display: none; }
+html .uspi-item-label, html .sdpi-item-label { width: auto !important; min-width: 0 !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: none !important; text-align: left !important; line-height: 1.4 !important; color: var(--dim) !important; font-size: 12px !important; font-weight: 400 !important; letter-spacing: normal !important; text-transform: none !important; }
+html .uspi-item-label:empty, html .sdpi-item-label.empty { display: none; }
+html input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), html select, html textarea, html .sdpi-item-value:not(button):not(progress) { width: 100% !important; max-width: none !important; min-height: 32px; height: auto; margin: 0 !important; padding: 6px 10px !important; background-color: var(--field) !important; color: var(--txt) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; font: 13px/1.4 system-ui, sans-serif !important; }
+html textarea { min-height: 56px; }
+html select { appearance: auto !important; -webkit-appearance: menulist !important; background-image: none !important; }
+html button { width: auto; max-width: 100%; height: auto !important; min-height: 32px; margin: 0 !important; padding: 6px 12px !important; background: var(--btn) !important; color: var(--txt) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; font: 13px system-ui, sans-serif !important; cursor: pointer; }
+html button#confirm, html button.btn-action { background: var(--acc) !important; border-color: var(--acc) !important; color: #06312e !important; font-weight: 650 !important; }
+html button:disabled { opacity: .45; cursor: default; }
+html .section-title { color: var(--dim); border-bottom-color: var(--line); font-size: 12px; margin: 0 0 8px; }
+html .helper-text, html .sdpi-item small, html details.message summary { color: var(--dim) !important; font-size: 12px !important; font-weight: 400 !important; line-height: 1.45 !important; }
+html details.message { width: auto !important; max-width: none !important; margin: 0 !important; padding: 8px 10px !important; background: var(--card) !important; border: 1px solid var(--line); border-radius: 8px; }
+html body .sdpi-item details.message, html body details.message.info { padding: 8px 10px !important; text-align: left; }
+html details.message summary { display: block; margin: 0 !important; padding: 0 !important; min-height: 0; background: none !important; text-align: left; text-indent: 0; }
+html details.message summary::before, html details.message summary::after { display: none !important; }
+html a { color: var(--acc) !important; }
+:is(input, select, textarea, button, summary, a):focus-visible { outline: 2px solid var(--acc) !important; outline-offset: 1px; }
