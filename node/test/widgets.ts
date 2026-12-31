@@ -6,7 +6,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { ROOT } from '../src/env.ts';
-import { wmoInfo, weatherIcon, WEATHER_KINDS } from '../src/weather.ts';
+import net from 'node:net';
+import { wmoInfo, weatherIcon, geocode, WEATHER_KINDS } from '../src/weather.ts';
+import { CONNECT_ATTEMPT_MS } from '../src/net-defaults.ts';
 import { mergeStandalone, DEFAULT } from '../src/standalone.ts';
 
 let checks = 0; const fails: string[] = [];
@@ -39,6 +41,12 @@ async function main() {
   section('códigos do tempo e ícones');
   check(wmoInfo(0, true).kind === 'sun' && wmoInfo(0, false).kind === 'moon' && wmoInfo(2).kind === 'partly' && wmoInfo(3).kind === 'cloud' && wmoInfo(45).kind === 'fog' && wmoInfo(63).kind === 'rain' && wmoInfo(75).kind === 'snow' && wmoInfo(96).kind === 'storm', 'códigos WMO viram o ícone certo');
   check(WEATHER_KINDS.every((k) => { const c = weatherIcon(k, 48); return c.width === 48 && c.toBuffer('image/png').length > 100; }), 'os 8 ícones são desenhados (48x48)');
+
+  section('rede');
+  check(net.getDefaultAutoSelectFamilyAttemptTimeout() === CONNECT_ATTEMPT_MS && CONNECT_ATTEMPT_MS >= 1000, 'servidor distante: cada endereço tem mais que os 250 ms padrão do Node para conectar', String(net.getDefaultAutoSelectFamilyAttemptTimeout()));
+  process.env.DECK_OPENMETEO_GEO = 'http://127.0.0.1:1';   // nada escutando
+  const off = await geocode('Morada Nova de Minas').then(() => '', (e) => (e as Error).message); delete process.env.DECK_OPENMETEO_GEO;
+  check(off === 'a busca de cidades não respondeu', 'sem rede, a busca de cidade dá uma mensagem clara (não "fetch failed")', off);
 
   section('configurações');
   const s1 = mergeStandalone(DEFAULT, { enabled: true, tz: 'America/Sao_Paulo', weather: { name: 'Goiânia', lat: -16.68689, lon: -49.26479, units: 'c' }, clock: { h24: false }, idleReturnS: 1, nightDim: { on: true, from: '23:30', pct: 120 } });

@@ -1,5 +1,6 @@
 // Clima (Open-Meteo: gratuito, sem chave; HTTPS no servidor, HTTP puro na placa) e os ícones do tempo, desenhados com o canvas.
 // O servidor usa isto para os botões "Clima" (imagem) e para os ícones que vão à placa no perfil autônomo (a placa só mostra a imagem).
+import './net-defaults.ts';
 import { createCanvas } from '@napi-rs/canvas';
 import type { Canvas, SKRSContext2D } from '@napi-rs/canvas';
 
@@ -62,8 +63,8 @@ export async function locateByIp(): Promise<Place | null> {
 /** Busca de cidade (Open-Meteo geocoding). */
 export async function geocode(q: string): Promise<Place[]> {
   const name = String(q ?? '').trim().slice(0, 80); if (name.length < 2) return [];
-  const r = await fetch(`${GEO()}/v1/search?name=${encodeURIComponent(name)}&count=6&language=pt&format=json`, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'StreamDeckESP' } });
-  if (!r.ok) throw new Error('a busca de cidades não respondeu');
+  const r = await fetch(`${GEO()}/v1/search?name=${encodeURIComponent(name)}&count=6&language=pt&format=json`, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'StreamDeckESP' } }).catch(() => null);   // sem internet, DNS, prazo: a mesma mensagem (e não "fetch failed")
+  if (!r?.ok) throw new Error('a busca de cidades não respondeu');
   const j = (await r.json()) as { results?: { name: string; latitude: number; longitude: number; timezone?: string; admin1?: string; country?: string }[] };
   return (j.results ?? []).filter((x) => Number.isFinite(x.latitude) && Number.isFinite(x.longitude)).map((x) => ({ name: x.name, lat: Math.round(x.latitude * 1000) / 1000, lon: Math.round(x.longitude * 1000) / 1000, tz: x.timezone, admin: x.admin1, country: x.country }));
 }
