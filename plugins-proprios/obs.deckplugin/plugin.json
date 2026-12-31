@@ -1,7 +1,7 @@
 {
   "id": "io.github.loez.obs",
   "name": "OBS Studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Luiz Mello",
   "description": "Cenas, gravação, transmissão, áudio e câmera virtual do OBS pelo WebSocket dele. Projeto não oficial.",
   "icon": "resources/plugin.svg",

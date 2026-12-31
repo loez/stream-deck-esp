@@ -1,0 +1,72 @@
+{
+  "id": "io.github.loez.claude-code-painel",
+  "name": "Painel do Claude Code",
+  "version": "1.1.0",
+  "author": "Luiz Mello",
+  "description": "Uma tecla por sessão do Claude Code: trabalhando, esperando você, terminou ou ociosa. Só mostra. Projeto não oficial.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.claude-code-painel.session",
+      "name": "Claude Code: sessão",
+      "tooltip": "Estado ao vivo de uma sessão; o toque escolhe, segurar tira do painel",
+      "icon": "resources/session.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/session.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.claude-code-painel.current",
+      "name": "Claude Code: sessão escolhida",
+      "tooltip": "Knob troca de sessão; na tecla, o toque passa para a próxima",
+      "icon": "resources/current.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/current.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.claude-code-painel.summary",
+      "name": "Claude Code: resumo",
+      "tooltip": "Quantas esperam por você, trabalham e terminaram; o toque vai para a próxima que espera",
+      "icon": "resources/summary.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/summary.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Painel do Claude Code": "Claude Code Panel",
+      "Uma tecla por sessão do Claude Code: trabalhando, esperando você, terminou ou ociosa. Só mostra. Projeto não oficial.": "One key per Claude Code session: busy, waiting for you, done or idle. Display only. Unofficial project.",
+      "Claude Code: sessão": "Claude Code: session",
+      "Estado ao vivo de uma sessão; o toque escolhe, segurar tira do painel": "Live state of one session; press to select, hold to remove from the panel",
+      "Claude Code: sessão escolhida": "Claude Code: selected session",
+      "Knob troca de sessão; na tecla, o toque passa para a próxima": "The knob switches sessions; on a key, press to go to the next one",
+      "Claude Code: resumo": "Claude Code: summary",
+      "Quantas esperam por você, trabalham e terminaram; o toque vai para a próxima que espera": "How many are waiting for you, busy and done; press to go to the next one waiting"
+    }
+  }
+}

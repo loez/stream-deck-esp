@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR" data-deck-kit>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docker e portas</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div id="status" hidden class="status"></div>
+
+<section class="card">
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <div id="containerBox" hidden>
+    <label for="target" data-pt="Contêiner ou projeto Compose" data-en="Container or Compose project"></label>
+    <select id="target"></select>
+    <small data-pt="Parado: um toque inicia. Rodando: toque duas vezes (em até 5 s) para parar. Só o escolhido aqui é afetado." data-en="Stopped: one tap starts it. Running: tap twice (within 5 s) to stop it. Only the one chosen here is affected."></small>
+  </div>
+  <div id="listBox" hidden>
+    <label for="list" data-pt="O que percorrer" data-en="What to browse"></label>
+    <select id="list">
+      <option value="containers" data-pt="Contêineres" data-en="Containers"></option>
+      <option value="projects" data-pt="Projetos Compose" data-en="Compose projects"></option>
+      <option value="all" data-pt="Projetos e contêineres" data-en="Projects and containers"></option>
+    </select>
+    <small data-pt="Knob: girar percorre; apertar pula para o próximo com problema ou parado. Tecla: cada toque mostra o próximo. A lista não inicia nem para nada." data-en="Knob: turn to browse; press to jump to the next one with a problem or stopped. Key: each tap shows the next one. The list never starts or stops anything."></small>
+  </div>
+  <div id="portBox" hidden>
+    <label for="port" data-pt="Porta TCP deste computador" data-en="TCP port on this computer"></label>
+    <input id="port" type="number" min="1" max="65535" placeholder="3000">
+    <small data-pt="Só verifica se a porta atende (127.0.0.1 ou ::1). Um toque confere na hora e dá o aviso de queda como visto." data-en="It only checks whether the port answers (127.0.0.1 or ::1). A tap checks right away and clears the went-down warning."></small>
+  </div>
+  <div id="titleBox">
+    <label for="title" data-pt="Nome na tecla (vazio: nome ou porta)" data-en="Name on the key (empty: name or port)"></label>
+    <input id="title" maxlength="30">
+  </div>
+</section>
+
+<script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
+<script>
+  const { ui, T, $, status, hello } = DeckKit();
+  const short = String(ui.action || '').split('.').pop();
+  if (short !== 'port') status('status', T('Carregando...', 'Loading...'), 'busy');
+  $('containerBox').hidden = short !== 'container';
+  $('listBox').hidden = short !== 'list';
+  $('portBox').hidden = short !== 'port';
+  $('titleBox').hidden = short === 'list';
+
+  let settings = {}, lists = { containers: [], projects: [] };
+  const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };   // nomes vêm do Docker: só textContent
+  function group(label, prefix, names) {
+    const g = document.createElement('optgroup'); g.label = label; g.append(...names.map((n) => option(prefix + n, n))); return g;
+  }
+  function fill() {
+    const el = $('target'), current = settings.target || '';
+    if (document.activeElement === el) return;
+    el.replaceChildren(option('', T('Escolha', 'Choose')), group(T('Projetos Compose', 'Compose projects'), 'p:', lists.projects), group(T('Contêineres', 'Containers'), 'c:', lists.containers));
+    if (current && ![...el.options].some((o) => o.value === current)) el.append(option(current, current.slice(2) + T(' (não encontrado)', ' (not found)')));
+    el.value = current;
+  }
+  ui.onSettings((s) => {
+    settings = { ...s }; $('title').value = settings.title || ''; $('list').value = settings.list || 'containers';
+    if (document.activeElement !== $('port')) $('port').value = settings.port || '';
+    fill();
+  });
+  ui.onMessage((m) => {
+    if (m.type !== 'state') return;
+    lists = m; fill();
+    const text = { missing: T('Docker não encontrado neste computador.', 'Docker was not found on this computer.'), off: T('O Docker está parado. Abra o Docker: a lista aparece sozinha.', 'Docker is not running. Start it and the list shows up.'),
+      denied: T('Sem permissão para usar o Docker (no Linux, entre no grupo "docker").', 'No permission to use Docker (on Linux, join the "docker" group).') }[m.docker];
+    status('status', short === 'port' ? '' : text, m.docker === 'off' ? 'warn' : 'error');
+  });
+  const change = (key, value) => { settings = { ...settings, [key]: value }; ui.save(settings); };
+  $('target').onchange = () => change('target', $('target').value);
+  $('list').onchange = () => change('list', $('list').value);
+  $('port').onchange = () => change('port', Number($('port').value) || '');
+  $('title').onchange = () => change('title', $('title').value.trim());
+  ui.ready.then(() => { if (short !== 'port') hello('status'); });
+</script>
+</body>
+</html>

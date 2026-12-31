@@ -116,8 +116,8 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 |---|---|
 | `id`, `action`, `key`, `settings`, `state`, `active` | identity (`key` = `column_row`), saved settings, **`state` = free space for you (not persisted)**, page active on the board |
 | `set({ image, imageFile, gif, gifFile, text })` | changes icon/text; whatever you don't pass stays as it was |
-| `toast(msg)` | short notice, returned as the result of the tap (on the board the button flashes a green border; the text shows when testing the button from the page) |
-| `alert()` | signals the button failed (for now it only logs in the app, with no visual effect on the board) |
+| `toast(msg)` | short notice that goes away on its own, on the device and on the page ([where it shows](PLUGIN-PROTOCOL.md)) |
+| `alert()` | marks the button as failed: red notice on the device and on the page |
 | `save(settings)` | stores **this button's** settings (persists; calls `onSettings` here and on the screen) |
 | `sendToUI(payload)` | sends a message to this button's open configuration screen |
 
@@ -173,7 +173,7 @@ If the action has `ui`, the app opens that HTML in an iframe of the configuratio
 Utilities: `DeckUI.formValue(form)`, `DeckUI.setFormValue(values, form)`, `DeckUI.debounce(fn, ms)` (save while typing), `DeckUI.query('name')`.
 - The screen only acts on its **own** button (the app ignores the `id` it sends). It does **not** receive the echo of its own `save` (otherwise the form would jump back while typing).
 - Only **the plugin's** files are served (never `config.json`, `devices.json`, `channels.json`, `buttons.json`, `*.pem`, `package*.json`).
-- Style it to match the app's dark look (background `#16171b`, light text). To talk to the service (list devices, test a key) use `ui.send` and answer with `b.sendToUI`.
+- The app already applies its dark theme to the screen, and the frame follows the content height. To ship your own theme, mark `<html data-deck-kit>` ([details](PLUGIN-PROTOCOL.md#31-theme-and-screen-height-data-deck-kit)). Keep what applies to this button apart from what applies to all. To talk to the service (list devices, test a key) use `ui.send` and answer with `b.sendToUI`.
 
 ## 9. Settings and secrets
 | What | Where it lives | API |

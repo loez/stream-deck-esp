@@ -37,7 +37,7 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 |---|---|---|
 | `Button` | `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | `state` is free space for you (not persisted) |
 | | `set({ image, imageFile, gif, gifFile, text })` | changes icon/text; whatever you don't pass stays as it was |
-| | `toast(msg)` · `alert()` | short notice (result of the tap) · marks the button as failed |
+| | `toast(msg)` · `alert()` | short notice · marks the button as failed (section 2.2) |
 | | `save(settings)` | stores the button's settings (persists; calls `onSettings` here and on the screen) |
 | | `sendToUI(payload)` | sends a message to this button's open configuration screen |
 | `Plugin` | `list([action])` | active buttons (optionally only of one action) |
@@ -84,6 +84,20 @@ Where it cannot be done:
 
 **Test status:** events pass the automated tests (simulated readings for each system and the real server). They have **not been checked** with a real lock and sleep, nor on a Windows machine or a Linux desktop.
 
+### 2.2 Where `toast` and `alert` show up
+Both go away on their own; the text is up to 90 characters. `alert` is the red notice (with no `toast` along with it, the text is "the plugin reported a failure").
+
+- **Answer to a tap** (arrives within 700 ms of `run`): becomes the result of the tap. With `alert`, the tap counts as failed (a sequence stops there, unless "continue" is set; the subfolder does not go back on its own).
+- **Later, or with no tap** (slow network reply, knob turn, message from the settings screen): `alert` marks the button named by `id`; `toast`, which carries no `id`, goes to the plugin's last touched button (or the first one on screen).
+
+| Where | Answer to a tap | Outside a tap |
+|---|---|---|
+| N4 Pro and D200H | band on the key or strip section (~1.5 s), red on failure | the same band, for 4 s |
+| ESP32 board (3.5" and 7") | text notice and green or red border on the button | band over the button image for 4 s (arrives on the next poll, ~1.5 s; a GIF pauses meanwhile) |
+| Configuration page | notice at the bottom (red on failure) | the same, plus the band on the button preview |
+
+Button not on screen (another page): only the configuration page shows it. The N4 LEDs do not change.
+
 ## 3. Configuration screen SDK (`/deck-ui.js`)
 The app serves this script; the plugin's page only includes it. It receives `port`, `address`, `id`, `plugin`, `action`, `key`, `language` in the URL (on devices with knobs, also `controller` and `device`; on the object: `ui.controller`).
 ```html
@@ -98,6 +112,19 @@ The app serves this script; the plugin's page only includes it. It receives `por
 </script>
 ```
 The screen can only act on its **own** button (the host ignores the `id` it sends in messages).
+
+### 3.1 Theme and screen height (`data-deck-kit`)
+When serving a plugin's HTML, the app applies its dark theme (the plugin's file is not changed):
+
+| The screen | What the app does |
+|---|---|
+| has `data-deck-kit` on the `<html>` tag | nothing: the screen ships its own theme |
+| uses `uspi-` or `sdpi-` classes (Ulanzi format) | adds `/pi-theme.css` and `/pi-legacy.css` at the end of `<head>`, on top of its CSS |
+| any other | adds `/pi-theme.css` at the start of `<head>`, as a base; the plugin's CSS still applies |
+
+UTF-16 files are served as they are. The screen's frame follows the height of its content (90 to 3000 px).
+
+Our plugins use `<html data-deck-kit>` and ship copies of `node/web/pi-theme.css` (as `pi/theme.css`) and `node/web/pi-kit.js` (as `pi/kit.js`), so they look the same on an older app too. `pi-kit.js` is optional and the app does not serve it: it provides `DeckKit()`, with `data-pt`/`data-en` texts, the "Saved" notice, a status line and a two-click confirm button. `npm run test:pi-theme` checks the copies.
 
 ## 4. The v2 wire (what the SDK sends and receives)
 WebSocket `ws://127.0.0.1:<port>` (the port comes from `argv[3]`), JSON messages `{type, ...}`. No echo/acknowledgement. The button is always `id` (plus `action` and `key` in the host's messages; `controller` on devices with knobs).
@@ -120,7 +147,7 @@ On a knob: press = `button.down`, release = `button.up`, with `button.press` bef
 | Service → host | Comes from |
 |---|---|
 | `button.set {id, image:{data \| file \| gif \| gifFile \| state}, text}` — the button's full state; `state` = index into `states` of `plugin.json` | `Button.set` |
-| `toast {message}` · `button.alert {id}` (today it only goes to the app log) | `toast()` · `alert()` |
+| `toast {message}` · `button.alert {id}` (section 2.2) | `toast()` · `alert()` |
 | `button.settings.save {id, settings}` · `button.settings.get {id}` | `save()` |
 | `ui.send {id, payload}` (to the screen) | `sendToUI()` |
 | `global.get` · `global.set {settings}` | `getGlobal()` · `setGlobal()` |
@@ -167,7 +194,8 @@ node sdk/adaptar-plugin.mjs "<plugin-folder>" --atualizar   # only replaces deck
 
 ## 8. Tests
 - `cd node && npm run test:sdk` — the SDK against a fake host and the `ulanzi-compat` layer (25 checks).
-- `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (32 checks).
+- `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (37 checks).
 - `npm run test:plugins` — the real host with a fake plugin in Ulanzi's legacy language (98 checks).
+- `npm run test:pi-theme` — configuration screen theme: copies identical to the source and where the app adds it.
 - `npm run test:plugin-events` — computer events: nothing is checked with nobody interested, each system's reading, and the real server with plugins that declare them or not.
 Examples: `docs/exemplo-plugin/ola-mundo.deckplugin` (a counter with a configuration screen) and `plugins-proprios/bateria-esp.deckplugin` (a real plugin).

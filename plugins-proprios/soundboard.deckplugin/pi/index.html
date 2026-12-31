@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR" data-deck-kit>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soundboard</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<section class="card" id="soundBox" hidden>
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <label for="file" data-pt="Arquivo de som (caminho completo)" data-en="Sound file (full path)"></label>
+  <input id="file" type="text" spellcheck="false">
+  <div class="actions"><button type="button" id="pick" data-pt="Escolher arquivo…" data-en="Choose file…"></button></div>
+  <label for="title" data-pt="Nome na tecla (vazio: nome do arquivo)" data-en="Name on the key (empty: file name)"></label>
+  <input id="title" type="text">
+  <label for="volume"><span data-pt="Volume desta tecla" data-en="Volume of this key"></span>: <b id="volumeValue"></b></label>
+  <input id="volume" type="range" min="0" max="100" step="5">
+  <label class="check"><input id="loop" type="checkbox"><span data-pt="Repetir até tocar de novo" data-en="Repeat until pressed again"></span></label>
+  <div class="actions">
+    <button type="button" id="test" class="primary" data-pt="Ouvir" data-en="Play"></button>
+    <button type="button" id="stop" data-pt="Parar" data-en="Stop"></button>
+  </div>
+  <div id="status" class="status" hidden></div>
+  <small data-pt="Sai pela saída de áudio padrão. Tocar a tecla de novo para o som. O arquivo não é copiado: se você o mover, escolha de novo." data-en="Plays on the default audio output. Press the key again to stop it. The file is not copied: if you move it, choose it again."></small>
+</section>
+<section class="card" id="otherBox" hidden>
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <div id="other"></div>
+  <small data-pt="Este botão não tem opções." data-en="This button has no options."></small>
+</section>
+
+<script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
+<script>
+  const { ui, T, $, status: line } = DeckKit();
+  const short = String(ui.action || '').split('.').pop();
+  $('soundBox').hidden = short !== 'sound';
+  $('otherBox').hidden = short === 'sound';
+  $('other').textContent = {
+    stopall: T('Para todos os sons do Soundboard que estiverem tocando.', 'Stops every Soundboard sound that is playing.'),
+    volume: T('Volume geral do Soundboard. No knob, gire para ajustar e aperte para parar tudo; numa tecla, tocar para tudo. Vale a partir do próximo toque.', 'Soundboard master volume. On a knob, turn to adjust and press to stop all; on a key, tapping stops all. Applies from the next play.'),
+    volup: T('Aumenta o volume geral do Soundboard em 5%. Vale a partir do próximo toque.', 'Raises the Soundboard master volume by 5%. Applies from the next play.'),
+    voldown: T('Diminui o volume geral do Soundboard em 5%. Vale a partir do próximo toque.', 'Lowers the Soundboard master volume by 5%. Applies from the next play.'),
+  }[short] || '';
+
+  let settings = {};
+  const show = () => { $('volumeValue').textContent = `${$('volume').value}%`; };
+  const status = (text) => line('status', text, 'error');
+  const change = (key, value) => { settings = { ...settings, [key]: value }; ui.save(settings); ui.send({ type: 'hello' }); };
+  ui.onSettings((s) => {
+    settings = { ...s };
+    if (document.activeElement !== $('file')) $('file').value = settings.file || '';
+    if (document.activeElement !== $('title')) $('title').value = settings.title || '';
+    $('volume').value = settings.volume ?? 100; show();
+    $('loop').checked = settings.loop === true;
+  });
+  ui.onMessage((m) => { if (m.type === 'status') status(m.error); });
+  $('file').onchange = () => change('file', $('file').value.trim());
+  $('title').onchange = () => change('title', $('title').value.trim());
+  $('volume').oninput = show;
+  $('volume').onchange = () => change('volume', Number($('volume').value));
+  $('loop').onchange = () => change('loop', $('loop').checked);
+  $('test').onclick = () => ui.send({ type: 'test' });
+  $('stop').onclick = () => ui.send({ type: 'stop' });
+  // Seletor de arquivo do sistema, pelo próprio app (a tela roda no endereço dele). Sem seletor (Linux sem zenity/kdialog): colar o caminho.
+  $('pick').onclick = async () => {
+    $('pick').disabled = true;
+    try {
+      const r = await (await fetch('/api/pick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'file' }) })).json();
+      if (r.path) { $('file').value = r.path; change('file', r.path); }
+    } catch { status(T('Não consegui abrir o seletor: cole o caminho no campo.', 'Could not open the file picker: paste the path in the field.')); }
+    $('pick').disabled = false;
+  };
+  ui.ready.then(() => { if (short === 'sound') ui.send({ type: 'hello' }); });
+</script>
+</body>
+</html>

@@ -1,76 +1,71 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-deck-kit>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OBS Studio</title>
-<style>
-  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
-  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
-  input, select { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
-  button { margin: 8px 6px 0 0; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
-  button.second { background: #3a3b44; }
-  h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; color: #9ca3af; border-bottom: 1px solid #2e2f37; padding-bottom: 3px; }
-  small { display: block; color: #8b8f98; margin-top: 3px; }
-  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #1e293b; }
-  .msg.error { background: #451a1a; color: #fca5a5; } .msg.ok { background: #143522; color: #86efac; }
-  [hidden] { display: none !important; }
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div id="status" class="msg"></div>
+<div id="status" hidden class="status"></div>
 
-<div id="sceneBox" hidden>
-  <label for="scene" data-pt="Cena" data-en="Scene"></label>
-  <select id="scene"></select>
-</div>
-<div id="inputBox" hidden>
-  <label for="input" data-pt="Fonte de áudio" data-en="Audio source"></label>
-  <select id="input"></select>
-</div>
-<label for="title" data-pt="Título (texto enviado à placa)" data-en="Title (text sent to the device)"></label>
-<input id="title">
+<section class="card">
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
+  <div id="sceneBox" hidden>
+    <label for="scene" data-pt="Cena" data-en="Scene"></label>
+    <select id="scene" disabled></select>
+  </div>
+  <div id="inputBox" hidden>
+    <label for="input" data-pt="Fonte de áudio" data-en="Audio source"></label>
+    <select id="input" disabled></select>
+  </div>
+  <label for="title" data-pt="Nome na tecla (opcional)" data-en="Name on the key (optional)"></label>
+  <input id="title">
+</section>
 
-<h2 data-pt="Conexão com o OBS (vale para todos os botões)" data-en="OBS connection (all buttons)"></h2>
-<form id="conn" autocomplete="off">
-  <label for="host" data-pt="Computador com o OBS" data-en="Computer running OBS"></label>
-  <input id="host" spellcheck="false">
-  <label for="port" data-pt="Porta" data-en="Port"></label>
-  <input id="port" type="number" min="1" max="65535">
-  <label for="password" data-pt="Senha do servidor WebSocket" data-en="WebSocket server password"></label>
-  <input id="password" type="password" autocomplete="new-password">
-  <button data-pt="Conectar" data-en="Connect"></button>
-  <button type="button" id="forget" class="second" data-pt="Esquecer a senha" data-en="Forget the password"></button>
-</form>
-<small data-pt="No OBS: Ferramentas > Configurações do servidor WebSocket > Ativar. A senha aparece em “Mostrar informações de conexão”. Ela fica só neste computador e não vai para o backup." data-en="In OBS: Tools > WebSocket Server Settings > Enable. The password is under “Show Connect Info”. It stays on this computer only and is not part of backups."></small>
+<details class="card" id="connBox">
+  <summary><span data-pt="Conexão com o OBS" data-en="OBS connection"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small></summary>
+  <small data-pt="No OBS: Ferramentas > Configurações do servidor WebSocket > Ativar." data-en="In OBS: Tools > WebSocket Server Settings > Enable."></small>
+  <form id="conn" autocomplete="off">
+    <div class="row">
+      <div><label for="host" data-pt="Computador com o OBS" data-en="Computer running OBS"></label><input id="host" spellcheck="false"></div>
+      <div><label for="port" data-pt="Porta" data-en="Port"></label><input id="port" type="number" min="1" max="65535"></div>
+    </div>
+    <label for="password" data-pt="Senha do servidor WebSocket" data-en="WebSocket server password"></label>
+    <input id="password" type="password" autocomplete="new-password">
+    <small data-pt="Em “Mostrar informações de conexão”. Fica só neste computador e não vai para o backup." data-en="Under “Show Connect Info”. It stays on this computer only and is not part of backups."></small>
+    <div class="actions">
+      <button class="primary" data-pt="Conectar" data-en="Connect"></button>
+      <button type="button" id="forget" class="danger" data-pt="Esquecer a senha" data-en="Forget the password"></button>
+    </div>
+  </form>
+</details>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-  const ui = new DeckUI();
-  const EN = String(ui.language).startsWith('en');
-  const T = (pt, en) => (EN ? en : pt);
-  const $ = (id) => document.getElementById(id);
+  const { ui, T, $, status, hello } = DeckKit();
   const short = String(ui.action || '').split('.').pop();
-  document.documentElement.lang = EN ? 'en' : 'pt-BR';
-  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
   $('sceneBox').hidden = short !== 'scene';
   $('inputBox').hidden = short !== 'mute';
 
-  let settings = {}, lists = { scenes: [], inputs: [] };
+  let settings = {}, lists = { scenes: [], inputs: [] }, opened = false;
+  status('status', T('Carregando...', 'Loading...'), 'busy');
   function fill(id, names, current) {   // nomes vêm do OBS: só textContent
     if (document.activeElement === $(id)) return;
     const all = current && !names.includes(current) ? [current, ...names] : names;
     $(id).replaceChildren(...[['', T('Escolha', 'Choose')], ...all.map((n) => [n, n])].map(([value, text]) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }));
     $(id).value = current || '';
+    $(id).disabled = !names.length && !current;
   }
   const fillAll = () => { fill('scene', lists.scenes, settings.scene); fill('input', lists.inputs, settings.input); };
   ui.onSettings((s) => { settings = { ...s }; $('title').value = settings.title || ''; fillAll(); });
   ui.onMessage((m) => {
     if (m.type !== 'state') return;
     const s = m.state; lists = s; fillAll();
-    const el = $('status');
-    el.textContent = { on: T('Conectado ao OBS.', 'Connected to OBS.'), connecting: T('Conectando...', 'Connecting...'), auth: T('O OBS recusou a senha.', 'OBS refused the password.'), off: T('OBS fechado ou servidor WebSocket desligado.', 'OBS is closed or the WebSocket server is off.') }[s.obs];
-    el.className = 'msg ' + (s.obs === 'on' ? 'ok' : s.obs === 'auth' ? 'error' : '');
+    status('status', { on: T('Conectado ao OBS.', 'Connected to OBS.'), connecting: T('Conectando...', 'Connecting...'), auth: T('O OBS recusou a senha.', 'OBS refused the password.'), off: T('OBS fechado ou servidor WebSocket desligado.', 'OBS is closed or the WebSocket server is off.') }[s.obs], { on: 'ok', connecting: 'busy', auth: 'error', off: 'warn' }[s.obs]);
+    if (!opened && s.obs !== 'connecting') { opened = true; $('connBox').open = s.obs !== 'on'; }
+    if (s.obs === 'auth') $('connBox').open = true;
     if (document.activeElement !== $('host')) $('host').value = s.host;
     if (document.activeElement !== $('port')) $('port').value = s.port;
     $('password').placeholder = s.hasPassword ? T('salva (deixe vazio para manter)', 'saved (leave empty to keep)') : '';
@@ -82,7 +77,7 @@
   const connect = (extra) => { ui.send({ type: 'connect', host: $('host').value, port: Number($('port').value), password: $('password').value, ...extra }); $('password').value = ''; };
   $('conn').onsubmit = (e) => { e.preventDefault(); connect({}); };
   $('forget').onclick = () => connect({ forget: true });
-  ui.ready.then(() => ui.send({ type: 'hello' }));
+  ui.ready.then(() => hello('status'));
 </script>
 </body>
 </html>

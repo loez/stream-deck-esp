@@ -1,26 +1,16 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-deck-kit>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tuya</title>
-<style>
-  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
-  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
-  input, select { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
-  button { margin-top: 8px; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
-  button.link { background: none; color: #93c5fd; padding: 0; text-decoration: underline; }
-  h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; color: #9ca3af; border-bottom: 1px solid #2e2f37; padding-bottom: 3px; }
-  small { display: block; color: #8b8f98; margin-top: 3px; }
-  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #1e293b; }
-  .msg.error { background: #451a1a; color: #fca5a5; } .msg.ok { background: #143522; color: #86efac; }
-  [hidden] { display: none !important; }
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<section id="account">
-  <h2 data-pt="Sua conta Tuya Cloud" data-en="Your Tuya Cloud account"></h2>
-  <div id="connected" hidden><span data-pt="Configurada" data-en="Configured"></span> <span id="hint"></span> · <button type="button" class="link" id="change" data-pt="trocar chaves" data-en="change keys"></button></div>
+<div id="status" class="status" hidden></div>
+
+<details class="card" id="account" open>
+  <summary><span data-pt="Conta Tuya Cloud" data-en="Tuya Cloud account"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small> <small id="hint"></small></summary>
   <form id="credentials">
     <label for="endpoint" data-pt="Data center do projeto" data-en="Project data center"></label>
     <select id="endpoint">
@@ -36,20 +26,23 @@
     <input id="clientId" autocomplete="off" spellcheck="false">
     <label for="clientSecret">Access Secret / Client Secret</label>
     <input id="clientSecret" type="password" autocomplete="off">
-    <button data-pt="Salvar e buscar aparelhos" data-en="Save and list devices"></button>
     <small data-pt="As chaves ficam só neste computador e não entram no backup. Como obtê-las: README do plugin." data-en="Keys stay on this computer only and are not part of backups. How to get them: the plugin README."></small>
+    <div class="actions"><button class="primary" data-pt="Salvar e buscar aparelhos" data-en="Save and list devices"></button></div>
   </form>
-  <div id="status" class="msg" hidden></div>
-</section>
+</details>
 
 <form id="button">
-  <h2 data-pt="Este botão" data-en="This button"></h2>
+  <section class="card">
+  <h2><span data-pt="Este botão" data-en="This button"></span></h2>
   <label for="deviceId" data-pt="Aparelho" data-en="Device"></label>
-  <select id="deviceId" name="deviceId"></select>
-  <button type="button" class="link" id="reload" data-pt="atualizar lista" data-en="reload list"></button>
-  <label for="manualId" data-pt="ou o ID do aparelho (digitar)" data-en="or type the device ID"></label>
-  <input id="manualId" autocomplete="off" spellcheck="false">
-  <label for="deviceName" data-pt="Nome no botão" data-en="Name on the button"></label>
+  <select id="deviceId" name="deviceId" disabled></select>
+  <small id="needAccount" hidden data-pt="Salve as chaves da conta Tuya para listar os aparelhos." data-en="Save your Tuya account keys to list the devices."></small>
+  <div class="actions"><button type="button" class="link" id="reload" data-pt="Atualizar lista" data-en="Reload list"></button></div>
+  <details>
+    <summary data-pt="Digitar o ID do aparelho" data-en="Type the device ID"></summary>
+    <input id="manualId" autocomplete="off" spellcheck="false" aria-label="ID">
+  </details>
+  <label for="deviceName" data-pt="Nome do aparelho na tecla" data-en="Device name on the key"></label>
   <input id="deviceName" name="deviceName">
 
   <div data-for="power tempdial">
@@ -99,28 +92,28 @@
     <input id="irChannelNumber" name="irChannelNumber" type="number" min="1" max="999">
   </div>
   <div data-for="irpower irvolume irchannel irkey"><small data-pt="Infravermelho não informa o estado da TV." data-en="Infrared does not report the TV state."></small></div>
+  </section>
 
-  <h2 data-pt="Leitura em segundo plano (todos os botões)" data-en="Background refresh (all buttons)"></h2>
-  <select id="refresh">
+  <section class="card">
+  <h2 id="refreshTitle"><span data-pt="Leitura em segundo plano" data-en="Background refresh"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small></h2>
+  <select id="refresh" aria-labelledby="refreshTitle">
     <option value="0" data-pt="Desligada" data-en="Off"></option><option value="60" data-pt="1 minuto" data-en="1 minute"></option><option value="300" data-pt="5 minutos" data-en="5 minutes"></option>
     <option value="600" data-pt="10 minutos (padrão)" data-en="10 minutes (default)"></option><option value="1800" data-pt="30 minutos" data-en="30 minutes"></option><option value="3600" data-pt="1 hora" data-en="1 hour"></option>
   </select>
   <small id="quota"></small>
+  </section>
 </form>
 
 <script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
 <script>
-  const ui = new DeckUI();
-  const EN = String(ui.language).startsWith('en');
-  const T = (pt, en) => (EN ? en : pt);
-  const $ = (id) => document.getElementById(id);
+  const { ui, T, $, status: line, hello } = DeckKit();
   const action = String(ui.action || '').split('.').pop();
   const CATEGORIES = { plugpower: ['cz', 'pc', 'kg', 'tdq'], plugtimer: ['cz', 'pc', 'kg', 'tdq'], irpower: ['infrared_tv', 'infrared_stb'], irvolume: ['infrared_tv', 'infrared_stb'], irchannel: ['infrared_tv', 'infrared_stb'], irkey: ['infrared_tv', 'infrared_stb'] }[action] || ['kt', 'infrared_ac'];
   let settings = {}, devices = [], defaultDevice = '', configured = false, askedFunctions = '', options = [];
 
-  document.documentElement.lang = EN ? 'en' : 'pt-BR';
-  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
-  for (const el of document.querySelectorAll('[data-pt-label]')) el.label = el.getAttribute(EN ? 'data-en-label' : 'data-pt-label');
+  let placed = null;   // com a conta pronta, o botão vem primeiro e a conta fica recolhida
+  const place = (ok) => { $('needAccount').hidden = ok; if (placed === ok) return; placed = ok; document.body.insertBefore($('account'), ok ? null : $('button')); $('account').open = !ok; };
   for (const el of document.querySelectorAll('[data-for]')) el.hidden = !el.getAttribute('data-for').split(' ').includes(action);
 
   const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };   // nomes vêm da nuvem: só textContent
@@ -130,6 +123,7 @@
     select.replaceChildren(option('', T('Escolha o aparelho', 'Choose a device')), ...list.map((d) => option(d.id, (d.name || T('sem nome', 'unnamed')) + (d.online ? '' : ' (offline)'))));
     if (chosen && !list.some((d) => d.id === chosen)) select.append(option(chosen, settings.deviceName || T('aparelho salvo', 'saved device')));
     select.value = chosen || '';
+    select.disabled = !list.length && !chosen;
     askFunctions();
   }
   function renderKeys() {
@@ -153,7 +147,7 @@
     settings = next;
     ui.save(settings);
   }
-  function status(text, kind) { const s = $('status'); s.hidden = !text; s.textContent = text || ''; s.className = 'msg ' + (kind || ''); }
+  function status(text, kind) { line('status', text, kind); }
   function quota() {
     const every = Number($('refresh').value);
     $('quota').textContent = every ? T(`Cerca de ${Math.round(2592000 / every)} chamadas por mês para cada aparelho visível; o plano de avaliação da Tuya tem cota mensal.`, `About ${Math.round(2592000 / every)} calls per month per visible device; Tuya's trial plan has a monthly quota.`) : '';
@@ -164,21 +158,21 @@
     if (m.type === 'functions' && m.deviceId === settings.deviceId) { options = m.options || []; renderKeys(); return; }
     if (m.type !== 'info') return;
     configured = m.configured; devices = m.devices || []; defaultDevice = action.startsWith('plug') || action.startsWith('ir') ? '' : m.defaultDeviceId;
-    $('connected').hidden = !configured; $('credentials').hidden = configured;
-    $('hint').textContent = m.clientIdHint || '';
+    place(!!configured);
+    $('hint').textContent = configured ? T('· configurada ', '· configured ') + (m.clientIdHint || '') : '';
     $('endpoint').value = m.endpoint;
     $('refresh').value = String(m.refreshSeconds); quota();
     status(m.error || m.ok, m.error ? 'error' : 'ok');
+    if (m.error) $('account').open = true;
     renderDevices();
   });
-  $('change').onclick = () => { $('credentials').hidden = !$('credentials').hidden; };
   $('credentials').onsubmit = (e) => {
     e.preventDefault();
-    status(T('Consultando a Tuya...', 'Asking Tuya...'));
+    status(T('Consultando a Tuya...', 'Asking Tuya...'), 'busy');
     ui.send({ type: 'credentials', endpoint: $('endpoint').value, clientId: $('clientId').value, clientSecret: $('clientSecret').value });
     $('clientSecret').value = '';
   };
-  $('reload').onclick = () => { status(T('Consultando a Tuya...', 'Asking Tuya...')); ui.send({ type: 'devices' }); };
+  $('reload').onclick = () => { status(T('Consultando a Tuya...', 'Asking Tuya...'), 'busy'); ui.send({ type: 'devices' }); };
   $('button').onsubmit = (e) => e.preventDefault();
   $('button').addEventListener('change', (e) => {
     const el = e.target;
@@ -191,7 +185,8 @@
     }
     if (el.name) save({ [el.name]: el.value });
   });
-  ui.ready.then(() => ui.send({ type: 'hello' }));
+  status(T('Carregando...', 'Loading...'), 'busy');
+  ui.ready.then(() => hello('status'));
 </script>
 </body>
 </html>

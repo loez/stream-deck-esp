@@ -116,8 +116,8 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 |---|---|
 | `id`, `action`, `key`, `settings`, `state`, `active` | identidade (`key` = `coluna_linha`), configuração salva, **`state` = área livre sua (não persiste)**, página ativa na placa |
 | `set({ image, imageFile, gif, gifFile, text })` | muda ícone/texto; o que você não passa continua como estava |
-| `toast(msg)` | aviso curto, devolvido como resultado do toque (na placa o botão pisca a borda verde; o texto aparece ao testar o botão pela página) |
-| `alert()` | sinaliza falha do botão (por ora só registra no log do app, sem efeito visual na placa) |
+| `toast(msg)` | aviso curto que some sozinho, no aparelho e na página ([onde aparece](PROTOCOLO-PLUGIN.md)) |
+| `alert()` | marca o botão como falho: aviso vermelho no aparelho e na página |
 | `save(settings)` | grava a configuração **deste botão** (persiste; chama `onSettings` aqui e na tela) |
 | `sendToUI(payload)` | manda uma mensagem à tela de configuração aberta deste botão |
 
@@ -173,7 +173,7 @@ Se a ação tem `ui`, o app abre esse HTML num iframe da página de configuraç�
 Utilitários: `DeckUI.formValue(form)`, `DeckUI.setFormValue(valores, form)`, `DeckUI.debounce(fn, ms)` (salvar enquanto digita), `DeckUI.query('nome')`.
 - A tela só age no **próprio** botão (o app ignora o `id` que ela mandar). Ela **não** recebe o próprio eco de `save` (senão o formulário voltaria atrás enquanto se digita).
 - Só os arquivos **do plugin** são servidos (nunca `config.json`, `devices.json`, `channels.json`, `buttons.json`, `*.pem`, `package*.json`).
-- Estilize no padrão escuro do app (fundo `#16171b`, texto claro). Para falar com o serviço (listar aparelhos, testar uma chave) use `ui.send` e responda com `b.sendToUI`.
+- O app já aplica o seu tema escuro à tela, e o quadro acompanha a altura do conteúdo. Para levar o próprio tema, marque `<html data-deck-kit>` ([detalhes](PROTOCOLO-PLUGIN.md#31-tema-e-altura-da-tela-data-deck-kit)). Separe o que vale para este botão do que vale para todos. Para falar com o serviço (listar aparelhos, testar uma chave) use `ui.send` e responda com `b.sendToUI`.
 
 ## 9. Configurações e segredos
 | O quê | Onde fica | API |

@@ -28,6 +28,7 @@ import { PROFILES, blocksFor, templatesFor, templateById, insertBlock, pack, pac
 import { limitsFor, parseSettings, parseScreen } from './settings.ts';
 import { tr, trBody, getLang, dictFor, LANG_NAMES } from './i18n.ts';
 import { hooks } from './hooks.ts';
+import { noticeOf, latestNotice } from './notices.ts';
 import { platform } from './platform/index.ts';
 import { readResources, resKey, resVer } from './resources.ts';
 import { slide, refreshLevel, levelOf, sliderVer, sliderAxis, sliderColor, isAbsolute } from './slider.ts';
@@ -71,6 +72,7 @@ import { hexRgb, pyInt, pyStr, pyBool, slice, strip } from './util.ts';
 import { saveBackground, bgFiles, animUnders, BG_MAX_BYTES } from './background.ts';
 import { PLATES } from './card.ts';
 import type { Background } from './config.ts';
+import { themedFile } from './pitheme.ts';
 
 // ---------- token de pareamento placa <-> Mac ----------
 const newToken = () => crypto.randomBytes(24).toString('base64url');   // 32 caracteres, como o token_urlsafe(24) do Python
@@ -233,11 +235,12 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
     send(res, 400, { erro: 'tipo de conteúdo inválido' }); return false;
   };
   /** Versão do ícone/texto de cada botão de plugin ("pagina:slot" -> versão): a página de configuração recarrega só a prévia do botão que mudou. */
-  const pluginVers = (store: Store): Record<string, number> => {
-    const o: Record<string, number> = {};
+  const pluginVers = (store: Store): Record<string, number | string> => {
+    const o: Record<string, number | string> = {};
     for (const pg of store.cfg.pages) pg.buttons.forEach((raw, slot) => { const b = viewOf(raw); if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0;
       if (hasFaces(b.action)) o[`${pg.id}:${slot}`] = cycleIndex(b.action!) + 1;   // "Alternar" com aparência por estado
-      if (raw.car) o[`${pg.id}:${slot}`] = (visibleIndex(raw) + 1) * 10_000_000 + (o[`${pg.id}:${slot}`] ?? 0); });   // girar também muda a versão
+      if (raw.car) o[`${pg.id}:${slot}`] = (visibleIndex(raw) + 1) * 10_000_000 + Number(o[`${pg.id}:${slot}`] ?? 0);   // girar também muda a versão
+      const n = noticeOf(pg.id, slot); if (n) o[`${pg.id}:${slot}`] = `${o[`${pg.id}:${slot}`] ?? 0}n${n.seq}`; });   // aviso de plugin na prévia (e a volta ao normal)
     return o;
   };
   /** Carrossel: que item cada botão mostra agora ("pagina:slot" -> índice). */
@@ -434,7 +437,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
             await warmAnims(anims, lim);
             for (const at of anims) { try { const a = tileAnimReady(at, lim); if (a) animBy.set(at.i, { n: a.n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
             return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
-              buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
+              buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 && !noticeOf(t.pid, t.slot) ? { anim: animBy.get(t.i) } : {}),   // com aviso na tela, o GIF para: os quadros não o têm
                 ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${t.pid}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
           }
           const lt = store.boardTiles(pg.id, false), lrevs = DEFAULT_NAMES ? null : await Promise.all(lt.map((t) => rawRev(store, t.pid, t.slot, false)));   // firmware sem botões juntados: a versão também é pelo conteúdo
@@ -459,7 +462,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
           const prof = buildProfile(store), i = intOf(p.slice(12, -4)), t = prof?.tiles.find((x) => x.i === i), pg = prof ? store.getPage(getStandalone().page!) : null;
           const tile = pg && i !== null ? store.tiles(pg.id).find((x) => x.i === i) : null;
           if (!prof || !t || !tile || !pg || t.wd) return send(res, 404, { erro: '?' });   // relógio/clima a placa desenha sozinha
-          return send(res, 200, await renderRaw(itemStore(store, pg.id, tile.slot, 0), pg.id, tile.slot, true), 'application/octet-stream');   // modo autônomo: só o item 1 do carrossel
+          return send(res, 200, await renderRaw(itemStore(store, pg.id, tile.slot, 0), pg.id, tile.slot, true, false), 'application/octet-stream');   // modo autônomo: só o item 1 do carrossel
         }
         if (p.startsWith('/api/sa/icon/') && p.endsWith('.raw')) {   // placa: ícone do clima 48x48 (RGB565)
           if (!boardOk(req, res)) return;
@@ -501,8 +504,9 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         if (p === '/deck-ui.js') return send(res, 200, fs.readFileSync(path.join(WEB, 'deck-ui.js')), 'text/javascript');   // SDK das telas de configuração dos plugins
         if (p.startsWith('/plugins/')) {   // arquivos da tela de configuração dos plugins (HTML, scripts, imagens; nunca arquivos de dados/segredos)
           const f = host?.staticFile(p); if (!f) return send(res, 404, { erro: 'não encontrado' });
-          return send(res, 200, fs.readFileSync(f.file), f.ctype);
+          return send(res, 200, f.ctype === 'text/html' ? themedFile(fs.readFileSync(f.file)) : fs.readFileSync(f.file), f.ctype);
         }
+        if (p === '/pi-theme.css' || p === '/pi-legacy.css') return send(res, 200, fs.readFileSync(path.join(WEB, p.slice(1))), 'text/css');   // tema das telas de plugin
         if (p === '/api/plugins') return send(res, 200, { enabled: !!host, plugins: host ? host.list() : [], dev: host ? host.devInfo() : { watch: false, links: {} } });
         if (p === '/api/plugins/available') return send(res, 200, host ? host.availableToImport() : []);
         if (p.startsWith('/api/button/') && p.endsWith('/plugin')) {   // atribuição atual e URL da tela de configuração do plugin
@@ -526,17 +530,17 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         if (p === '/api/resources') return send(res, 200, await readResources());   // CPU/RAM/GPU do computador (plugin "Monitor de Recursos")
         if (p === '/api/status' && ws.id === 'n4') {
           const st = n4?.status() ?? N4_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status' && ws.id === 'd200') {
           const st = d200?.status() ?? D200_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página

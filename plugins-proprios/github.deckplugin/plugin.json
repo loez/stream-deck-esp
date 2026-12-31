@@ -1,0 +1,111 @@
+{
+  "id": "io.github.loez.github",
+  "name": "GitHub",
+  "version": "1.1.0",
+  "author": "Luiz Mello",
+  "description": "PRs para revisar, meus PRs, notificações e status de workflows do GitHub, só leitura. Projeto não oficial.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.github.reviews",
+      "name": "GitHub: revisões pedidas",
+      "tooltip": "PRs esperando minha revisão; tocar abre, girar percorre",
+      "icon": "resources/reviews.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/reviews.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.github.mine",
+      "name": "GitHub: meus PRs",
+      "tooltip": "Meus PRs abertos; tocar abre, girar percorre",
+      "icon": "resources/mine.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/mine.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.github.notifications",
+      "name": "GitHub: notificações",
+      "tooltip": "Notificações não lidas; tocar abre, girar percorre",
+      "icon": "resources/notifications.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/notifications.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.github.workflow",
+      "name": "GitHub: workflow",
+      "tooltip": "Status do último workflow de um repositório",
+      "icon": "resources/workflow.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/workflow.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.github.next",
+      "name": "GitHub: próximo item",
+      "tooltip": "Percorre uma das listas (para aparelhos sem knob)",
+      "icon": "resources/next.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/next.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "GitHub": "GitHub",
+      "PRs para revisar, meus PRs, notificações e status de workflows do GitHub, só leitura. Projeto não oficial.": "GitHub review requests, my PRs, notifications and workflow status, read-only. Unofficial project.",
+      "GitHub: revisões pedidas": "GitHub: review requests",
+      "PRs esperando minha revisão; tocar abre, girar percorre": "PRs waiting for my review; tap opens, turn browses",
+      "GitHub: meus PRs": "GitHub: my PRs",
+      "Meus PRs abertos; tocar abre, girar percorre": "My open PRs; tap opens, turn browses",
+      "GitHub: notificações": "GitHub: notifications",
+      "Notificações não lidas; tocar abre, girar percorre": "Unread notifications; tap opens, turn browses",
+      "GitHub: workflow": "GitHub: workflow",
+      "Status do último workflow de um repositório": "Status of the latest workflow run of a repository",
+      "GitHub: próximo item": "GitHub: next item",
+      "Percorre uma das listas (para aparelhos sem knob)": "Browses one of the lists (for devices without knobs)"
+    }
+  }
+}

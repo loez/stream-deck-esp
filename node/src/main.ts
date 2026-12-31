@@ -1,4 +1,5 @@
 // Servidor do Stream Deck em TypeScript. Uso: npm start   (variáveis: DECK_PORT, DECK_DATA, DECK_NOMDNS=1, DECK_DRYRUN=1)
+import './net-defaults.ts';
 import fs from 'node:fs';
 import { PORT, DATA, UPLOADS, CACHE, N4_MOCK, D200_MOCK, HID_ALLOWED, DEFAULT_NAMES } from './env.ts';
 import { Workspaces } from './workspaces.ts';

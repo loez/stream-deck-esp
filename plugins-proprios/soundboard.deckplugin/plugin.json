@@ -1,0 +1,108 @@
+{
+  "id": "io.github.loez.soundboard",
+  "name": "Soundboard",
+  "version": "1.1.0",
+  "author": "Luiz Mello",
+  "description": "Teclas tocam os seus arquivos de som: tocar/parar, repetir, volume e parar tudo.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.soundboard.sound",
+      "name": "Soundboard: som",
+      "tooltip": "Toca ou para um arquivo de som",
+      "icon": "resources/sound.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/sound.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.soundboard.stopall",
+      "name": "Soundboard: parar tudo",
+      "tooltip": "Para todos os sons",
+      "icon": "resources/stopall.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/stopall.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.soundboard.volume",
+      "name": "Soundboard: volume (knob)",
+      "tooltip": "Gire o knob para o volume; apertar para tudo",
+      "icon": "resources/volume.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/volume.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.soundboard.volup",
+      "name": "Soundboard: volume +",
+      "tooltip": "Aumenta o volume dos sons",
+      "icon": "resources/volup.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/volup.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.soundboard.voldown",
+      "name": "Soundboard: volume -",
+      "tooltip": "Diminui o volume dos sons",
+      "icon": "resources/voldown.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/voldown.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Soundboard": "Soundboard",
+      "Teclas tocam os seus arquivos de som: tocar/parar, repetir, volume e parar tudo.": "Keys play your own sound files: play/stop, repeat, volume and stop all.",
+      "Soundboard: som": "Soundboard: sound",
+      "Toca ou para um arquivo de som": "Plays or stops a sound file",
+      "Soundboard: parar tudo": "Soundboard: stop all",
+      "Para todos os sons": "Stops every sound",
+      "Soundboard: volume (knob)": "Soundboard: volume (knob)",
+      "Gire o knob para o volume; apertar para tudo": "Turn the knob for volume; press to stop all",
+      "Soundboard: volume +": "Soundboard: volume up",
+      "Aumenta o volume dos sons": "Raises the sound volume",
+      "Soundboard: volume -": "Soundboard: volume down",
+      "Diminui o volume dos sons": "Lowers the sound volume"
+    }
+  }
+}

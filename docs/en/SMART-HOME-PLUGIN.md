@@ -96,6 +96,8 @@ Infrared is one way: the TV reports no state, and the Power button toggles.
 
 AC: on/off, temperature +1 and -1, temperature knob, preset, current setting, mode, fan speed, swing. Plug: on/off, timer. TV (IR): power, volume, channel, remote key.
 
+Keys use one image per state (on/off, mode, fan speed, temperature from 16 to 30 °C), the same ones as the original extension; when not set up, with no device or on an error, they show the action icon.
+
 "Current setting" shows the temperature **set** on the unit, not the room temperature.
 
 ## Renewing the plan

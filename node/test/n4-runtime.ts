@@ -122,7 +122,17 @@ ok(calls.join() === `key ${keySlot(2)} down,key ${keySlot(2)} up,press ${keySlot
 ok(!(rt as any).toasts.has('key2'), '"ok" do plugin não cobre o ícone');
 await tapKey(7); ok(calls.length === 3, 'tecla vazia não faz nada');
 answer = [true, 'Luz ligada']; await tapKey(2);
-ok(!(rt as any).toasts.has('key2'), 'resposta de sucesso do plugin não vira mensagem');
+ok((rt as any).toasts.get('key2')?.err === false, 'toast do plugin aparece na tecla, sem ser erro');
+await go(2000); ok(!(rt as any).toasts.size, 'e some sozinho');
+const { postNotice, noticeOf } = await import('../src/notices.ts');
+let painted = dev.sent.length; postNotice(home, keySlot(2), 'Sem resposta', true); await go(200);
+ok(dev.sent.slice(painted).includes('key2'), 'aviso fora de um toque redesenha a tecla');
+painted = dev.sent.length; postNotice(home, CTL.dial + 1, '22°C', false); await go(200);
+ok(dev.sent.slice(painted).includes('zone1'), 'aviso de knob aparece no trecho da faixa');
+const realNow = Date.now; Date.now = () => realNow() + 5000;
+painted = dev.sent.length; await go(200);
+ok(!noticeOf(home, keySlot(2)) && dev.sent.slice(painted).includes('key2'), 'o aviso some e a tecla volta ao normal');
+Date.now = realNow;
 answer = [false, 'plugin iniciando, tente de novo']; await tapKey(2);
 ok((rt as any).toasts.get('key2')?.err === true, 'erro do plugin aparece na tecla');
 answer = [true, 'ok']; await go(2000);

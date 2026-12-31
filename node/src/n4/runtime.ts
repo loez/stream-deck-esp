@@ -18,6 +18,7 @@ import { stateOf, stateTag } from '../state.ts';
 import { hooks } from '../hooks.ts';
 import type { Result } from '../hooks.ts';
 import { toastFor } from '../actions.ts';
+import { noticeOf } from '../notices.ts';
 import { tr } from '../i18n.ts';
 import { UPLOADS } from '../env.ts';
 import { CTL, keySlot } from '../layout.ts';
@@ -212,7 +213,8 @@ export class Runtime {
     this.track((async () => {
       const onRelease = held && index !== undefined ? (up: () => void) => { if (this.keys.get(index) === held) held.release = up; else up(); } : undefined;
       const r = await press(this.store, pid, slot, { hold, ...(index === undefined ? {} : { index }), ...(onRelease ? { onRelease } : {}) });
-      if (!r.ok && r.toast) this.toast(on ?? { kind: 'zone', i: 0 }, pid, { text: r.toast, err: true });   // sucesso não vira mensagem: a tela só avisa o que deu errado
+      const b = this.store.view(pid, slot), said = r.msg !== 'ok' && (hold && b?.alt ? b.alt : b?.action)?.type === 'plugin';   // o plugin mandou um toast
+      if ((!r.ok || said) && r.toast) this.toast(on ?? { kind: 'zone', i: 0 }, pid, { text: r.toast, err: !r.ok });   // fora isso, sucesso não vira mensagem
       this.dirty = true; this.tick();
     })());
   }
@@ -222,10 +224,10 @@ export class Runtime {
     this.toasts.set(keyOf(s), { ...t, pid: on, until: this.now() + TOAST_MS }); this.dirty = true;
   }
 
-  /** Resposta de um plugin: só o erro vira aviso. */
+  /** Resposta de um plugin: o erro e o toast dele viram aviso; um "ok" sem texto não cobre o ícone. */
   private pluginToast(s: Surface, pid: number, slot: number, [ok, msg]: Result): void {
-    if (ok || !this.store.getButton(pid, slot)) return;
-    this.toast(s, pid, { text: toastFor(this.store, pid, slot, ok, msg), err: true }); this.tick();
+    if ((ok && msg === 'ok') || !this.store.getButton(pid, slot)) return;
+    this.toast(s, pid, { text: toastFor(this.store, pid, slot, ok, msg), err: !ok }); this.tick();
   }
 
   private autoBack(pid: number): void {
@@ -255,7 +257,7 @@ export class Runtime {
       const host = this.opts.host!;
       host.pluginKey(k.pid, k.slot, false);
       const answer = host.pluginPress(k.pid, k.slot);   // logo depois do soltar: devolve o aviso do plugin sem repetir o `run`
-      this.track((async () => { const r = await answer; this.pluginToast({ kind: 'key', i }, k.pid, k.slot, r); if (r[0]) this.autoBack(k.pid); this.dirty = true; this.tick(); })());
+      this.track((async () => { const r = await answer; if (r[0]) this.autoBack(k.pid); this.pluginToast({ kind: 'key', i }, k.pid, k.slot, r); this.dirty = true; this.tick(); })());
     }
     else if (!k.fired) this.press(k.pid, k.slot, false, { kind: 'key', i }, i);
   }
@@ -414,7 +416,7 @@ export class Runtime {
     const add = (pid: number, slot: number) => {
       const b = st.view(pid, slot); if (!b) return;
       const k = `${pid}:${slot}`;
-      out.push(k, st.revOf({ pid, slot }), sliderVer.get(k) ?? 0, levelOf(k), b.action ? stateTag(b.action) : '', b.action?.type === 'plugin' ? hooks.pluginVersion?.(b) ?? 0 : 0, b.dots?.[0] ?? '');
+      out.push(k, st.revOf({ pid, slot }), sliderVer.get(k) ?? 0, levelOf(k), b.action ? stateTag(b.action) : '', b.action?.type === 'plugin' ? hooks.pluginVersion?.(b) ?? 0 : 0, b.dots?.[0] ?? '', noticeOf(pid, slot)?.seq ?? 0);
     };
     for (const v of this.shown()) if (v.pid !== null) add(v.pid, v.slot);
     for (let i = 0; i < 4; i++) { add(st.cfg.current, CTL.dial + i); add(st.cfg.current, CTL.dialPress + i); }
@@ -422,7 +424,8 @@ export class Runtime {
   }
 
   private toastFor(v: Shown): Toast | undefined {
-    const t = this.toasts.get(keyOf(v.s)); return t && t.pid === v.pid ? t : undefined;
+    const t = this.toasts.get(keyOf(v.s)); if (t && t.pid === v.pid) return t;
+    return v.pid === null ? undefined : noticeOf(v.pid, v.slot);
   }
 
   private async paint(sig: string): Promise<void> {

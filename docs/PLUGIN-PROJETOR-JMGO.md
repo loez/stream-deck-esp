@@ -36,6 +36,8 @@ Sugestão: reserve um IP fixo para o projetor no roteador. Se o IP mudar, o plug
 | Projetor: volume + / volume - | muda o volume | |
 | Projetor: mudo / volume | silencia | girar muda o volume |
 
+As teclas usam imagens por estado (ligado/desligado, volume, mudo), as mesmas da extensão original; antes de parear, mostram o ícone da ação.
+
 ## Problemas
 
 | Sintoma | O que ver |

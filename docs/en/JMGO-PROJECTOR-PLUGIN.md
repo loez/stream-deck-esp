@@ -36,6 +36,8 @@ Tip: reserve a fixed IP for the projector in your router. If the IP changes, the
 | Projector: volume up / volume down | changes the volume | |
 | Projector: mute / volume | mutes | turn to change the volume |
 
+Keys use one image per state (on/off, volume, mute), the same ones as the original extension; before pairing they show the action icon.
+
 ## Troubleshooting
 
 | Symptom | Check |
