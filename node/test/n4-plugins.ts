@@ -13,6 +13,7 @@ const { Profiles } = await import('../src/profiles.ts');
 const { Workspaces } = await import('../src/workspaces.ts');
 const { PluginHost } = await import('../src/plugins.ts');
 const { CTL } = await import('../src/layout.ts');
+const { hooks } = await import('../src/hooks.ts');
 const { ROOT } = await import('../src/env.ts');
 const SDK = path.join(ROOT, '..', 'sdk');
 
@@ -85,6 +86,8 @@ async function main() {
   check(logOf(AD).includes('ADD 2_3') && logOf(AD).includes('ADD 1_2'), 'posições: knob 3 = "2_3", trecho 2 = "1_2"', logOf(AD).join('|'));
   check(logOf(RAW).includes('ADD 0_3 Encoder') && logOf(DECK).includes('ADD 1_3 Encoder'), 'add leva o controller nas duas línguas', logOf(RAW).join('|') + ' / ' + logOf(DECK).join('|'));
   check(host.piUrl(pid, 0) === null, 'ação sem tela: sem URL');
+  const k1 = n4.getButton(pid, CTL.dial + 1)!;
+  check(hooks.pluginName?.(k1) === 'Knob', 'o título da faixa é o nome da ação, não o texto que o plugin manda', String(hooks.pluginName?.(k1)));
 
   console.log('== teclas e faixa (apertar/soltar de verdade)');
   eq(await events(AD, () => host.pluginKey(pid, 0, true)), ['KEYDOWN 0_0'], 'apertar: só keydown');

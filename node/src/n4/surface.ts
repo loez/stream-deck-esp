@@ -100,11 +100,17 @@ export function drawToast(cv: Canvas, t: Toast, over = false): void {
   o.restore();
 }
 
+/** "Projetor: mudo / volume" que não cabe vira "mudo / volume". */
+function shortName(o: SKRSContext2D, name: string, max: number): string {
+  return o.measureText(name).width > max && name.includes(': ') ? name.slice(name.indexOf(': ') + 2) : name;
+}
+
 function knobName(store: Store, b: Button | undefined): string {
   if (!b) return '';
   if (b.label) return b.label;
   const a = b.action; if (!a) return '';
-  if (a.type === 'plugin') return hooks.pluginLabel?.(b) ?? tr('Plugin');
+  // nome da ação, não o texto que o plugin manda: esse já aparece grande embaixo (ex.: o volume saía duas vezes)
+  if (a.type === 'plugin') return hooks.pluginName?.(b) ?? tr('Plugin');
   if (a.type === 'slider') return a.mode === 'volume' ? tr('Volume') : a.mode === 'appvolume' ? cleanApp(a.app).replace(/^./, (c) => c.toUpperCase()) : a.mode === 'brightness' ? tr('Brilho') : tr('Linha do tempo');
   if (a.type === 'rotate') return a.mode === 'pages' ? tr('Páginas') : a.mode === 'deckBrightness' ? tr('Brilho') : tr('Girar');
   return '';
@@ -120,7 +126,7 @@ async function knobView(store: Store, pid: number, i: number, W: number, H: numb
   const a = dial?.action, st = stateOf(press?.action) ?? stateOf(a), muted = st === 'alert';
   const color = hex(muted ? ALERT : rgbOf(dial?.color) ?? ACCENT);
   o.textBaseline = 'middle'; o.textAlign = 'center';
-  o.fillStyle = '#c7cad4'; o.font = `bold 15px ${FONT}`; o.fillText(clip(o, knobName(store, dial) || knobName(store, press), W - 12), W / 2, 16);
+  o.fillStyle = '#c7cad4'; o.font = `bold 15px ${FONT}`; o.fillText(clip(o, shortName(o, knobName(store, dial) || knobName(store, press), W - 12), W - 12), W / 2, 16);
 
   let icon: Canvas | null = null;
   if (dial?.image) { try { icon = toCanvas(await decodeImageBuffer(fs.readFileSync(path.join(UPLOADS, dial.image)))); } catch { /* sem a imagem */ } }

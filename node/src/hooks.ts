@@ -6,6 +6,7 @@ import type { DialEvent } from './n4/types.ts';
 
 export type Result = [boolean, string];
 export const hooks: {
+  pluginName?: (b: Button) => string | undefined;             // nome fixo da ação (o da lista de ações)
   pluginLabel?: (b: Button) => string | undefined;            // texto que o plugin pediu para o botão (pode ter quebras de linha)
   lanPeer?: () => string | undefined;                           // IP de um aparelho da rede local que acabou de falar com o servidor (a placa): prova de que ele está ligado, usado para diagnosticar o bloqueio de rede local do macOS
   pluginText?: (b: Button) => string | undefined;             // só o texto que o plugin mandou (sem o nome da ação como alternativa)

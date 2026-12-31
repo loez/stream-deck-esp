@@ -216,6 +216,7 @@ export class PluginHost {
       ws.on('close', () => this.onClose(ws));
       ws.on('error', () => {});
     });
+    hooks.pluginName = (b) => this.nameFor(b);
     hooks.pluginLabel = (b) => this.labelFor(b);
     hooks.pluginAnim = (b) => { const ic = this.icons.get(String(b.action?.actionid)); return ic?.anim ? { ver: ic.ver, gif: ic.anim } : undefined; };
     hooks.pluginText = (b) => this.icons.get(String(b.action?.actionid))?.text || undefined;
@@ -810,8 +811,9 @@ export class PluginHost {
   private labelFor(b: Button): string | undefined {
     const ic = this.icons.get(String(b.action?.actionid));
     if (ic?.text) return ic.text;
-    return this.plugins.get(String(b.action?.plugin))?.m.actions.find((x) => x.id === b.action?.action)?.name;
+    return this.nameFor(b);
   }
+  private nameFor(b: Button): string | undefined { return this.plugins.get(String(b.action?.plugin))?.m.actions.find((x) => x.id === b.action?.action)?.name; }
   private iconFor(b: Button): Raster | null { return this.icons.get(String(b.action?.actionid))?.raster ?? this.placeholder(b); }
 
   // ================= toque =================
