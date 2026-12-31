@@ -245,8 +245,11 @@ async function startHelper(plan, { platform, execPath, waitMs = 15_000 }) {
     const script = fs.readFileSync(path.join(__dirname, 'update-helper.ps1'), 'utf8');
     const args = ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded(script.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#')).map((l) => l.trim()).join('\n'))];
     const opts = { env: { ...env, SDESP_PLAN: planFile }, cwd: plan.stage, detached: true, stdio: 'ignore', windowsHide: true };
-    spawn(powershell(), args, opts).on('error', () => {}).unref();
-    if (await waitFile(started, waitMs)) return;
+    let gone = false;
+    spawn(powershell(), args, opts).on('error', () => { gone = true; }).on('exit', () => { gone = true; }).unref();
+    // se ele já saiu sem avisar, não adianta esperar o prazo todo
+    for (const t0 = Date.now(); Date.now() - t0 < waitMs && !gone && !fs.existsSync(started);) await new Promise((r) => setTimeout(r, 100));
+    if (fs.existsSync(started)) return;
     // há máquinas em que o PowerShell solto não roda sem console: tenta por um "start" (a linha de comando continua sem nada de fora)
     spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'start', '""', '/min', powershell(), ...args], { ...opts, detached: false, windowsVerbatimArguments: true }).on('error', () => {}).unref();
   } else {
@@ -274,7 +277,7 @@ const keptArgs = (argv, hidden) => [...argv.slice(1).filter((a) => a.startsWith(
  */
 function createUpdater(opts) {
   const log = opts.log ?? (() => {}), origin = opts.origin ?? PRODUCTION;
-  let auto = true, release = null, checking = null, installing = false, timer = null, first = null;
+  let auto = true, release = null, checking = null, installing = false, timer = null, first = null; let sweep;
   try { auto = JSON.parse(fs.readFileSync(opts.settingsFile, 'utf8')).check !== false; } catch { /* ligada de fábrica */ }
   const state = { current: opts.current, auto, phase: 'idle', latest: null, page: null, canInstall: false, reason: null, percent: 0, error: null, checkedAt: 0, updated: null };
   const set = (patch) => { Object.assign(state, patch); opts.onChange?.({ ...state }); };
@@ -352,13 +355,13 @@ function createUpdater(opts) {
   /** Verifica um pouco depois de abrir e de tempos em tempos, só com a opção ligada. */
   function start({ delayMs = 15_000, everyMs = 6 * 3600_000 } = {}) {
     const at = where();
-    if (at.target) setTimeout(() => { if (!installing) cleanupStale(at.target); }, Math.min(delayMs, 20_000)).unref?.();   // o preparo de uma instalação em andamento não é resto
+    if (at.target) { sweep = setTimeout(() => { if (!installing) cleanupStale(at.target); }, Math.min(delayMs, 20_000)); sweep.unref?.(); }   // o preparo de uma instalação em andamento não é resto
     const tick = () => { if (auto) void check(false); };
     first = setTimeout(tick, delayMs); first.unref?.();
     timer = setInterval(tick, everyMs); timer.unref?.();
     set({});   // a tela recebe o estado já na abertura (inclusive com a verificação desligada e o aviso de troca que falhou)
   }
-  const stop = () => { clearTimeout(first); clearInterval(timer); };
+  const stop = () => { clearTimeout(first); clearTimeout(sweep); clearInterval(timer); };
   return { start, stop, check, install, setAuto, get state() { return { ...state }; } };
 }
 

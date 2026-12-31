@@ -78,6 +78,7 @@ for (const id of ['n4', 'd200'] as const) {
   lock.setLocked(true); m.setSuspended('lock', true);
   check(await until(() => dev.brightness === 30 && bytes(dev.images) !== normal), 'bloqueado: screensaver com o brilho escolhido');
   check(!dev.closed && !dev.asleep && dev.images.size === count, 'o aparelho continua aberto e aceso');
+  if (new Date().getSeconds() >= 55) await sleep((61 - new Date().getSeconds()) * 1000);   // a cena tem relógio: não comparar na virada do minuto
   const scene = bytes(dev.images), before = lastPressOf(store);
   dev.emit({ t: 'key', i: 0, down: true }); dev.emit({ t: 'key', i: 0, down: false });
   if (id === 'n4') { dev.emit({ t: 'dialTurn', i: 0, delta: 1 }); dev.emit({ t: 'dialPress', i: 0, down: true }); dev.emit({ t: 'dialPress', i: 0, down: false }); dev.emit({ t: 'swipe', dir: 'left' }); dev.emit({ t: 'zoneTap', i: 1 }); }
