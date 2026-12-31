@@ -40,7 +40,7 @@ The app tells you when a new version is out and updates **with one click** (tray
 
 One-click update exists from **1.12.0** on: if you are on 1.11.1 or older, **download this version by hand** once from the Releases page and replace the app (buttons and settings stay in the data folder). On macOS the system may then ask for the permissions again.
 
-Checked by the author on 31 December 2026, on macOS and Windows, against a test release server. **Not tested yet:** with a real GitHub Release and on a Linux desktop.
+Checked by the author on 31 December 2026, on macOS and Windows, against a test release server. Updating from a real GitHub Release (1.11.1 to 1.12.0) was checked on macOS. **Not tested yet:** with a real Release on Windows, and on a Linux desktop.
 
 ## Other accounts on the same computer
 The configuration page only opens for the operating-system account that runs the app. From another account the browser shows a field for the key: the contents of the `owner-key` file in the data folder (tray menu > **Show the data folder**, on the owner account). Details and limits: [SECURITY.md](../../SECURITY.md#local-accounts).

@@ -40,7 +40,7 @@ O app avisa quando sai uma versão nova e atualiza **com um clique** (no menu do
 
 A atualização com um clique existe a partir da **1.12.0**: quem está na 1.11.1 ou anterior **baixa esta versão à mão** uma vez, pela página de Releases, e substitui o app (botões e ajustes ficam na pasta de dados). No Mac, depois disso o sistema pode pedir as permissões de novo.
 
-Conferido pelo autor em 31/12/2026, no macOS e no Windows, com um servidor de releases de teste. **Ainda não testado:** com uma Release de verdade do GitHub e no Linux de mesa.
+Conferido pelo autor em 31/12/2026, no macOS e no Windows, com um servidor de releases de teste. A atualização a partir de uma Release de verdade do GitHub (da 1.11.1 para a 1.12.0) foi conferida no macOS. **Ainda não testado:** com uma Release de verdade no Windows, e no Linux de mesa.
 
 ## Outras contas do mesmo computador
 A página de configuração só abre para a conta do sistema que roda o app. De outra conta, o navegador mostra um campo para a chave: é o conteúdo do arquivo `owner-key`, na pasta de dados (menu do ícone > **Mostrar a pasta de dados**, na conta dona). Detalhes e limites: [SECURITY.md](../SECURITY.md#local-accounts).
