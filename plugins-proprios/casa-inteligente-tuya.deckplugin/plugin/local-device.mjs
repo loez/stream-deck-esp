@@ -27,6 +27,7 @@ export const allowedHost = (ip) => { const m = lanMode(); return m.disabled ? fa
 
 const dpsOf = (json) => (json && !json.cid && !json.data?.cid ? json.dps || json.data?.dps : null);   // com "cid" é sub-aparelho de um hub
 const now = () => Math.floor(Date.now() / 1000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class LocalDevice {
   constructor({ id, key, host, version = '', onDps = () => {}, connectMs = 2000, replyMs = 2500, idleMs = 30_000, heartbeatMs = 9000 }) {
@@ -40,40 +41,66 @@ export class LocalDevice {
     this.seq = 1;
   }
 
-  /** Muda DPs ({ "1": true }). Resolve quando o aparelho confirma. */
-  set(dps) {
+  /**
+   * Muda DPs ({ "1": true }). Até a 3.3 a confirmação pode vir vazia, e um quadro vazio qualquer um na rede forja:
+   * o efeito é conferido numa resposta cifrada. `countdowns` = DPs que contam para baixo (o valor lido já diminuiu).
+   */
+  set(dps, { countdowns = [] } = {}) {
     return this.run(async (v) => {
       const cmd = v >= '3.4' ? CMD.CONTROL_NEW : CMD.CONTROL;
       const body = v >= '3.4' ? { protocol: 5, t: now(), data: { dps } } : { devId: this.id, uid: this.id, t: String(now()), dps };
+      this.sealed = {};
       await this.request(v, cmd, body, (m) => m.cmd === cmd);
+      if (v < '3.4') await this.confirm(v, dps, countdowns);
     });
+  }
+
+  async confirm(v, dps, countdowns) {
+    const matches = (got) => Object.entries(dps).every(([id, want]) => (countdowns.includes(Number(id)) && want > 0
+      ? got?.[id] <= want && got[id] >= want - 10 : got?.[id] === want));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (matches(this.sealed)) return;   // o próprio aparelho já mandou o STATUS
+      const m = await this.ask(v, Object.keys(dps));
+      if (m.sealed && matches(dpsOf(m.json))) return;
+      await sleep(300);
+    }
+    throw new LocalError('unconfirmed');
   }
 
   /** Lê os DPs atuais. `dpIds` só é usado nos aparelhos "device22". */
   query(dpIds) {
-    return this.run(async (v) => {
-      const ask = () => {
-        if (this.device22) {
-          const dps = Object.fromEntries(dpIds.map((i) => [String(i), null]));
-          const body = v >= '3.4' ? { protocol: 5, t: now(), data: { dps } } : { devId: this.id, uid: this.id, t: String(now()), dps };
-          return this.request(v, CMD.CONTROL_NEW, body, (m) => (m.cmd === CMD.STATUS || m.cmd === CMD.CONTROL_NEW) && (!!dpsOf(m.json) || !!m.error || m.retcode !== 0));
-        }
-        const cmd = v >= '3.4' ? CMD.DP_QUERY_NEW : CMD.DP_QUERY;
-        const body = v >= '3.4' ? {} : { gwId: this.id, devId: this.id, uid: this.id, t: String(now()) };
-        return this.request(v, cmd, body, (m) => m.cmd === cmd && (!!dpsOf(m.json) || !!m.error || m.retcode !== 0));
-      };
-      try { return dpsOf((await ask()).json); }
-      catch (e) {
-        if (e.code !== 'unvalid' || this.device22) throw e;
-        this.device22 = true;
-        return dpsOf((await ask()).json);
+    return this.run(async (v) => dpsOf((await this.ask(v, dpIds)).json));
+  }
+
+  async ask(v, dpIds) {
+    const once = () => {
+      if (this.device22) {
+        const dps = Object.fromEntries(dpIds.map((i) => [String(i), null]));
+        const body = v >= '3.4' ? { protocol: 5, t: now(), data: { dps } } : { devId: this.id, uid: this.id, t: String(now()), dps };
+        return this.request(v, CMD.CONTROL_NEW, body, (m) => (m.cmd === CMD.STATUS || m.cmd === CMD.CONTROL_NEW) && (!!dpsOf(m.json) || !!m.error || m.retcode !== 0));
       }
-    });
+      const cmd = v >= '3.4' ? CMD.DP_QUERY_NEW : CMD.DP_QUERY;
+      const body = v >= '3.4' ? {} : { gwId: this.id, devId: this.id, uid: this.id, t: String(now()) };
+      return this.request(v, cmd, body, (m) => m.cmd === cmd && (!!dpsOf(m.json) || !!m.error || m.retcode !== 0));
+    };
+    try { return await once(); }
+    catch (e) {
+      if (e.code !== 'unvalid' || this.device22) throw e;
+      this.device22 = true;
+      return once();
+    }
   }
 
   /** Pede ao aparelho que atualize medições (consumo); a resposta chega como STATUS. */
   refresh(dpIds) {
     return this.run(async (v) => { this.write(v, CMD.UPDATEDPS, { dpId: dpIds }); });
+  }
+
+  /** Descarta de vez: aborta o que está em andamento (inclusive a fila e as outras versões) e não reconecta. */
+  dispose() {
+    this.disposed = true;
+    this.connecting?.destroy();
+    this.close();
   }
 
   close() {
@@ -99,6 +126,7 @@ export class LocalDevice {
     if (this.socket) versions.unshift(this.socketVersion);   // conexão reaproveitada pode ter caído: repete na mesma versão
     let failure = new LocalError('connect'), auth = false;
     for (const v of versions) {
+      if (this.disposed) throw new LocalError('cancelled');
       try {
         if (this.socket && this.socketVersion !== v) this.close();
         if (!this.socket) await this.open(v);
@@ -108,9 +136,10 @@ export class LocalDevice {
         return result;
       } catch (e) {
         this.close();
+        if (this.disposed) throw new LocalError('cancelled');
         failure = e instanceof LocalError ? e : new LocalError('closed');
         auth ||= failure.code === 'auth';
-        if (['connect', 'host', 'refused', 'unvalid'].includes(failure.code)) break;   // sem rede, ou o aparelho respondeu: a versão não é o problema
+        if (['connect', 'host', 'refused', 'unvalid', 'unconfirmed'].includes(failure.code)) break;   // sem rede, ou o aparelho respondeu: a versão não é o problema
       }
     }
     throw auth ? new LocalError('auth') : failure;
@@ -121,9 +150,10 @@ export class LocalDevice {
     if (this.key.length !== 16) throw new LocalError('auth');
     await new Promise((resolve, reject) => {
       const s = net.connect({ host: this.host, port: lanMode().tcp });
+      this.connecting = s;
       const timer = setTimeout(() => s.destroy(), this.connectMs);
       const reader = new FrameReader();
-      s.once('connect', () => { clearTimeout(timer); this.socket = s; this.socketVersion = version; this.session = null; resolve(); });
+      s.once('connect', () => { clearTimeout(timer); if (this.disposed) return void s.destroy(); this.socket = s; this.socketVersion = version; this.session = null; resolve(); });
       s.on('error', () => {});
       s.on('close', () => { clearTimeout(timer); reject(new LocalError('connect')); if (this.socket === s) this.close(); });
       s.on('data', (chunk) => {
@@ -133,6 +163,7 @@ export class LocalDevice {
       });
     });
     if (version >= '3.4') await this.negotiate(version);
+    if (this.disposed) throw new LocalError('cancelled');
     this.heartbeat = setInterval(() => { try { this.write(version, CMD.HEART_BEAT, { gwId: this.id, devId: this.id }); } catch { this.close(); } }, this.heartbeatMs);
   }
 
@@ -150,7 +181,7 @@ export class LocalDevice {
     else if (m.cmd !== CMD.HEART_BEAT) {
       Object.assign(m, decodePayload(version, m.payload, key));
       const dps = dpsOf(m.json);
-      if (dps) this.onDps(dps);
+      if (dps) { if (m.sealed) Object.assign((this.sealed ??= {}), dps); this.onDps(dps); }
     }
     const i = this.waiters.findIndex((w) => w.match(m));
     if (i < 0) return;

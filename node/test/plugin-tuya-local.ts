@@ -1,6 +1,8 @@
 // Controle LOCAL do plugin Casa Inteligente (Tuya): protocolo (vetores fixos), conexão com um aparelho FALSO e o plugin inteiro.
 // Tudo em 127.0.0.1: nada de broadcast nem das portas 6666/6667/7000, nada de rede externa, aparelho ou conta. Uso: npm run test:plugin-tuya
 import http from 'node:http';
+import net from 'node:net';
+import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -135,11 +137,89 @@ for (const version of ['3.3', '3.4'] as const) {
   await sim.close();
 }
 
+console.log('\n== ordem, cancelamento, escala e confirmação');
+const port = await freeTcpPort();
+process.env.DECK_TUYA_LAN = `127.0.0.1:${port},0,0`;
+const unitSpec = { switch_1: { dp: 1, type: 'boolean' }, switch: { dp: 1, type: 'boolean' }, temp_set: { dp: 2, type: 'integer', scale: 1, min: 160, max: 300 } };
+function unit(o: { connection?: string; version?: string; spec?: any; cloudMs?: number; status?: any[] } = {}) {
+  const log: any[] = [], device = { switch_1: false as unknown };
+  const cfg: any = { connection: o.connection ?? 'auto', localKeys: { a: KEY }, localHosts: { a: { ip: '127.0.0.1', ...(o.version === '' ? {} : { version: o.version ?? '3.3' }) } }, localSpecs: { a: o.spec ?? unitSpec } };
+  const tuya = {
+    command: async (_: string, c: any[]) => { await sleep(o.cloudMs ?? 50); log.push(c); device.switch_1 = c[0].value; },
+    status: async () => o.status ?? [{ code: 'switch', value: true }, { code: 'temp_set', value: 220 }],
+    devicesWithKeys: async () => ({ keys: { a: KEY } }),
+  };
+  return { b: new B.Backend({ tuya, config: () => cfg, save() {} }), log, cfg, device };
+}
+const on = (value: boolean) => [{ code: 'switch_1', value }];
+const sent = (log: any[]) => JSON.stringify(log.map((c) => c.map((x: any) => x.value)));
+{ // 1) o primeiro comando se perde; o segundo, pedido depois, não pode chegar antes
+  const sim = await startSim({ version: '3.3', key: KEY, dps: { 1: false }, port });
+  const { b, log, device } = unit({ cloudMs: 500 });
+  sim.mute = true;
+  const first = b.command('a', 'cz', on(true));
+  await sleep(200);
+  const second = b.command('a', 'cz', on(false)).then((via: string) => { if (via === 'local') device.switch_1 = false; });
+  setTimeout(() => { sim.mute = false; }, 1000);
+  await Promise.all([first, second]);
+  check(device.switch_1 === false && sent(log) === '[[true],[false]]' && sim.sets.length === 0, 'comandos saem na ordem pedida; depois da falha a fila vai pela nuvem', `${sent(log)} ${JSON.stringify(sim.sets)}`);
+  b.stop(); await sim.close();
+}
+for (const [version, unknown] of [['3.3', false], ['3.4', true]] as const) { // 4) desligar no meio cancela
+  const sim = await startSim({ version, key: KEY, dps: { 1: true }, port });
+  const { b, log, cfg } = unit({ version: unknown ? '' : version });
+  sim.mute = !unknown;
+  const running = b.command('a', 'cz', on(false));
+  await sleep(unknown ? 1 : 300);
+  cfg.connection = 'cloud'; b.reset(); sim.mute = false;
+  const via = await running;
+  await sleep(200);
+  check(via === 'cloud' && log.length === 1 && sim.sets.length === 0 && sim.open() === 0, `${version}: desligar no meio cancela o local, sem conexão órfã`, `${via} ${JSON.stringify(sim.sets)} ${sim.open()}`);
+  b.stop(); await sim.close();
+}
+for (const connection of ['auto', 'cloud']) { // 2) a mesma escala pela nuvem
+  const { b, log } = unit({ connection });
+  b.failed.set('a', { until: Date.now() + 60_000, reason: 'failed' });
+  const st = await b.status('a', 'kt');
+  await b.command('a', 'kt', [{ code: 'temp_set', value: 23 }]);
+  check(st.find((x: any) => x.code === 'temp_set').value === 22 && sent(log) === '[[230]]', `modo ${connection}: a nuvem lê e envia com a escala do aparelho`, `${JSON.stringify(st)} ${sent(log)}`);
+  check(JSON.stringify(b.limits?.('a')) === '{"minTemp":16,"maxTemp":30}', `modo ${connection}: limites de temperatura vêm da especificação`);
+}
+{
+  const { b, log } = unit({ connection: 'cloud', spec: { temp_set: { type: 'integer' } }, status: [{ code: 'temp_set', value: 22 }] });
+  const st = await b.status('a', 'kt');
+  await b.command('a', 'kt', [{ code: 'temp_set', value: 23 }]);
+  check(st[0].value === 22 && sent(log) === '[[23]]', 'aparelho sem escala continua igual');
+}
+{ // 3) resposta vazia não confirma na 3.3
+  const u32 = (n: number) => { const x = Buffer.alloc(4); x.writeUInt32BE(n >>> 0); return x; };
+  const fake = net.createServer((s) => s.on('data', (d: Buffer) => {
+    const data = Buffer.concat([u32(0x55aa), u32(1), u32(d.readUInt32BE(8)), u32(12), u32(0)]);
+    s.write(Buffer.concat([data, u32(zlib.crc32(data)), u32(0xaa55)]));
+  }));
+  await new Promise<void>((r) => fake.listen(port, '127.0.0.1', r));
+  const { b, log } = unit();
+  check(await b.command('a', 'cz', on(true)) === 'cloud' && log.length === 1, 'impostor sem a chave não "confirma" o comando');
+  b.stop(); fake.close();
+}
+{
+  const sim = await startSim({ version: '3.3', key: KEY, dps: { 1: false }, port });
+  const { b, log } = unit();
+  check(b.connected?.('a') === false, 'antes da primeira conexão não conta como local');
+  sim.silentAck = true;
+  check(await b.command('a', 'cz', on(true)) === 'local' && sim.queries.length === 1 && log.length === 0, 'confirmação vazia: confere com uma consulta');
+  check(b.connected?.('a') === true, 'depois de falar com o aparelho conta como local');
+  sim.silentAck = false; sim.ignore = true;
+  check(await b.command('a', 'cz', on(false)) === 'cloud' && sent(log) === '[[false]]', 'o aparelho confirmou e não mudou: vai pela nuvem');
+  check(b.connected?.('a') === false, 'depois da falha deixa de contar como local');
+  b.stop(); await sim.close();
+}
+
 // ---------- plugin inteiro ----------
 const ID = 'chaveDeTeste0000', SECRET = 'segredo-de-teste-000000000000000';
 const AC = 'aparelho-ar-000000001', PLUG = 'aparelho-tomada-0001', IRAC = 'aparelho-arir-0000001';
 const devices = [{ id: AC, name: 'Ar Teste', category: 'kt', online: true }, { id: PLUG, name: 'Tomada Teste', category: 'cz', online: true }, { id: IRAC, name: 'Ar IR Teste', category: 'infrared_ac', online: true }];
-let cloudKey = KEY;
+let cloudKey = KEY, failStatus = false;
 const calls: { method: string; url: string; body: any }[] = [];
 const server = http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => { body += c; });
@@ -153,7 +233,8 @@ const server = http.createServer((req, res) => {
     if (url === `/v1.1/devices/${AC}/specifications`) return ok(spec);
     if (url === `/v1.1/devices/${PLUG}/specifications`) return ok({ status: [{ code: 'switch_1', type: 'Boolean' }, { code: 'cur_power', type: 'Integer', values: '{"scale":1}' }, { code: 'countdown_1', type: 'Integer', values: '{"min":0,"max":86400}' }] });
     if (url === `/v2.0/cloud/thing/${PLUG}/shadow/properties`) return ok({ properties: [{ code: 'switch_1', dp_id: 1 }, { code: 'countdown_1', dp_id: 9 }, { code: 'cur_power', dp_id: 19 }] });
-    if (url.endsWith('/status')) return ok(url.includes(IRAC) ? [{ code: 'power', value: '0' }] : [{ code: 'switch', value: false }, { code: 'switch_1', value: false }, { code: 'temp_set', value: 19 }]);
+    if (url.endsWith('/status') && failStatus) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ success: false, code: 2009, msg: 'falhou' })); }
+    if (url.endsWith('/status')) return ok(url.includes(IRAC) ? [{ code: 'power', value: '0' }] : [{ code: 'switch', value: false }, { code: 'switch_1', value: false }, { code: 'temp_set', value: 190 }]);
     ok(true);
   });
 });
@@ -172,10 +253,39 @@ console.log('\n== atualização: quem já usava continua igual');
   h.add('power', 'p', { deviceId: AC });
   await until(() => h.shown('p').includes('OFF'));
   h.press('p'); await until(() => cloudCommands().length === 1);
-  check(cloudCommands().length === 1 && !h.got.some((m) => m.type === 'global.set' || m.type === 'button.settings.save'), 'configuração antiga: segue pela nuvem, nada é regravado');
-  check(!calls.some((c) => c.url.includes('specifications')), 'com o controle local desligado não pede especificação');
+  const kept = Object.entries(account).every(([k, v]) => JSON.stringify(h.global[k]) === JSON.stringify(v)) && h.global.connection === undefined;
+  check(cloudCommands().length === 1 && kept && !h.got.some((m) => m.type === 'button.settings.save'), 'configuração antiga: segue pela nuvem e os ajustes salvos ficam como estavam');
+  check(calls.filter((c) => c.url.includes('specifications')).length === 1, 'pede a especificação uma vez, para a escala');
+  h.add('tempup', 'u', { deviceId: AC }, '1_0'); await until(() => h.shown('u').includes('19°'));
+  h.press('u'); await until(() => cloudCommands().length === 2);
+  check(JSON.stringify(cloudCommands()[1]!.body.commands) === '[{"code":"temp_set","value":200}]', 'modo nuvem: mostra 19° e envia 20° na escala do aparelho', JSON.stringify(cloudCommands()[1]?.body));
+  h.add('tempdial', 'd', { deviceId: AC }, '2_0'); await sleep(200);
+  h.rotate('d', 40); await until(() => cloudCommands().length === 3);
+  check(cloudCommands()[2]!.body.commands[0].value === 310, 'o knob para no máximo do aparelho', JSON.stringify(cloudCommands()[2]?.body));
   h.ui('p', { type: 'devices' }); await until(() => lastInfo(h)?.ok);
   check(h.global.localKeys === undefined && lastInfo(h).local.connection === 'cloud' && !toScreen(h).includes(KEY), 'desligado, a chave local nem é guardada');
+  h.stop();
+}
+
+console.log('\n== leitura falhou: não alterna às cegas');
+{
+  calls.length = 0;
+  const h = await fakeHost('casa-inteligente-tuya.deckplugin', { env: { DECK_TUYA_BASE: base, DECK_TUYA_LAN: `127.0.0.1:${await freeTcpPort()},${await freeUdpPort()},0` }, global: { ...account } });
+  h.add('power', 'p', { deviceId: AC });
+  await until(() => h.shown('p').includes('OFF'));
+  failStatus = true;
+  h.add('plugpower', 'pl', { deviceId: PLUG }, '1_0');
+  await until(() => h.shown('pl').includes('Erro'));
+  h.press('pl'); await sleep(600);
+  check(cloudCommands().length === 0, 'tomada: sem estado, não envia', JSON.stringify(cloudCommands()));
+  await sleep(2800);
+  h.add('currenttemp', 'c', { deviceId: AC }, '2_0'); h.press('c');
+  await until(() => h.shown('p').includes('Erro'));
+  h.press('p'); await sleep(600);
+  check(cloudCommands().length === 0, 'ar: estado antigo depois de leitura falha, não alterna', JSON.stringify(cloudCommands()));
+  failStatus = false;
+  h.press('p'); await until(() => cloudCommands().length === 1);
+  check(cloudCommands().length === 1, 'quando volta a ler, alterna');
   h.stop();
 }
 
@@ -208,9 +318,10 @@ console.log('\n== ligado: local, com volta para a nuvem');
   await until(() => lastInfo(h)?.error);
   check(/rede local/.test(lastInfo(h).error) && !h.global.localHosts, 'IP de fora da rede é recusado');
   await sim.close();
+  await until(() => lastInfo(h)?.local.devices[AC].via === 'local');
   h.press('u');
   await until(() => cloudCommands().length === commandsBefore + 1, 15000);
-  check(JSON.stringify(cloudCommands().at(-1)?.body.commands) === '[{"code":"temp_set","value":28}]', 'aparelho fora do ar: o mesmo valor vai pela nuvem', JSON.stringify(cloudCommands().at(-1)?.body));
+  check(JSON.stringify(cloudCommands().at(-1)?.body.commands) === '[{"code":"temp_set","value":280}]', 'aparelho fora do ar: o mesmo valor vai pela nuvem', JSON.stringify(cloudCommands().at(-1)?.body));
   check(!toScreen(h).includes(KEY) && !logs(h).includes(KEY) && !logs(h).includes('ChaveFalsa') && !logs(h).includes(AC), 'chave e id nunca na tela nem no log');
   h.ui('p', { type: 'connection', value: 'cloud' });
   await until(() => h.global.connection === 'cloud' && !h.global.localKeys);

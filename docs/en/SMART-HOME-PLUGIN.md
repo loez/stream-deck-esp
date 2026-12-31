@@ -77,6 +77,10 @@ Project **Overview** tab, **Authorization Key**: **Access ID/Client ID** and **A
 
 The keys are stored in the app's data folder, in a file only your user can read (mode 0600 on macOS and Linux; on Windows the user folder protection applies), **unencrypted**. They are not part of the app backup, are never sent back to the settings screen and are not written to the log.
 
+### Value scale
+
+Some devices report temperature or power multiplied (for example, 240 for 24 °C). The plugin reads the specification of each Wi-Fi AC and plug (one call per device, then stored) and applies the same scale through the cloud and the local network; the knob stops at the device's limits. If the specification cannot be read, values are used as the cloud sends them.
+
 ### Air conditioner and IR codes
 
 You normally do not need them: the plugin lists your devices, detects the category and uses the standard codes.
@@ -106,7 +110,9 @@ Since version 2.3.0, Wi-Fi air conditioners (`kt`) and Wi-Fi plugs/switches (`cz
 
 **Turning it on:** in the settings of an AC or plug button, under **Local control (network)**, choose **On**. The Tuya Cloud account is still required: the device list, each *local key* and the command map come from it.
 
-**How it decides:** it uses the local network when the device has a key, an IP and every code of the command is mapped; otherwise it uses the cloud. If the local network fails, the same command goes through the cloud (values are absolute, so repeating never toggles back) and for one minute that device goes straight to the cloud. The screen shows **local** or **cloud (reason)**.
+**How it decides:** it uses the local network when the device has a key, an IP and every code of the command is mapped; otherwise it uses the cloud. If the local network fails, the same command goes through the cloud (values are absolute, so repeating never toggles back) and for one minute that device goes straight to the cloud. The screen shows **local** only after the local connection has actually worked; until then, **cloud (reason)**.
+
+**Ordering and confirmation:** commands for one device are sent one at a time, in the order requested; if the local network fails, the ones waiting in the queue go straight through the cloud. Up to version 3.3 a device's acknowledgement may be empty (and anyone on the network could imitate it), so the plugin checks the result with an encrypted read; without that, it repeats the command through the cloud. On 3.1, whose reads are not encrypted, commands tend to go through the cloud as well. Turning local control off, saving a setting or "Search again" cancels whatever was in progress.
 
 **Requirements:**
 

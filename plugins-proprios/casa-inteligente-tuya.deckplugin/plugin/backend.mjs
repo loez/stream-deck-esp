@@ -10,6 +10,7 @@ export const isLocalCategory = (c) => c === 'kt' || PLUG_CATEGORIES.has(c);
 const ALTERNATIVES = [['fan_speed_enum', 'fan'], ['gear_vertical', 'switch_horizontal', 'swing']];
 const RETRY_AFTER_MS = 60_000;          // depois de falhar, usa a nuvem por um tempo em vez de fazer cada toque esperar
 const KEY_REFRESH_EVERY_MS = 10 * 60_000;
+const SPEC_RETRY_MS = 10 * 60_000;      // a especificação gasta cota: não insiste
 
 /** Junta `functions` e `status` da especificação (e o dp_id das propriedades, se preciso) em { código: {dp,type,scale,...} }. */
 export function parseSpec(specification, properties = []) {
@@ -17,13 +18,13 @@ export function parseSpec(specification, properties = []) {
   const out = {};
   for (const item of [...(specification?.functions || []), ...(specification?.status || [])]) {
     const dp = Number(item?.dp_id || ids.get(item?.code));
-    if (!item?.code || !Number.isInteger(dp) || dp <= 0 || out[item.code]) continue;
+    if (!item?.code || out[item.code]) continue;   // sem dp_id ainda vale para a escala (nuvem)
     let values = {};
     try { values = (typeof item.values === 'string' ? JSON.parse(item.values) : item.values) || {}; } catch { /* sem limites */ }
     const t = String(item.type || '').toLowerCase();
     const type = t.startsWith('bool') ? 'boolean' : t === 'integer' || t === 'value' ? 'integer' : t === 'enum' ? 'enum' : t;
     out[item.code] = {
-      dp, type,
+      ...(Number.isInteger(dp) && dp > 0 ? { dp } : {}), type,
       ...(Number.isInteger(values.scale) ? { scale: values.scale } : {}),
       ...(typeof values.min === 'number' ? { min: values.min } : {}),
       ...(typeof values.max === 'number' ? { max: values.max } : {}),
@@ -46,9 +47,9 @@ export function encodeCommands(spec, commands) {
   const dps = {};
   for (const { code, value } of commands) {
     const f = spec?.[code];
-    if (!f) {
+    if (!f?.dp) {
       const group = ALTERNATIVES.find((g) => g.includes(code));
-      if (group && commands.some((c) => group.includes(c.code) && spec?.[c.code])) continue;
+      if (group && commands.some((c) => group.includes(c.code) && spec?.[c.code]?.dp)) continue;
       return null;
     }
     const v = encodeValue(f, value);
@@ -58,17 +59,28 @@ export function encodeCommands(spec, commands) {
   return Object.keys(dps).length ? dps : null;
 }
 
+/**
+ * Valor bruto (do DP ou da nuvem) -> unidade que o applyStatus espera: inteiros divididos pela escala do aparelho,
+ * e cur_power em décimos de watt. Sem especificação, ou sem escala, fica como veio.
+ */
+export function fromRaw(code, f, value) {
+  if (f?.type !== 'integer' || !Number.isFinite(Number(value))) return value;
+  return code === 'cur_power' ? (Number(value) / 10 ** (f.scale ?? 1)) * 10 : Number(value) / 10 ** (f.scale || 0);
+}
+
+/** Comandos em unidades reais -> o que a nuvem espera (a mesma escala da rede local). */
+export const toCloud = (spec, commands) => commands.map(({ code, value }) => {
+  const f = spec?.[code];
+  return { code, value: f?.type === 'integer' && f.scale && typeof value === 'number' ? Math.round(value * 10 ** f.scale) : value };
+});
+
 /** { dp: valor } -> [{code,value}] nas mesmas unidades que o applyStatus espera. */
 export function decodeDps(spec, dps) {
   const out = [];
   for (const [code, f] of Object.entries(spec || {})) {
-    let value = dps[f.dp];
+    const value = f.dp ? dps[f.dp] : undefined;
     if (value === undefined || value === null) continue;
-    if (f.type === 'integer') {
-      // o applyStatus espera cur_power em décimos de watt
-      value = code === 'cur_power' ? (Number(value) / 10 ** (f.scale ?? 1)) * 10 : Number(value) / 10 ** (f.scale || 0);
-    } else if (f.type === 'enum') value = String(value).toLowerCase();
-    out.push({ code, value });
+    out.push({ code, value: f.type === 'enum' ? String(value).toLowerCase() : fromRaw(code, f, value) });
   }
   return out;
 }
@@ -76,10 +88,16 @@ export function decodeDps(spec, dps) {
 export class Backend {
   /**
    * `config()` devolve a configuração global; `save()` grava; `targets()` = ids com botão; `onFound(id)` = achado na rede;
-   * `onUpdate(id, lista, codigosQueMudaram)` = o aparelho mandou novidade; `log(texto, nível)` nunca recebe chave nem conteúdo.
+   * `onUpdate(id, lista, codigosQueMudaram)` = o aparelho mandou novidade; `onState()` = mudou o que a tela mostra;
+   * `log(texto, nível)` nunca recebe chave nem conteúdo.
    */
-  constructor({ tuya, config, save, targets = () => [], onUpdate = () => {}, onFound = () => {}, log = () => {} }) {
-    Object.assign(this, { tuya, config, save, targets, onUpdate, onFound, log });
+  constructor({ tuya, config, save, targets = () => [], onUpdate = () => {}, onFound = () => {}, onState = () => {}, log = () => {} }) {
+    Object.assign(this, { tuya, config, save, targets, onUpdate, onFound, onState, log });
+    this.queues = new Map();     // id -> fim da fila de comandos (local e nuvem juntos, na ordem pedida)
+    this.failures = new Map();   // id -> quantas falhas locais já houve
+    this.ok = new Set();         // ids com quem a rede local já funcionou
+    this.epoch = 0;              // muda quando o que está em andamento deixa de valer
+    this.epochs = new Map();
     this.found = new Map();      // id -> { ip, version } (só na memória)
     this.links = new Map();      // id -> { signature, device, dps }
     this.failed = new Map();     // id -> { until, reason }
@@ -95,6 +113,7 @@ export class Backend {
         if (old && old.ip === d.ip && old.version === d.version) return;
         this.found.set(d.id, { ip: d.ip, version: d.version });
         this.failed.delete(d.id);
+        if (old) this.mark(d.id, false);
         this.onFound(d.id);
       },
       onBusy: (port) => { this.busyPorts.add(port); this.log(`local: UDP ${port} busy`, 'warn'); },
@@ -105,8 +124,10 @@ export class Backend {
   apply() { if (this.enabled) this.discovery.start(); else this.stop(); }
   stop() {
     this.discovery.stop();
-    for (const l of this.links.values()) l.device.close();
+    this.epoch++;
+    for (const l of this.links.values()) l.device.dispose();
     this.links.clear();
+    this.ok.clear();
   }
   /** Esquece o que aprendeu (botão "Procurar de novo", troca de conta). */
   reset() {
@@ -117,9 +138,27 @@ export class Backend {
   }
   /** Ajuste de IP, versão ou chave de um aparelho: vale já. */
   forget(id) {
-    this.links.get(id)?.device.close();
+    this.epochs.set(id, (this.epochs.get(id) || 0) + 1);
+    this.links.get(id)?.device.dispose();
     this.links.delete(id);
     this.failed.delete(id);
+    this.ok.delete(id);
+  }
+
+  generation(id) { return `${this.epoch}:${this.epochs.get(id) || 0}`; }
+  /** A tela só diz "local" depois que a rede local funcionou de fato. */
+  connected(id) { return this.ok.has(id); }
+  mark(id, ok) {
+    if (this.ok.has(id) === ok) return;
+    if (ok) this.ok.add(id); else this.ok.delete(id);
+    this.onState();
+  }
+
+  /** Limites de temperatura do aparelho, já na unidade real. */
+  limits(id) {
+    const f = this.config().localSpecs?.[id]?.temp_set;
+    if (f?.type !== 'integer' || f.min === undefined || f.max === undefined) return {};
+    return { minTemp: f.min / 10 ** (f.scale || 0), maxTemp: f.max / 10 ** (f.scale || 0) };
   }
 
   address(id) {
@@ -140,7 +179,7 @@ export class Backend {
     const f = this.failed.get(id);
     if (f && f.until > Date.now()) return f.reason;
     const spec = this.config().localSpecs?.[id];
-    if (spec && !Object.keys(spec).length) return 'spec';
+    if (spec && !Object.values(spec).some((x) => x.dp)) return 'spec';
     return '';
   }
 
@@ -158,7 +197,7 @@ export class Backend {
         (c.localSpecs ??= {})[id] = spec;
         this.save();
         return spec;
-      })().catch(() => { this.specFailed.set(id, Date.now() + RETRY_AFTER_MS); return null; })
+      })().catch(() => { this.specFailed.set(id, Date.now() + SPEC_RETRY_MS); return null; })
         .finally(() => this.specWait.delete(id)));
     }
     return this.specWait.get(id);
@@ -168,7 +207,7 @@ export class Backend {
     const key = this.config().localKeys[id], { ip, version } = this.address(id), signature = `${ip}|${version}|${key}`;
     let l = this.links.get(id);
     if (l?.signature === signature) return l;
-    l?.device.close();
+    l?.device.dispose();
     l = { signature, dps: {} };
     l.device = new LocalDevice({ id, key, host: ip, version, onDps: (dps) => this.push(id, l, dps) });
     this.links.set(id, l);
@@ -187,6 +226,7 @@ export class Backend {
 
   /** Falha local: registra, e diz se vale tentar de novo (a chave foi trocada). */
   async failure(id, error) {
+    const generation = this.generation(id);
     this.log(`local: ${error?.code || 'error'}`, 'warn');
     // Chave trocada (aparelho pareado de novo): a 3.4/3.5 acusa o HMAC; a 3.3 costuma só desligar ou calar.
     if (['auth', 'closed', 'timeout', 'frame'].includes(error?.code) && Date.now() - this.keysAt > KEY_REFRESH_EVERY_MS) {
@@ -194,53 +234,77 @@ export class Backend {
       try {
         const { keys } = await this.tuya.devicesWithKeys();
         const c = this.config();
-        if (keys[id] && c.localKeys && keys[id] !== c.localKeys[id]) {
+        if (generation === this.generation(id) && keys[id] && c.localKeys && keys[id] !== c.localKeys[id]) {
           c.localKeys[id] = keys[id];
           this.save();
           return true;
         }
       } catch { /* segue pela nuvem */ }
     }
+    if (generation !== this.generation(id)) return false;
+    this.failures.set(id, (this.failures.get(id) || 0) + 1);
     this.failed.set(id, { until: Date.now() + RETRY_AFTER_MS, reason: error?.code === 'auth' ? 'auth' : 'failed' });
+    this.mark(id, false);
     return false;
   }
 
   /** Executa `op(link, spec)` pela rede local. Devolve undefined se for para usar a nuvem. */
   async local(id, category, op) {
     if (this.reason(id, category)) return undefined;
+    const generation = this.generation(id);
     const spec = await this.spec(id);
-    if (!spec || !Object.keys(spec).length) return undefined;
+    if (!spec) return undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (this.reason(id, category)) break;   // a configuração pode ter mudado enquanto esperava
-      try { return await op(this.link(id), spec); }
-      catch (e) { if (!await this.failure(id, e)) break; }
+      if (generation !== this.generation(id) || this.reason(id, category)) break;   // desligado ou alterado enquanto esperava
+      try {
+        const result = await op(this.link(id), spec);
+        if (result && generation === this.generation(id)) this.mark(id, true);
+        return result;
+      } catch (e) {
+        if (generation !== this.generation(id) || e?.code === 'cancelled' || !await this.failure(id, e)) break;
+      }
     }
     return undefined;
   }
 
+  /** Especificação para traduzir escalas; vale também com o controle local desligado. */
+  async scales(id, category) { return isLocalCategory(category) ? await this.spec(id) : null; }
+
   async status(id, category) {
+    const spec = await this.scales(id, category);
     const list = await this.local(id, category, async (l, spec) => {
       const power = ['switch_1', 'switch', 'power'].map((c) => spec[c]?.dp).filter(Boolean);
       if (!power.length) return null;
-      const dps = await l.device.query([...new Set(Object.values(spec).map((f) => f.dp))]);
+      const dps = await l.device.query(Object.values(spec).map((f) => f.dp).filter(Boolean));
       Object.assign(l.dps, dps);
       if (!power.some((dp) => l.dps[dp] !== undefined)) return null;
       const meters = ['cur_current', 'cur_power', 'cur_voltage'].map((c) => spec[c]?.dp).filter(Boolean);
       if (meters.length) l.device.refresh(meters).catch(() => {});
       return decodeDps(spec, l.dps);
     });
-    return list || this.tuya.status(id);
+    if (list) return list;
+    const cloud = await this.tuya.status(id);
+    return spec && Array.isArray(cloud) ? cloud.map(({ code, value }) => ({ code, value: fromRaw(code, spec[code], value) })) : cloud;
   }
 
-  async command(id, category, commands) {
-    const done = await this.local(id, category, async (l, spec) => {
+  /** Um comando por vez por aparelho, na ordem pedida. Quem esperava atrás de uma falha local vai direto pela nuvem. */
+  command(id, category, commands) {
+    const seen = this.failures.get(id) || 0;
+    const job = (this.queues.get(id) || Promise.resolve()).then(() => this.deliver(id, category, commands, (this.failures.get(id) || 0) !== seen));
+    this.queues.set(id, job.catch(() => {}));
+    return job;
+  }
+
+  async deliver(id, category, commands, cloudOnly) {
+    const spec = await this.scales(id, category);
+    const done = !cloudOnly && await this.local(id, category, async (l, spec) => {
       const dps = encodeCommands(spec, commands);
       if (!dps) return false;
-      await l.device.set(dps);
+      await l.device.set(dps, { countdowns: [spec.countdown_1?.dp].filter(Boolean) });
       Object.assign(l.dps, dps);
       return true;
     });
-    if (!done) await this.tuya.command(id, commands);
+    if (!done) await this.tuya.command(id, toCloud(spec, commands));
     return done ? 'local' : 'cloud';
   }
 }

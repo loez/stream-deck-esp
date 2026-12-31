@@ -33,13 +33,14 @@ const backend = new Backend({
   config: () => config,
   save,
   targets: () => [...new Set(plugin.list().map(deviceOf).filter(Boolean))],
-  onFound(id) {
-    sync(id, 0).then(() => { for (const b of plugin.list()) b.sendToUI(info()); });   // só chega a telas abertas
-  },
+  onFound: (id) => sync(id, 0),
+  // só chega a telas abertas; `quiet` não mexe na linha de avisos
+  onState: () => { for (const b of plugin.list()) b.sendToUI(info({ quiet: true })); },
   onUpdate(id, list, changed) {
     const st = state(id), countdown = st.countdownEndsAt;
     if (!st.category) return;
     D.applyStatus(st.category, list, st);
+    Object.assign(st, backend.limits(id));
     if (!changed.includes('countdown_1')) st.countdownEndsAt = countdown;   // o valor guardado já envelheceu
     st.known = true; st.error = '';
     drawDevice(id);
@@ -182,6 +183,7 @@ function sync(id, maxAge = 10_000) {
       st.syncedAt = Date.now();
       if (D.IR_CATEGORIES.has(category)) { st.error = ''; return; }   // IR de TV/decodificador não informa estado
       D.applyStatus(category, await backend.status(id, category), st);
+      Object.assign(st, backend.limits(id));
       st.known = true; st.error = '';
     } catch (e) {
       st.syncedAt = Date.now();
@@ -288,8 +290,9 @@ const PRESS = {
     if (await change(b, id, { swing: on }, swingCommands(on))) b.toast(on ? T('Oscilação ligada', 'Swing on') : T('Oscilação desligada', 'Swing off'));
   },
   async plugpower(b, id) {
-    await sync(id);
+    await sync(id, state(id).error ? 0 : 10_000);
     const st = state(id), on = !st.power;
+    if (st.error || !st.known) return b.toast(T('Não consegui ler a tomada', 'Could not read the plug'));
     if (await change(b, id, { power: on, ...(on ? {} : { countdownEndsAt: 0 }) }, [{ code: st.switchCode, value: on }])) {
       b.toast(on ? T('Ligado', 'On') : T('Desligado', 'Off'));
       setTimeout(() => sync(id, 0), 3000);   // o consumo leva alguns segundos para aparecer
@@ -340,8 +343,9 @@ async function press(b) {
   if (!tuya.configured) return b.toast(T('Configure a Tuya na tela do botão', 'Set up Tuya in the button settings'));
   const id = deviceOf(b);
   if (!id) return b.toast(T('Escolha o aparelho na tela do botão', 'Choose the device in the button settings'));
-  if (D.AC_ACTIONS.has(short(b)) && !state(id).known) await sync(id, 0);   // não alterna às cegas
-  if (D.AC_ACTIONS.has(short(b)) && !state(id).known) return b.toast(T('Não consegui ler o aparelho', 'Could not read the device'));
+  // Não alterna às cegas: sem estado, ou se a última leitura falhou, lê de novo e desiste se não der.
+  if (D.AC_ACTIONS.has(short(b)) && (!state(id).known || state(id).error)) await sync(id, 0);
+  if (D.AC_ACTIONS.has(short(b)) && (!state(id).known || state(id).error)) return b.toast(T('Não consegui ler o aparelho', 'Could not read the device'));
   await run(b, id);
 }
 
@@ -364,8 +368,8 @@ async function rotate(b, ticks) {
     return accumulate(`${id}|${code}`, ticks, (n) => send(b, id, [{ code, value: Math.max(-5, Math.min(5, n)) }]));
   }
   if (a !== 'tempdial' && a !== 'fanspeed') return;
-  if (!state(id).known) await sync(id, 0);
-  if (!state(id).known) return;
+  if (!state(id).known || state(id).error) await sync(id, 0);
+  if (!state(id).known || state(id).error) return;
   accumulate(`${id}|${a}`, ticks, (n) => {
     const st = state(id);
     if (a === 'fanspeed') {
@@ -398,6 +402,7 @@ const localReason = (r) => ({
   spec: T('sem mapa de comandos', 'no command map'),
   auth: T('chave recusada', 'key rejected'),
   failed: T('não respondeu há pouco', 'did not answer recently'),
+  pending: T('aguardando a primeira conexão', 'waiting for the first connection'),
 }[r] || '');
 
 /** Estado do controle local para a tela. Nunca leva chave: só se existe. */
@@ -405,7 +410,7 @@ function localInfo() {
   const enabled = config.connection === 'auto';
   const devices = {};
   for (const d of enabled ? config.devices || [] : []) {
-    const reason = backend.reason(d.id, d.category);
+    const reason = backend.reason(d.id, d.category) || (backend.connected(d.id) ? '' : 'pending');
     devices[d.id] = { via: reason ? 'cloud' : 'local', reason: localReason(reason), hasKey: Boolean(config.localKeys?.[d.id]), ip: config.localHosts?.[d.id]?.ip || '', version: config.localHosts?.[d.id]?.version || '' };
   }
   return { connection: enabled ? 'auto' : 'cloud', devices, busy: enabled && backend.busyPorts.has(7000) };
@@ -453,7 +458,8 @@ async function message(b, m) {
   if (m?.type === 'refreshInterval') { config.refreshSeconds = Number(m.value) || 0; save(); return b.sendToUI(info()); }
   if (m?.type === 'connection') {
     config.connection = m.value === 'auto' ? 'auto' : 'cloud';
-    if (config.connection === 'cloud') { delete config.localKeys; delete config.localSpecs; }
+    if (config.connection === 'cloud') delete config.localKeys;
+    delete config.localSpecs;   // lê o mapa de novo ao trocar de modo
     save();
     backend.reset();
     if (config.connection === 'auto' && tuya.configured) return refreshList(b);

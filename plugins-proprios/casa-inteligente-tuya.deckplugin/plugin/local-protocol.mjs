@@ -10,7 +10,7 @@ const P55 = 0x000055aa, S55 = 0x0000aa55, P66 = 0x00006699, S66 = 0x00009966;
 export const MAX_LENGTH = 8192;   // maior campo "len" aceito: os aparelhos daqui mandam poucas centenas de bytes
 export const UDP_KEY = crypto.createHash('md5').update('yGAdlopoPVldABfn').digest();
 
-/** `code`: 'auth' (chave/decifragem), 'frame', 'connect', 'closed', 'timeout', 'refused', 'unvalid', 'host'. */
+/** `code`: 'auth' (chave/decifragem), 'frame', 'connect', 'closed', 'timeout', 'refused', 'unvalid', 'host', 'unconfirmed', 'cancelled'. */
 export class LocalError extends Error {
   constructor(code) { super(`local: ${code}`); this.code = code; }
 }
@@ -135,23 +135,27 @@ function parseJson(b) {
   throw new LocalError('auth');
 }
 
-/** Conteúdo recebido -> { json } | { error } | {} (vazio). O que não decifra vira LocalError('auth'). */
+/**
+ * Conteúdo recebido -> { json, sealed } | { error } | {} (vazio). O que não decifra vira LocalError('auth').
+ * `sealed` = veio cifrado com a chave (só quem a tem consegue produzir); na 3.1 as respostas podem vir abertas.
+ */
 export function decodePayload(version, payload, key) {
   if (!payload.length) return {};
   const plain = refusal(payload);
   if (plain) return plain;
-  let body = payload;
+  let body = payload, sealed = true;
   if (version === '3.4') body = stripHeader(ecbDecrypt(key, payload));
   else if (version === '3.5') body = stripHeader(payload);
   else if (version === '3.1') {
-    if (body.subarray(0, 3).toString() === '3.1') body = ecbDecrypt(key, Buffer.from(body.subarray(19).toString('latin1'), 'base64'));
+    sealed = body.subarray(0, 3).toString() === '3.1';
+    if (sealed) body = ecbDecrypt(key, Buffer.from(body.subarray(19).toString('latin1'), 'base64'));
   } else {
     body = stripHeader(body);
     if (!body.length) return {};
     body = ecbDecrypt(key, body);
   }
   if (!body.length) return {};
-  return refusal(body) || parseJson(body);
+  return refusal(body) || { ...parseJson(body), sealed };
 }
 
 // ---------- negociação da chave de sessão (3.4 e 3.5) ----------

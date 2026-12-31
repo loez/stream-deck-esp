@@ -58,6 +58,8 @@ export async function startSim(o: SimOptions) {
     mute: false,           // não responde aos pedidos
     dropNext: false,       // derruba a conexão no próximo pedido
     refuse: false,         // responde com código de erro
+    silentAck: false,      // confirma com corpo vazio e não manda o STATUS
+    ignore: false,         // confirma, mas não muda nada
     /** Atualização espontânea (cmd 8), como quando alguém usa o controle remoto. */
     push(dps: Record<string, unknown>) { Object.assign(sim.dps, dps); for (const s of sockets) (s as any).status(dps); },
     open: () => sockets.size,
@@ -123,7 +125,9 @@ export async function startSim(o: SimOptions) {
           sim.queries.push(cmd);
           return write(Buffer.concat([frame(cmd, content(null, false)), statusFrame(Object.fromEntries(Object.keys(dps).filter((i) => sim.dps[i] !== undefined).map((i) => [i, sim.dps[i]])))]));
         }
+        if (sim.ignore) return write(frame(cmd, content(null, false)));
         sim.sets.push(dps); Object.assign(sim.dps, dps);
+        if (sim.silentAck) return write(frame(cmd, content(null, false)));
         return write(Buffer.concat([frame(cmd, content(null, false)), statusFrame(dps)]));   // confirmação e STATUS colados
       }
     };

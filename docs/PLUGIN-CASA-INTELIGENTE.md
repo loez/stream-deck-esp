@@ -77,6 +77,10 @@ Aba **Overview** do projeto, bloco **Authorization Key**: **Access ID/Client ID*
 
 As chaves ficam na pasta de dados do app, num arquivo que só o seu usuário lê (permissões 0600 no macOS e Linux; no Windows vale a proteção da pasta do usuário), **sem criptografia**. Elas não entram no backup do app, não voltam para a tela e não são escritas no log.
 
+### Escala dos valores
+
+Alguns aparelhos informam temperatura ou consumo multiplicados (por exemplo, 240 para 24 °C). O plugin lê a especificação de cada ar Wi-Fi e tomada (uma chamada por aparelho, guardada depois) e aplica a mesma escala na nuvem e na rede local; o knob para nos limites do aparelho. Se a especificação não puder ser lida, os valores seguem como a nuvem os manda.
+
 ### Códigos do ar-condicionado e do IR
 
 Você normalmente não precisa deles: o plugin lista os aparelhos, reconhece a categoria e usa os códigos padrão.
@@ -106,7 +110,9 @@ Desde a versão 2.3.0, o ar Wi-Fi (`kt`) e as tomadas/interruptores Wi-Fi (`cz`,
 
 **Como ligar:** na tela de um botão de ar ou tomada, em **Controle local (rede)**, escolha **Ligado**. A conta Tuya Cloud continua necessária: é dela que vêm a lista de aparelhos, a *local key* de cada um e o mapa de comandos.
 
-**Como decide:** vai pela rede local quando o aparelho tem chave, IP e todos os códigos do comando mapeados; senão vai pela nuvem. Se a rede local falhar, o mesmo comando segue pela nuvem (os valores são absolutos, repetir não inverte nada) e, por um minuto, esse aparelho usa direto a nuvem. A tela mostra **local** ou **nuvem (motivo)**.
+**Como decide:** vai pela rede local quando o aparelho tem chave, IP e todos os códigos do comando mapeados; senão vai pela nuvem. Se a rede local falhar, o mesmo comando segue pela nuvem (os valores são absolutos, repetir não inverte nada) e, por um minuto, esse aparelho usa direto a nuvem. A tela mostra **local** só depois que a conexão local funcionou de fato; antes disso, **nuvem (motivo)**.
+
+**Ordem e confirmação:** os comandos de um mesmo aparelho saem um por vez, na ordem pedida; se a rede local falhar, os que esperavam na fila vão direto pela nuvem. Nas versões até a 3.3 a confirmação do aparelho pode vir vazia (e qualquer um na rede conseguiria imitá-la), então o plugin confere o resultado numa leitura cifrada; sem isso, repete pela nuvem. Na 3.1, cujas leituras não são cifradas, os comandos tendem a ir também pela nuvem. Desligar o controle local, salvar um ajuste ou "Procurar de novo" cancela o que estava em andamento.
 
 **O que precisa:**
 

@@ -199,10 +199,11 @@
     if (m.type === 'functions' && m.deviceId === settings.deviceId) { options = m.options || []; renderKeys(); return; }
     if (m.type !== 'info') return;
     configured = m.configured; local = m.local || local; devices = m.devices || []; defaultDevice = action.startsWith('plug') || action.startsWith('ir') ? '' : m.defaultDeviceId;
-    place(!!configured);
+    if (!m.quiet) place(!!configured);
     $('hint').textContent = configured ? T('· configurada ', '· configured ') + (m.clientIdHint || '') : '';
-    $('endpoint').value = m.endpoint;
+    if (!m.quiet) $('endpoint').value = m.endpoint;
     $('refresh').value = String(m.refreshSeconds); quota();
+    if (m.quiet) return renderLocal();
     status(m.error || m.ok, m.error ? 'error' : 'ok');
     if (m.error) $('account').open = true;
     renderDevices();
