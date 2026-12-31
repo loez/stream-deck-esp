@@ -1,9 +1,9 @@
 {
   "id": "com.smartlife.ulanzistudio.accontrol",
   "name": "Casa Inteligente (Tuya)",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "author": "Luiz Mello",
-  "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.",
+  "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud e, se ligado, pela rede local. Projeto não oficial.",
   "icon": "resources/plugin.svg",
   "main": "plugin/app.mjs",
   "actions": [
@@ -285,7 +285,7 @@
       "TV (IR): tecla do controle": "TV (IR): remote key",
       "Qualquer tecla do controle IR": "Any key of the IR remote",
       "Casa Inteligente (Tuya)": "Smart Home (Tuya)",
-      "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.": "Air conditioner, plugs and infrared TV for Tuya / Smart Life devices, through your own Tuya Cloud account. Unofficial project."
+      "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud e, se ligado, pela rede local. Projeto não oficial.": "Air conditioner, plugs and infrared TV for Tuya / Smart Life devices, through your own Tuya Cloud account and, if enabled, over the local network. Unofficial project."
     }
   }
 }

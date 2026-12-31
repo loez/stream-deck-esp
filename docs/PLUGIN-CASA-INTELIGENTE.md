@@ -2,9 +2,9 @@
 
 [English](en/SMART-HOME-PLUGIN.md) · Código: [`plugins-proprios/casa-inteligente-tuya.deckplugin`](../plugins-proprios/casa-inteligente-tuya.deckplugin)
 
-Controla ar-condicionado, tomadas e TV/decodificador por infravermelho (IR) que já estão no seu app **Smart Life** ou **Tuya Smart**, pela **Tuya Cloud do seu próprio projeto**. É um projeto **compatível, não oficial**: a Tuya não o faz, revisa nem endossa.
+Controla ar-condicionado, tomadas e TV/decodificador por infravermelho (IR) que já estão no seu app **Smart Life** ou **Tuya Smart**, pela **Tuya Cloud do seu próprio projeto** e, opcionalmente, pela [rede local](#controle-local-rede). É um projeto **compatível, não oficial**: a Tuya não o faz, revisa nem endossa.
 
-> **Situação dos testes: NÃO TESTADO com conta nem aparelhos reais.** Esta versão foi testada apenas com testes automáticos e uma Tuya Cloud **falsa**. Ainda não foi executada com conta nem aparelhos reais. O passo a passo abaixo foi conferido na documentação disponível em 30/12/2026, mas não foi refeito clicando no painel; os nomes de menu podem ter mudado.
+> **Situação dos testes: NÃO TESTADO com conta nem aparelhos reais.** Esta versão foi testada apenas com testes automáticos, uma Tuya Cloud **falsa** e um aparelho **falso** para o controle local. Ainda não foi executada com conta nem aparelhos reais. O passo a passo abaixo foi conferido na documentação disponível em 30/12/2026, mas não foi refeito clicando no painel; os nomes de menu podem ter mudado.
 
 ## Antes de começar: termos e limites
 
@@ -99,6 +99,27 @@ Ar: liga/desliga, temperatura +1 e -1, knob de temperatura, preset, temperatura 
 As teclas usam imagens por estado (liga/desliga, modo, velocidade, temperatura de 16 a 30 °C), as mesmas da extensão original; sem configuração, sem aparelho ou com erro, mostram o ícone da ação.
 
 "Temperatura atual" mostra a temperatura **ajustada** no aparelho, não a medida no ambiente.
+
+## Controle local (rede)
+
+Desde a versão 2.3.0, o ar Wi-Fi (`kt`) e as tomadas/interruptores Wi-Fi (`cz`, `pc`, `kg`, `tdq`) podem ser controlados direto pela rede da sua casa. **Desligado por padrão e nunca testado em aparelho real**: só contra um aparelho falso, escrito a partir do comportamento documentado no [tinytuya](https://github.com/jasonacox/tinytuya). Quem já usava o plugin não precisa reconfigurar nada: botões, ajustes e chaves continuam valendo.
+
+**Como ligar:** na tela de um botão de ar ou tomada, em **Controle local (rede)**, escolha **Ligado**. A conta Tuya Cloud continua necessária: é dela que vêm a lista de aparelhos, a *local key* de cada um e o mapa de comandos.
+
+**Como decide:** vai pela rede local quando o aparelho tem chave, IP e todos os códigos do comando mapeados; senão vai pela nuvem. Se a rede local falhar, o mesmo comando segue pela nuvem (os valores são absolutos, repetir não inverte nada) e, por um minuto, esse aparelho usa direto a nuvem. A tela mostra **local** ou **nuvem (motivo)**.
+
+**O que precisa:**
+
+- Computador e aparelho na mesma rede (rede de convidados ou "isolamento de clientes" no roteador impede).
+- No macOS, permitir **Rede Local** para o app quando o sistema perguntar.
+- A descoberta usa as portas UDP 6666, 6667 e 7000; o comando usa TCP 6668 no aparelho. No macOS o AirPlay costuma ocupar a 7000: informe o IP à mão se um aparelho 3.5 não for achado.
+- Muitos aparelhos aceitam **uma conexão por vez**: se o app Smart Life estiver com o aparelho aberto na rede local, o plugin usa a nuvem. O plugin fecha a conexão depois de cerca de 30 segundos parado.
+
+**Ajuste manual (opcional):** IP, versão do protocolo (3.1 a 3.5) e *local key* por aparelho. Um IP fixo no roteador ajuda. A chave digitada vale quando a nuvem não devolve uma; se devolver, a da nuvem a substitui. Se o aparelho for pareado de novo a chave muda, e o plugin tenta buscá-la outra vez (no máximo uma vez a cada 10 minutos).
+
+**Chaves locais:** quem tem a *local key* e está na sua rede controla o aparelho. Elas ficam na configuração global do plugin (o mesmo arquivo das chaves da conta, fora do backup, sem criptografia), só enquanto o controle local está ligado; desligar as apaga. O plugin não as envia para a tela nem as escreve no log. **Ressalva:** o app repassa a configuração global do plugin às telas de configuração abertas do próprio plugin; a tela não usa nem mostra esses valores.
+
+**Ficam de fora:** infravermelho (ar, TV e decodificador por IR), sempre pela nuvem; aparelhos atrás de um hub (Zigbee/Bluetooth); e o login por QR.
 
 ## Renovar o plano
 

@@ -1,10 +1,14 @@
-// Plugin "Casa Inteligente (Tuya / Smart Life)": ar-condicionado, tomadas e TV/decodificador por IR pela Tuya Cloud do PRÓPRIO usuário.
+// Plugin "Casa Inteligente (Tuya / Smart Life)": ar-condicionado, tomadas e TV/decodificador por IR pela Tuya Cloud do PRÓPRIO usuário
+// e, se ele ligar, pela rede local (ar Wi-Fi e tomadas; IR continua só pela nuvem).
 // Projeto não oficial: não é feito, revisado nem endossado pela Tuya. SDK do projeto (deck-plugin.mjs, protocolo v2). Sem dependências.
 // Segredos: ficam na configuração global do plugin (arquivo do app, só o dono lê, fora do backup), nunca no botão nem no log.
 import fs from 'node:fs';
 import { Plugin } from './deck-plugin.mjs';
 import { TuyaClient, TuyaError, safeEndpoint, scrub } from './tuya.mjs';
 import * as D from './devices.mjs';
+import { Backend } from './backend.mjs';
+import { allowedHost } from './local-device.mjs';
+import { VERSIONS } from './local-protocol.mjs';
 
 const plugin = new Plugin();
 const EN = plugin.language.startsWith('en');
@@ -13,7 +17,8 @@ const short = (b) => b.action.split('.').pop();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const tuya = new TuyaClient();
-let config = {};                 // configuração global: { clientId, clientSecret, endpoint, refreshSeconds, devices, defaultDeviceId }
+let config = {};                 // configuração global: { clientId, clientSecret, endpoint, refreshSeconds, devices, defaultDeviceId,
+                                 //   connection ('cloud'|'auto'), localKeys (segredo), localSpecs, localHosts }
 const states = new Map();        // deviceId -> estado
 const syncing = new Map();       // deviceId -> consulta em andamento
 const functionsCache = new Map();
@@ -23,6 +28,24 @@ const state = (id) => { if (!states.has(id)) states.set(id, D.newState()); retur
 // Intervalo de leitura em segundo plano. O plano de avaliação tem cota mensal de chamadas: o padrão é 10 minutos.
 const refreshSeconds = () => { const n = Number(config.refreshSeconds ?? 600); return n === 0 ? 0 : Math.max(60, n || 600); };
 const save = () => plugin.setGlobal(config);
+const backend = new Backend({
+  tuya,
+  config: () => config,
+  save,
+  targets: () => [...new Set(plugin.list().map(deviceOf).filter(Boolean))],
+  onFound(id) {
+    sync(id, 0).then(() => { for (const b of plugin.list()) b.sendToUI(info()); });   // só chega a telas abertas
+  },
+  onUpdate(id, list, changed) {
+    const st = state(id), countdown = st.countdownEndsAt;
+    if (!st.category) return;
+    D.applyStatus(st.category, list, st);
+    if (!changed.includes('countdown_1')) st.countdownEndsAt = countdown;   // o valor guardado já envelheceu
+    st.known = true; st.error = '';
+    drawDevice(id);
+  },
+  log: (message, level) => plugin.log(message, level),
+});
 
 // ---------- migração da versão antiga (só quando a pasta do plugin antigo foi atualizada no lugar) ----------
 const readLegacy = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -42,6 +65,7 @@ const ready = plugin.ready.then(() => plugin.getGlobal()).then((g) => {
   config = g || {};
   tuya.configure(config);
   adopt(readLegacy('config.json'), '(config.json)');
+  backend.apply();
 });
 
 /** Ajusta a configuração do botão vinda da versão antiga (mesmo botão, nunca pela posição). */
@@ -157,7 +181,7 @@ function sync(id, maxAge = 10_000) {
       st.category = category;
       st.syncedAt = Date.now();
       if (D.IR_CATEGORIES.has(category)) { st.error = ''; return; }   // IR de TV/decodificador não informa estado
-      D.applyStatus(category, await tuya.status(id), st);
+      D.applyStatus(category, await backend.status(id, category), st);
       st.known = true; st.error = '';
     } catch (e) {
       st.syncedAt = Date.now();
@@ -172,9 +196,10 @@ function sync(id, maxAge = 10_000) {
 /** Envia comandos. Se falhar, desfaz a mudança otimista (`before`) e avisa. */
 async function send(b, id, commands, before) {
   try {
-    if (await categoryOf(id) === 'infrared_ac') commands = D.translateIrAcCommands(commands);
+    const category = await categoryOf(id);
+    if (category === 'infrared_ac') commands = D.translateIrAcCommands(commands);
     if (!commands.length) return false;
-    await tuya.command(id, commands);
+    await backend.command(id, category, commands);
     state(id).error = '';
     return true;
   } catch (e) {
@@ -355,37 +380,101 @@ async function rotate(b, ticks) {
 
 // ---------- tela de configuração ----------
 async function loadDevices() {
-  const list = await tuya.devices();
-  if (list.length) { config.devices = list; save(); }
+  const { devices: list, keys } = await tuya.devicesWithKeys();
+  if (list.length) {
+    config.devices = list;
+    // as chaves locais só são guardadas com o controle local ligado
+    if (config.connection === 'auto') config.localKeys = { ...config.localKeys, ...keys };
+    save();
+  }
   return list;
 }
+
+const localReason = (r) => ({
+  ir: T('infravermelho é sempre pela nuvem', 'infrared always goes through the cloud'),
+  category: T('tipo sem controle local', 'device type without local control'),
+  key: T('sem chave local', 'no local key'),
+  ip: T('não encontrado na rede', 'not found on the network'),
+  spec: T('sem mapa de comandos', 'no command map'),
+  auth: T('chave recusada', 'key rejected'),
+  failed: T('não respondeu há pouco', 'did not answer recently'),
+}[r] || '');
+
+/** Estado do controle local para a tela. Nunca leva chave: só se existe. */
+function localInfo() {
+  const enabled = config.connection === 'auto';
+  const devices = {};
+  for (const d of enabled ? config.devices || [] : []) {
+    const reason = backend.reason(d.id, d.category);
+    devices[d.id] = { via: reason ? 'cloud' : 'local', reason: localReason(reason), hasKey: Boolean(config.localKeys?.[d.id]), ip: config.localHosts?.[d.id]?.ip || '', version: config.localHosts?.[d.id]?.version || '' };
+  }
+  return { connection: enabled ? 'auto' : 'cloud', devices, busy: enabled && backend.busyPorts.has(7000) };
+}
+
 const info = (extra = {}) => ({
   type: 'info', configured: tuya.configured, endpoint: tuya.endpoint,
   clientIdHint: config.clientId ? `…${config.clientId.slice(-4)}` : '',   // o segredo nunca volta para a tela
-  refreshSeconds: refreshSeconds(), devices: config.devices || [], defaultDeviceId: config.defaultDeviceId || '', ...extra,
+  refreshSeconds: refreshSeconds(), devices: config.devices || [], defaultDeviceId: config.defaultDeviceId || '', local: localInfo(), ...extra,
 });
+
+async function refreshList(b) {
+  try {
+    const list = await loadDevices();
+    b.sendToUI(info(list.length ? { ok: T(`${list.length} aparelho(s) encontrado(s).`, `${list.length} device(s) found.`) } : { error: T('A Tuya não devolveu aparelhos. Vincule a conta do app ao projeto e confira o data center.', 'Tuya returned no devices. Link the app account to the project and check the data center.') }));
+  } catch (e) {
+    plugin.log(`${T('lista de aparelhos', 'device list')}: ${scrub(e.message)}`, 'warn');
+    b.sendToUI(info({ error: explain(e) }));
+  }
+  drawAll();
+  for (const id of new Set(plugin.list().map(deviceOf).filter(Boolean))) sync(id, 0);
+}
+
+/** IP, versão e chave digitados para um aparelho. A chave nunca volta para a tela. */
+function saveLocalDevice(b, m) {
+  const id = String(m.deviceId || '');
+  if (config.connection !== 'auto' || (!config.devices?.some((d) => d.id === id) && !plugin.list().some((x) => deviceOf(x) === id))) return;
+  const ip = String(m.ip || '').trim(), version = String(m.version || ''), key = String(m.key || '').trim();
+  if (ip && !allowedHost(ip)) return b.sendToUI(info({ error: T('Use um endereço IP da sua rede local (ex.: 192.168.0.20).', 'Use an IP address on your local network (e.g. 192.168.0.20).') }));
+  if (key && Buffer.byteLength(key) !== 16) return b.sendToUI(info({ error: T('A chave local tem 16 caracteres.', 'The local key has 16 characters.') }));
+  const entry = { ...(ip ? { ip } : {}), ...(VERSIONS.includes(version) ? { version } : {}) };
+  config.localHosts = { ...config.localHosts };
+  if (Object.keys(entry).length) config.localHosts[id] = entry; else delete config.localHosts[id];
+  if (key) config.localKeys = { ...config.localKeys, [id]: key };
+  if (m.clearKey && config.localKeys) delete config.localKeys[id];
+  save();
+  backend.forget(id);
+  b.sendToUI(info({ ok: T('Ajuste local salvo.', 'Local settings saved.') }));
+  sync(id, 0);
+}
 
 async function message(b, m) {
   await ready;
   if (m?.type === 'hello') return b.sendToUI(info());
   if (m?.type === 'refreshInterval') { config.refreshSeconds = Number(m.value) || 0; save(); return b.sendToUI(info()); }
+  if (m?.type === 'connection') {
+    config.connection = m.value === 'auto' ? 'auto' : 'cloud';
+    if (config.connection === 'cloud') { delete config.localKeys; delete config.localSpecs; }
+    save();
+    backend.reset();
+    if (config.connection === 'auto' && tuya.configured) return refreshList(b);
+    return b.sendToUI(info());
+  }
+  if (m?.type === 'rediscover') {
+    delete config.localSpecs; save();
+    backend.reset();
+    return refreshList(b);
+  }
+  if (m?.type === 'localDevice') return saveLocalDevice(b, m);
   if (m?.type === 'credentials' || m?.type === 'devices') {
     if (m.type === 'credentials') {
       const clientId = String(m.clientId || '').trim(), clientSecret = String(m.clientSecret || '').trim() || (clientId === config.clientId ? config.clientSecret : '');
       if (!clientId || !clientSecret) return b.sendToUI(info({ error: T('Preencha o Access ID e o Access Secret.', 'Fill in the Access ID and Access Secret.') }));
       config = { ...config, clientId, clientSecret, endpoint: safeEndpoint(m.endpoint) };
+      delete config.localKeys; delete config.localSpecs;   // outra conta, outras chaves
       tuya.configure(config); states.clear(); categories.clear(); functionsCache.clear(); save();
+      backend.reset();
     }
-    try {
-      const list = await loadDevices();
-      b.sendToUI(info(list.length ? { ok: T(`${list.length} aparelho(s) encontrado(s).`, `${list.length} device(s) found.`) } : { error: T('A Tuya não devolveu aparelhos. Vincule a conta do app ao projeto e confira o data center.', 'Tuya returned no devices. Link the app account to the project and check the data center.') }));
-    } catch (e) {
-      plugin.log(`${T('lista de aparelhos', 'device list')}: ${scrub(e.message)}`, 'warn');
-      b.sendToUI(info({ error: explain(e) }));
-    }
-    drawAll();
-    for (const id of new Set(plugin.list().map(deviceOf).filter(Boolean))) sync(id, 0);
-    return;
+    return refreshList(b);
   }
   if (m?.type === 'functions' && m.deviceId) {
     try { b.sendToUI({ type: 'functions', deviceId: m.deviceId, options: await irOptions(String(m.deviceId)) }); }
