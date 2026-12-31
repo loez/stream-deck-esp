@@ -13,6 +13,9 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import net from 'node:net';
 import type { ChildProcess } from 'node:child_process';
+import { defaultAccess } from './access.ts';
+import type { Access } from './access.ts';
+import type http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { PLUGINS_DIR, PLUGIN_PORT, ULANZI_DIR, PORT, DATA, UPLOADS } from './env.ts';
 import type { Store, Button } from './config.ts';
@@ -134,7 +137,8 @@ export class PluginHost {
   private held = new Map<string, Held>();                                  // por contexto
   private heldAt = new Map<string, string>();                              // "pid:slot" -> contexto apertado (o soltar vai para o MESMO item)
   private recent = new Map<string, { at: number; result: Promise<Result> }>();   // `run` enviado ao soltar, para o pluginPress do mesmo toque não repetir
-  constructor(store: Store, workspaces: Workspaces | null = null) { this.store = store; this.workspaces = workspaces; }
+  private access: Access;
+  constructor(store: Store, workspaces: Workspaces | null = null, access: Access = defaultAccess()) { this.store = store; this.workspaces = workspaces; this.access = access; }
   private stores(): Store[] { return this.workspaces ? this.workspaces.all().map((w) => w.store) : [this.store]; }
   private storeOf(pid: number): Store { return this.stores().find((s) => s.getPage(pid)) ?? this.store; }
   private bumpRev(): void { for (const s of this.stores()) s.cfg.rev++; }
@@ -186,7 +190,11 @@ export class PluginHost {
       const wss = new WebSocketServer({
         host: '127.0.0.1', port: PLUGIN_PORT,
         // Processos de plugin (Node) não enviam Origin. Páginas web enviam: só aceitamos a nossa própria página (a tela de configuração do plugin roda nela, num iframe).
-        verifyClient: (info: { origin?: string }) => !info.origin || allowed.has(info.origin),
+        // E só a conta dona (access.ts): os plugins que iniciamos e a página aberta por ela.
+        verifyClient: (info: { origin?: string; req: http.IncomingMessage }, done: (ok: boolean, code?: number) => void) => {
+          if (info.origin && !allowed.has(info.origin)) return done(false, 401);
+          this.access.allowed(info.req.socket, info.req.headers).then((ok) => done(ok, 403), () => done(false, 403));
+        },
       });
       wss.once('listening', () => { this.wss = wss; resolve(true); });
       wss.once('error', (e: Error) => { console.log(`[plugins] não foi possível abrir 127.0.0.1:${PLUGIN_PORT} (${e.message}): plugins desativados`); resolve(false); });
@@ -308,7 +316,7 @@ export class PluginHost {
       removeItems(b, (a) => a.type === 'plugin' && a.plugin === uuid);
       if (b.action && !(b.action.type === 'plugin' && b.action.plugin === uuid)) { b.imgrev++; invalidateRaw(pid, slot); store.bumpSlot(pid, slot); continue; }   // sobraram itens do carrossel: só os deste plugin saem
       if (b.image) removeUpload(path.join(UPLOADS, b.image));
-      const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.bg; b.imgrev++; if (span) b.span = span;
+      const span = b.span; Object.assign(b, { label: '', action: null, color: null, image: null }); delete b.labelPos; delete b.titleColor; delete b.titleSize; delete b.bg; b.imgrev++; if (span) b.span = span;
       invalidateRaw(pid, slot); store.bumpSlot(pid, slot);
     }
     for (const [aid, a] of [...this.want.entries()]) if (a.plugin === uuid) { this.want.delete(aid); this.icons.delete(a.actionid); }

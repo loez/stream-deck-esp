@@ -41,6 +41,7 @@ function blank(i: number): Tile {
   return i === D200_WIDE ? blanks.wide : blanks.key;
 }
 
+const FULL_EVERY = 200;   // envios parciais seguidos antes de uma página inteira
 class D200Driver implements D200Device {
   readonly info: { model: 'D200' | 'D200H' | 'D200X'; serial: string; firmware: string; hardware: string };
   private readonly t: HidTransport;
@@ -58,6 +59,7 @@ class D200Driver implements D200Device {
   private asleep = false;
   private lastZip = 0;
   private lastTick = 0;
+  private partials = 0;
   private timer: NodeJS.Timeout | null = null;
   private events: ((e: D200Event) => void)[] = [];
   private closes: (() => void)[] = [];
@@ -148,7 +150,7 @@ class D200Driver implements D200Device {
   private async render(forceFull = false): Promise<void> {
     if (this.asleep) return;
     const partial = this.o.partial !== false, limit = this.o.maxZipBytes ?? 180_000;
-    let full = forceFull || this.needFull;
+    let full = forceFull || this.needFull || this.partials >= FULL_EVERY;   // cada parcial leva nomes novos: de tempos em tempos a página inteira recomeça
     const changed = this.tiles.flatMap((t, i) => (t.name !== this.shown[i] ? [i] : []));
     if (!full && !changed.length) return;
     if (!partial || changed.filter((i) => i !== D200_WIDE).length > (this.o.partialMax ?? 6)) full = true;
@@ -176,12 +178,13 @@ class D200Driver implements D200Device {
     }
     for (const i of [...keys, D200_WIDE]) this.shown[i] = sent[i]!.name;
     this.needFull = false;
+    this.partials = full ? 0 : this.partials + 1;
   }
 
   // ---------- D200Device ----------
-  async setImage(i: number, rgba: Rgba): Promise<void> {
+  async setImage(i: number, rgba: Rgba, o: { maxBytes?: number } = {}): Promise<void> {
     const copy: Rgba = { w: rgba.w, h: rgba.h, data: new Uint8ClampedArray(rgba.data) };
-    this.tiles[i] = { ...P.encodeTile(i, copy, this.o.format ?? 'png', this.o.maxImageBytes), rgba: copy };
+    this.tiles[i] = { ...P.encodeTile(i, copy, this.o.format ?? 'png', o.maxBytes ?? this.o.maxImageBytes), rgba: copy };
   }
   async clear(i?: number): Promise<void> {
     if (i === undefined) for (let k = 0; k < D200_TILES; k++) this.tiles[k] = blank(k);

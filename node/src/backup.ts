@@ -1,6 +1,7 @@
 // Backup da configuração: UM arquivo .json (botões, páginas, imagens enviadas e ajustes da grade) para guardar ou levar a outro computador.
 // Segredos (token do Home Assistant, senha do MQTT, cabeçalhos e ajustes de plugin com nome de segredo, usuário/senha e chaves na URL) ficam FORA por padrão; o usuário escolhe incluí-los.
 // O endereço, o corpo do webhook e o texto de "Digitar texto" vão como estão (a página avisa): não dá para saber o que neles é segredo. Plugins e modo autônomo não entram (têm instalação/ajustes próprios).
+import { isTitleSize } from './fit.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -90,7 +91,7 @@ export function stripCommands(cfg: Config): number {
     if (a.type === 'command' || a.type === 'open' || (a.type === 'rotate' && a.mode === 'command')) { n++; return null; }   // inclui o comando no giro de knob
     if (a.type === 'multi' && Array.isArray(a.steps)) {
       const steps = a.steps.map(clean).filter(Boolean), min = a.mode === 'cycle' || a.mode === 'random' ? 2 : 1;
-      return steps.length >= min ? { ...a, steps } : steps.length ? { ...a, mode: 'seq', steps } : null;
+      return steps.length >= min ? { ...a, steps } : steps.length === 1 && steps[0].type === 'multi' ? steps[0] : steps.length ? { ...a, mode: 'seq', steps } : null;
     }
     if (a.type === 'rotate') {
       const o = { ...a }; for (const k of ['left', 'right', 'holdLeft', 'holdRight']) if (o[k]) o[k] = clean(o[k]);
@@ -121,6 +122,8 @@ export function parseBackup(raw: unknown, slots: number, layout: DeviceLayout | 
       if (!b || typeof b !== 'object') return o;
       o.label = typeof b.label === 'string' ? b.label.slice(0, 30) : '';
       if (b.labelPos === 'top') o.labelPos = 'top';
+      if (typeof b.titleColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.titleColor)) o.titleColor = b.titleColor;
+      if (isTitleSize(b.titleSize)) o.titleSize = b.titleSize;
       o.color = typeof b.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color : null;
       if (typeof b.image === 'string' && files[b.image]) o.image = b.image;
       if (typeof b.bg === 'string' && BTN_BG.test(b.bg) && files[b.bg] && !hasKnobs(layout)) o.bg = b.bg;   // N4: sem fundo por botão

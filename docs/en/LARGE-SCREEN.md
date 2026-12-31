@@ -49,5 +49,8 @@ Over any background (button or page) there is no card or bar: the whole picture 
 
 Still opaque: album art, opaque photos uploaded as icons, plugin images with their own background and short notices. The slider fill on ESP boards is drawn by the firmware. In standalone mode, clock, weather and battery are drawn by the board itself and do not show the background.
 
+## Turning the screen off when idle (ESP boards)
+In **Settings > Board and screen**, **Turn the screen off after** turns the board screen off after 1 to 60 minutes without a touch (default: **never**). Any touch turns it back on, and that first touch does not press a button. Touches, slider drags and page swipes count as use; a touch on an empty area while the screen is on never reaches the computer and does not count. Works with ESP boards over Wi-Fi or cable, with no firmware flashing. The N4 Pro and the D200 have their own setting. While the computer is locked, **Turn the screen off** and **Screensaver** (under **When the computer locks**) take over; with **Keep the screen as it is**, the countdown goes on. It restarts on unlock. Without the computer (standalone mode) this setting does not apply.
+
 ## Tests
 `npm run test:blocks` (fixed bar, blocks, templates, profiles, mixer, `pactl` parsing).

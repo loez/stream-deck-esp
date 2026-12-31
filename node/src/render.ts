@@ -21,7 +21,7 @@ import type { Store, Action } from './config.ts';
 import type { Geom } from './settings.ts';
 import { UPLOADS, DEFAULT_NAMES } from './env.ts';
 import { appPath, appPathByBundle, appIconFile } from './apps.ts';
-import { FONT_PATH, labelFit, displayLabel, titleOnTop, textWidth, metrics, barFor } from './fit.ts';
+import { FONT_PATH, labelFit, displayLabel, titleOnTop, textWidth, metrics, barFor, titleStyled } from './fit.ts';
 import { commandText } from './command-output.ts';
 import type { Fit, FitBox } from './fit.ts';
 import { hooks } from './hooks.ts';
@@ -354,14 +354,14 @@ function drawBar(c: SKRSContext2D, fit: Fit, W: number, y0: number, barH: number
   if (plate !== 0) { c.fillStyle = plate === undefined ? 'rgba(0,0,0,0.549)' : plateColor(plate); c.fillRect(0, y0 * k, W * k, barH * k); }
   if (plate !== undefined) textShadow(c);
   let y = y0 * k + Math.floor((barH * k - lh * lines.length) / 2);
-  c.fillStyle = '#fff'; c.font = `${px * k}px MontserratDeck`; c.textBaseline = 'alphabetic';
+  c.fillStyle = fit.color ?? '#fff'; c.font = `${px * k}px MontserratDeck`; c.textBaseline = 'alphabetic';
   for (const ln of lines) { const x = (W * k - textWidth(ln, px * k)) / 2; if (plate === undefined) c.fillText(ln, x, y + asc); else outlined(c, ln, x, y + asc, k); y += lh; }
   c.restore();
 }
 /** Título que o SERVIDOR desenha na imagem da placa ESP (título em cima, ou botão sobre fundo: a placa poria uma tarja escura), ou null se quem desenha é a placa. */
 export function bakedTitle(store: Store, pid: number, i: number, box: FitBox): Fit | null {
   const b = store.view(pid, i), pageName = (id: number) => store.getPage(id)?.name;
-  if (store.layout || !b || !(titleOnTop(b, pageName) || hasBg(store, pid, i) || commandText(b).includes('\n'))) return null;   // várias linhas: a faixa da placa só tem a altura padrão
+  if (store.layout || !b || !(titleOnTop(b, pageName) || hasBg(store, pid, i) || titleStyled(b) || commandText(b).includes('\n'))) return null;   // várias linhas, cor ou tamanho próprios: o firmware só desenha branco, na faixa padrão
   const f = labelFit(b, pageName, box); return f.text ? f : null;
 }
 /** Desenha o título gravado sobre uma imagem do botão, na posição dele (o estado do canvas pode vir sujo dos desenhos anteriores). */
@@ -510,7 +510,7 @@ function iconDeps(act: Action | null | undefined, store: Store, depth = 0): stri
   return '';
 }
 export async function renderRaw(store: Store, pid: number, i: number, useSpan = true): Promise<Buffer> {
-  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${cycleTag(bt.action)}${isTimer(bt.action) ? `:tm:${timerKey(bt.action!)}` : ''}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
+  const bt = store.view(pid, i)!, sp = useSpan ? store.spanOf(pid, i) : { c: 1, r: 1 }, g = store.tileBox(sp.c, sp.r), baked = bakedTitle(store, pid, i, g), key = `${pid}:${i}:${bt.imgrev}:${hooks.pluginVersion?.(bt) ?? 0}:${bt.action?.type === 'resources' || bt.action?.type === 'widget' || bt.action?.type === 'notif' ? resVer.get(`${pid}:${i}`) ?? 0 : ''}:${g.w}x${g.h}x${g.bar}:${iconDeps(bt.action, store)}:${stateTag(bt.action)}${cycleTag(bt.action)}${isTimer(bt.action) ? `:tm:${timerKey(bt.action!)}` : ''}${bt.dots ? `:car:${bt.dots.join('/')}` : ''}${baked ? `:top:${baked.fs}:${baked.bar ?? ''}:${baked.color ?? ''}:${bt.labelPos ?? ''}:${baked.text}` : ''}${hasBg(store, pid, i) ? `:bg:${bt.bg ?? ''}:${store.cfg.plate ?? 0}` : ''}`, under = bt.bg ? null : await espUnder(store, pid, i, useSpan), full = under ? `${key}:${under.key}` : key, hit = rawCache.get(full);
   if (hit) return hit;
   const cv = await renderButton(store, pid, i, useSpan, false, under ? await under.canvas() : null);
   if (baked) drawBakedTitle(cv, store, pid, i, baked, g);

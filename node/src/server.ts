@@ -41,7 +41,10 @@ import { haEntities } from './netactions.ts';
 import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
-import { fitLabel, labelFit, textWidth } from './fit.ts';
+import { createApiV1 } from './apiv1.ts';
+import { defaultAccess, plainIp } from './access.ts';
+import type { Access } from './access.ts';
+import { fitLabel, labelFit, textWidth, isTitleSize } from './fit.ts';
 import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, boardSaw, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
 import type { CarItem, Carousel } from './items.ts';
 import zlib from 'node:zlib';
@@ -58,7 +61,7 @@ import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAc
 import { stateKey, stateRefresh } from './state.ts';
 import { exportBackup, parseBackup, stripCommands, saveSafetyCopy } from './backup.ts';
 import { recoveries, removeUpload } from './safe-file.ts';
-import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedSince } from './lock.ts';
+import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedSince, unlockedSince } from './lock.ts';
 import { getSaver, setSaver, addSaverImage, saverImagePath, saverFrame, composeSaver, cut, saverPreview, exportSaver, importSaver, modesFor, SAVER_MAX_IMAGES } from './screensaver.ts';
 import type { SaverKind, Rect } from './screensaver.ts';
 import { commandsAllowed, allowCommands } from './command.ts';
@@ -93,20 +96,28 @@ export function batteryInfo(mv: number): { mv: number; volts: number; percent: n
 }
 // Tela da placa: brilho (10..100%, passos de 10) e apagar (a placa acorda no toque e avisa com woke=1). O brilho persiste em display.json.
 const DISPLAY_FILE = path.join(DATA, 'display.json');
-const display = { pct: 100, off: false };
+const display = { pct: 100, off: false, sleepMin: 0 };   // sleepMin: apagar a tela da placa depois de N minutos sem toque (0 = nunca)
+const SLEEP_MAX = 240;
+let touchedAt = Date.now();   // último toque/arrasto/deslize na placa (ou pedido para acender): conta o apagar por inatividade
+const touched = (): void => { touchedAt = Date.now(); };
+/** Passou o tempo sem toque? Não vale para a tela de bloqueio (ela tem o próprio "apagar depois de"). Não é gravado: acende no toque. */
+const idleOff = (): boolean => display.sleepMin > 0 && Date.now() - Math.max(touchedAt, unlockedSince()) >= display.sleepMin * 60_000;
 let powerOffUntil = 0;   // desligar a placa: pedido de uso único (vale ~15 s e é entregue uma só vez em /api/deck; senão ela desligaria de novo ao religar)
-try { const d = JSON.parse(fs.readFileSync(DISPLAY_FILE, 'utf8')); if (Number.isInteger(d.pct) && d.pct >= 10 && d.pct <= 100) display.pct = d.pct; } catch { /* padrão */ }
+try { const d = JSON.parse(fs.readFileSync(DISPLAY_FILE, 'utf8')); if (Number.isInteger(d.pct) && d.pct >= 10 && d.pct <= 100) display.pct = d.pct; if (Number.isInteger(d.sleepMin) && d.sleepMin > 0 && d.sleepMin <= SLEEP_MAX) display.sleepMin = d.sleepMin; } catch { /* padrão */ }
 const displayBl = (): number => Math.round(display.pct * 2.55);
 export function displayOp(op: string, value?: number): boolean {
+  const idle = idleOff();
   if (op === 'up') { display.pct = Math.min(100, display.pct + 10); display.off = false; }
   else if (op === 'down') { display.pct = Math.max(10, display.pct - 10); display.off = false; }
   else if (op === 'set' && Number.isFinite(value)) { display.pct = Math.min(100, Math.max(10, Math.round(value! / 10) * 10)); display.off = false; }
   else if (op === 'off') display.off = true;
   else if (op === 'on') display.off = false;
-  else if (op === 'toggle') display.off = !display.off;
+  else if (op === 'toggle') display.off = idle ? false : !display.off;
+  else if (op === 'sleep' && Number.isInteger(value) && value! >= 0 && value! <= SLEEP_MAX) display.sleepMin = value!;
   else if (op === 'poweroff') { powerOffUntil = Date.now() + 15000; return true; }   // não grava em display.json
   else return false;
-  try { fs.writeFileSync(DISPLAY_FILE, JSON.stringify({ pct: display.pct })); } catch { /* sem disco: vale só até reiniciar */ }
+  touched();
+  try { fs.writeFileSync(DISPLAY_FILE, JSON.stringify({ pct: display.pct, ...(display.sleepMin ? { sleepMin: display.sleepMin } : {}) })); } catch { /* sem disco: vale só até reiniciar */ }
   return true;
 }
 const takePowerOff = (): { pwr?: true } => { if (Date.now() < powerOffUntil) { powerOffUntil = 0; return { pwr: true }; } return {}; };
@@ -157,7 +168,9 @@ const D200_OFF: D200Status = { enabled: false, state: 'off', model: null, serial
 const d200Event = (d: any): D200Event | null => (d?.t === 'key' && Number.isInteger(d.i) && d.i >= 0 && d.i < 14 && typeof d.down === 'boolean' ? { t: 'key', i: d.i, down: d.down } : null);
 
 export function createServer(espStore: Store, host: PluginHost | null = null, espFocus: AutoSwitch | null = null, espProfiles: Profiles = new Profiles(espStore),
-  extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
+  extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null; access?: Access } = {}): http.Server {
+  const access = extra.access ?? defaultAccess();
+  const owned = new WeakSet<http.IncomingMessage>();   // pedidos já conferidos: vêm da conta dona (ou trazem a chave)
   const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
   const sweeps = new WeakMap<http.ServerResponse, () => void>();
   watchUpdates();
@@ -174,7 +187,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   const send = (res: http.ServerResponse, code: number, body: unknown = '', ctype = 'application/json') => {
     if (code === 200) sweeps.get(res)?.();
     const buf = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(trBody(body)));   // trBody: mensagens (erro, msg, why, toast) no idioma escolhido
-    res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', Connection: 'close' });
+    // conta dona: a conexão fica aberta (quem pediu já foi identificado nela); o resto, como a placa, um pedido por conexão
+    const keep = code === 200 && owned.has(res.req) && (res.req.method === 'GET' || res.req.complete);
+    res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', ...(keep ? {} : { Connection: 'close' }) });
     res.end(buf);
   };
   const readBody = (req: http.IncomingMessage, limit = 8_000_000): Promise<Buffer> => new Promise((resolve, reject) => {
@@ -193,14 +208,27 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
 
   const remote = (req: http.IncomingMessage) => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
   const isBoard = (req: http.IncomingMessage) => (req.headers['user-agent'] || '').startsWith('StreamDeckESP');
-  /** Edição só pela própria máquina (e com Host de localhost: evita DNS rebinding). */
+  const fromLoopback = (req: http.IncomingMessage) => ['127.0.0.1', '::1'].includes(remote(req)) && ['localhost', '127.0.0.1', '[::1]'].includes(hostName(req.headers.host || ''));
+  /** Um site qualquer aberto no navegador pode mandar pedidos a localhost (CSRF): os da nossa página vêm do nosso próprio endereço (ou sem Origin). */
+  const ourOrigin = (req: http.IncomingMessage) => !req.headers.origin || new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`]).has(req.headers.origin);
+  /** Edição só pela própria máquina (com Host de localhost: evita DNS rebinding) e pela conta dona (access.ts; conferida no começo do pedido). */
   const localOnly = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
-    const host = hostName(req.headers.host || '');
-    if (!['127.0.0.1', '::1'].includes(remote(req)) || !['localhost', '127.0.0.1', '[::1]'].includes(host)) { send(res, 403, { erro: 'somente localhost' }); return false; }
-    const origin = req.headers.origin;   // um site qualquer aberto no navegador pode mandar pedidos a localhost (CSRF): os pedidos da nossa página vêm do nosso próprio endereço (ou sem Origin)
-    if (origin && !new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`]).has(origin)) { send(res, 403, { erro: 'origem não permitida' }); return false; }
-    return true;
+    if (!fromLoopback(req)) { send(res, 403, { erro: 'somente localhost' }); return false; }
+    if (!ourOrigin(req)) { send(res, 403, { erro: 'origem não permitida' }); return false; }
+    if (owned.has(req)) return true;
+    if (req.method === 'GET' && /^\/(index\.html)?(\?|$)/.test(req.url ?? '')) send(res, 403, keyPage(), 'text/html');
+    else send(res, 403, { erro: 'acesso só para a conta que abriu o Stream Deck neste computador (ou com a chave do arquivo owner-key)' });
+    return false;
   };
+  /** Quem não foi reconhecido pode digitar a chave (arquivo owner-key da pasta de dados) neste navegador. */
+  const keyPage = (wrong = false): string => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stream Deck ESP</title>
+<body style="font:15px system-ui,sans-serif;background:#1b1c20;color:#eee;max-width:34em;margin:12vh auto;padding:0 16px">
+<h1 style="font-size:20px">Stream Deck ESP</h1>
+<p>${tr('Esta página é de outra conta deste computador. Abra pelo app, ou cole aqui o conteúdo do arquivo owner-key, que fica na pasta de dados.')}</p>
+${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
+<form method="post" action="/api/owner-key"><input name="key" type="password" autocomplete="off" required style="width:100%;padding:8px;box-sizing:border-box"><p><button style="padding:8px 16px">${tr('Entrar')}</button></p></form>`;
+  /** O pedido veio deste computador (loopback ou um endereço dele)? */
+  const fromThisMachine = (req: http.IncomingMessage) => ['127.0.0.1', '::1'].includes(remote(req)) || lanIps().includes(plainIp(remote(req)));
   /** Pedidos que instalam código (plugins): além do localhost, exigem o tipo de conteúdo certo (um site de fora não consegue enviar application/json/zip sem pré-verificação, que o servidor não aceita). */
   const needType = (req: http.IncomingMessage, res: http.ServerResponse, want: RegExp): boolean => {
     if (want.test(String(req.headers['content-type'] ?? ''))) return true;
@@ -336,12 +364,27 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     if (isBoard(req)) { board.unpaired_ip = remote(req); board.unpaired_ts = now(); }
     send(res, 401, { erro: 'não pareado' }); return false;
   };
-  return http.createServer(async (req, res) => {
+  const apiV1 = createApiV1({ workspaces, board: () => ({ connected: now() - board.ts < 10 }), display: () => ({ ...display, idle: idleOff() }), displayOp, touched });
+  const server = http.createServer(async (req, res) => {
     const method = req.method || 'GET'; let p = '?';
     try {
       // concatenado (e não new URL(req.url, base)): "//x" é caminho, não outro host; endereço que não dá para ler é 400, nunca uma queda
       let url: URL; try { if (!req.url?.startsWith('/')) throw new Error('x'); url = new URL('http://x' + req.url); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
       p = url.pathname;
+      if (p.startsWith('/api/v1/')) return await apiV1(req, res, url);   // API com token próprio (apiv1.ts); nada abaixo muda
+      if (p === '/api/owner-key' && method === 'POST') {   // chave digitada no navegador: vira um cookie deste navegador
+        if (!fromLoopback(req) || !ourOrigin(req)) return send(res, 403, { erro: 'somente localhost' });
+        const cookie = access.login(new URLSearchParams((await readBody(req, 500)).toString('utf8')).get('key') ?? '');
+        if (!cookie) return send(res, 401, keyPage(true), 'text/html');
+        res.writeHead(303, { Location: '/', 'Set-Cookie': cookie, 'Content-Length': 0, Connection: 'close' }); return res.end();
+      }
+      // De qual conta é a conexão: só para pedidos que já passariam como locais. A placa (token nas rotas dela) e a extensão (token próprio) não mudam;
+      // o pareamento, pedido deste computador, também é só da conta dona (a placa nunca está neste computador).
+      const pairingHere = p === '/api/pair' && fromThisMachine(req);
+      if (pairingHere || (p !== '/api/pair' && p !== '/api/notify' && fromLoopback(req) && ourOrigin(req) && !(BOARD_ROUTE.test(p) && safeEq(String(req.headers['x-deck'] || ''), token)))) {
+        if (await access.allowed(req.socket, req.headers)) owned.add(req);
+        else if (pairingHere) return send(res, 403, { erro: 'somente a placa' });
+      }
       if (method !== 'GET') sweeps.set(res, bgSweeper());
       // Aparelho do pedido: rotas locais aceitam ?dev=n4 ou ?dev=d200 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
       const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
@@ -370,31 +413,34 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (sc && profiles.onScreen(sc)) console.log(`[placa] tela ${sc.w}x${sc.h} (${sc.ppi} ppi): perfil "${profiles.active.name}", grade recalculada`);
           const via = req.headers['x-deck-via'] === 'usb' ? 'USB' : remote(req);   // pedido repetido pela ponte do cabo (usb.ts)
           if (board.ip !== via) console.log(`[placa] conectada: ${via}`);
+          if (now() - board.ts > 30) touched();   // a placa acabou de (re)conectar: o tempo sem uso começa agora
           board.ip = via; board.ts = now(); hooks.lanPeer = () => (now() - board.ts < 120 ? board.ip ?? undefined : undefined);
           board.saRev = url.searchParams.get('sa') ?? undefined; board.caps = new Set((url.searchParams.get('cap') ?? '').split(',').filter(Boolean)); board.fill = Number(url.searchParams.get('fill')) || 0; board.batMv = Number(url.searchParams.get('bmv')) || 0;   // fill: pixels/s que a placa aguenta animar
           if (lockScreen()) {   // computador bloqueado: a tela de bloqueio no lugar da página (um botão do tamanho da tela; firmware antigo: a imagem repartida pela grade)
             const sc2 = store.settings.screen, g2 = store.geom, tiled = board.caps.has('tiles');
             const rects: Rect[] = tiled ? [{ x: 0, y: 0, w: sc2.w, h: sc2.h }] : Array.from({ length: g2.count }, (_, k) => ({ x: 5 + (k % g2.cols) * (g2.w + 6), y: g2.top + Math.floor(k / g2.cols) * (g2.h + 6), w: g2.w, h: g2.h }));
             const lk = await lockImages(sc2, rects); boardShows = lk.bufs; staleTouch = 2;
+            if (url.searchParams.get('woke') === '1') touched();
             const common = { rev: store.cfg.rev, bl: lk.p.mode === 'screensaver' ? Math.round(lk.p.brightness * 2.55) : displayBl(), blu: displayBl(), ss: true, off: display.off || lk.dark, ...takePowerOff(), page: '', sa: saRev(), t: Math.floor(Date.now() / 1000) };
             return send(res, 200, tiled
               ? { ...common, cols: 2, rows: 2, w: sc2.w, h: sc2.h, bar: 8, font: 12, top: 0, tiles: true, buttons: [{ i: 0, x: 0, y: 0, w: sc2.w, h: sc2.h, bar: 8, label: '', fs: 12, img: lk.revs[0] }] }
               : { ...common, cols: g2.cols, rows: g2.rows, w: g2.w, h: g2.h, bar: g2.bar, font: g2.font, top: g2.top, buttons: rects.map((_, k) => ({ label: '', fs: 12, img: lk.revs[k] })) });
           }
           boardShows = null; if (staleTouch) staleTouch--;
-          if (url.searchParams.get('woke') === '1') display.off = false;   // acordou por toque
+          if (url.searchParams.get('woke') === '1') { display.off = false; touched(); }   // acordou por toque
+          const off = display.off || idleOff();
           const pg = store.getPage(store.cfg.current)!;
           const g = store.geom, boardIdx = Array.from({ length: g.count }, (_, k) => k);
           if (board.caps.has('tiles')) {   // firmware que desenha botões juntados: lista de botões com retângulo, faixa e texto de cada um (só os visíveis; células cobertas não aparecem)
             const tiles = store.boardTiles(pg.id), revs = DEFAULT_NAMES ? null : await Promise.all(tiles.map((t) => rawRev(store, t.pid, t.slot, true))), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles, await animUnders(store, tiles)) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
             await warmAnims(anims, lim);
             for (const at of anims) { try { const a = tileAnimReady(at, lim); if (a) animBy.set(at.i, { n: a.n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
-            return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
+            return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
               buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
                 ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${t.pid}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
           }
           const lt = store.boardTiles(pg.id, false), lrevs = DEFAULT_NAMES ? null : await Promise.all(lt.map((t) => rawRev(store, t.pid, t.slot, false)));   // firmware sem botões juntados: a versão também é pelo conteúdo
-          return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top,   // grade, botão e faixa do nome: a placa monta a tela com isto
+          return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top,   // grade, botão e faixa do nome: a placa monta a tela com isto
             buttons: boardIdx.map((k) => { const ti = lt.findIndex((x) => x.i === k), t = lt[ti]!, f = boardLabel(store, t.pid, t.slot, g); return { label: f.label, fs: f.fs, img: lrevs ? lrevs[ti] : store.revOf(t) }; }) });
         }
         if (p.startsWith('/api/anim/') && p.endsWith('.bin')) {   // placa: quadros do GIF do botão i (u16 n, u16 reservado, n x u16 atraso, n quadros RGB565)
@@ -492,7 +538,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -540,6 +586,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, err: 'computador bloqueado' });
+          touched();
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles')), v = Number(url.searchParams.get('v')), ph = Number(url.searchParams.get('p') ?? 1);
           const act = src ? store.getButton(src.pid, src.slot)?.action : null;
           if (bi === null || !src || act?.type !== 'slider' || !Number.isFinite(v) || ![0, 1, 2].includes(ph)) return send(res, 404, { erro: '?' });
@@ -551,6 +598,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
+          touched();
           const [ok, msg] = await ACTIONS.page!({ type: 'page', op: p.endsWith('next') ? 'next' : 'prev' }, { store, btn: [store.cfg.current, 0] });
           return send(res, ok ? 200 : 500, { ok, msg, quiet: true });
         }
@@ -558,6 +606,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
+          touched();
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
           if (bi === null || !src) return send(res, 404, { erro: '?' });
           const r = await press(store, src.pid, src.slot, { hold: url.searchParams.get('long') === '1', index: bi, board: true });   // ?long=1: botão segurado (ação alternativa)
@@ -1068,6 +1117,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
             const shown = itemsOf(b)[visibleIndex(b)]?.action;
             b.action = r.items[0]!.action; b.label = r.items[0]!.label; b.car = r.car; delete b.alt; b.color = typeof color === 'string' && hexRgb(color) ? color : null;
             if (pos) b.labelPos = pos; else delete b.labelPos;
+            setTitleStyle(b, d);
             const at = r.items.findIndex((x) => isDeepStrictEqual(x.action, shown)); setVisible(b, at >= 0 ? at : Math.min(visibleIndex(b), r.items.length - 1));
             b.imgrev++; invalidateRaw(pid, i); store.bumpSlot(pid, i); store.cfg.rev++; store.save();
             return send(res, 200, { ok: true });
@@ -1108,6 +1158,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         if (pyBool(d.clearBg) && b.bg) { delete b.bg; imgChanged = true; }
         if (pos !== b.labelPos) imgChanged = true;
         if (pos && (lbl || act || b.image || b.bg)) b.labelPos = pos; else delete b.labelPos;   // botão vazio não guarda posição
+        if (setTitleStyle(b, d, !!(lbl || act || b.image || b.bg))) imgChanged = true;
         if (unCar) { delete b.car; imgChanged = true; }
         b.label = lbl; b.action = act; b.color = color; if (alt) b.alt = alt; else delete b.alt;
         if (imgChanged) b.imgrev++;
@@ -1147,12 +1198,23 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
       if (!res.headersSent) send(res, bad, { erro: bad === 413 ? 'arquivo grande demais' : bad === 400 ? 'pedido inválido' : 'erro interno' });
     }
   });
+  server.keepAliveTimeout = 30_000;   // conexões da conta dona são reaproveitadas (a página e os plugins consultam a cada poucos segundos)
+  return server;
 }
 
 class BodyTooLarge extends Error { constructor() { super('corpo grande demais'); } }
 /** Nome do cabeçalho Host sem a porta ("[::1]:8765" -> "[::1]"). */
 const hostName = (h: string): string => (h.startsWith('[') ? h.slice(0, h.indexOf(']') + 1) : h.split(':')[0]!);
 
+/** Cor e tamanho do título vindos da página (ausente no pedido = fica como está; valor inválido = padrão). true = mudou. */
+function setTitleStyle(b: Button, d: Record<string, any>, keep = true): boolean {
+  const color = !keep ? undefined : 'titleColor' in d ? (typeof d.titleColor === 'string' && hexRgb(d.titleColor) ? d.titleColor : undefined) : b.titleColor;
+  const size = !keep ? undefined : 'titleSize' in d ? (isTitleSize(d.titleSize) ? d.titleSize : undefined) : b.titleSize;
+  const changed = color !== b.titleColor || size !== b.titleSize;
+  if (color) b.titleColor = color; else delete b.titleColor;
+  if (size) b.titleSize = size; else delete b.titleSize;
+  return changed;
+}
 type CarPut = { erro: string; code: number } | { items: CarItem[]; car: Carousel } | { plain: Record<string, any>; keep?: CarItem };
 /** Confere um PUT de botão que tem (ou vai ter) carrossel. Não altera nada. Regras: nenhum item de plugin some sem estar em `drop`; item de plugin novo só nasce em POST .../plugin;
  *  plugin, ação e configurações de um item de plugin vêm do que está gravado (a página só manda actionid, título e "mostrar texto"). */

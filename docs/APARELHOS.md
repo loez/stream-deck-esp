@@ -169,6 +169,8 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 - O menor texto aceito pelo código é **10 px**: cerca de 1,8 mm na S3, 1,5 mm na P4, 1,6 mm no N4 e 1,2 mm no D200, pelos ppi acima. **A legibilidade no aparelho não foi medida**; no D200, prefira 16 px ou mais.
 - Fonte maior ou grade mais densa reduz as linhas (2 só quando sobram ao menos 36 px para o ícone).
 
+Cada botão pode ter **cor** e **tamanho** de título próprios (Pequeno, Normal, Grande, Muito grande: a fonte e a faixa são escaladas a partir da fonte da grade, com a faixa limitada a 60% da altura; o que não couber perde linhas). Vale na ESP, no N4, no D200 e na prévia. Na ESP o título com cor ou tamanho próprios vai desenhado na imagem (sem gravar firmware). Não se aplica aos textos que a própria placa desenha no modo autônomo (bateria, brilho) nem ao nome dos knobs do N4; saída de comando com várias linhas usa a cor, não o tamanho.
+
 ## Regras para quem desenha (recurso, widget, plugin)
 1. **Nunca assuma quadrado nem um tamanho fixo.** As proporções de um botão simples vão de 0,44 (P4 8x2) a 5,73 (P4 2x6), e juntando botões vão além. Teste ao menos 73x45, 73x96, 112x112, 176x112, 121x88, 121x276, 196x196, 458x196 e 504x88.
 2. **Meça o texto** (`measureText` no canvas, `textWidth` em `fit.ts`) e encolha ou mude o arranjo. Não calcule só pela altura: "99.9 MB/s" com fonte proporcional à altura não cabe em meia faixa do N4. No monitor de rede, o arranjo lado a lado só vale com largura >= 2x a altura; abaixo disso, download em cima e upload embaixo.
@@ -195,8 +197,8 @@ A fonte é Montserrat (a mesma no servidor e na placa). O título usa a fonte pr
 | | ESP | N4 | D200 |
 |---|---|---|---|
 | Formato enviado | RGB565 (deflate) | JPEG até 9000 bytes; PNG com transparência até 28000 | PNG (ou JPEG se grande), em ZIP |
-| GIF no botão | anima | anima | **mostra parado** |
-| Limites de animação | 8 botões por página, 32 quadros, 480 KB por botão, 3 MB por página, atraso mínimo 70 ms (sobe conforme a área: S3 1,0 Mpx/s, P4 6,0 Mpx/s) | 64 quadros, atraso mínimo 100 ms, até 3 quadros por volta de 90 ms (~30 quadros/s somando as telas) | não se aplica |
+| GIF no botão | anima | anima | anima, com limites (até 4 teclas) |
+| Limites de animação | 8 botões por página, 32 quadros, 480 KB por botão, 3 MB por página, atraso mínimo 70 ms (sobe conforme a área: S3 1,0 Mpx/s, P4 6,0 Mpx/s) | 64 quadros, atraso mínimo 100 ms, até 3 quadros por volta de 90 ms (~30 quadros/s somando as telas) | 4 teclas, 20 quadros, atraso mínimo 250 ms, ~14 KB por quadro; para no toque, bloqueio e repouso |
 | Fundo de página | imagem parada dentro dos botões (GIF/vídeo: 1º quadro) | imagem, GIF ou vídeo (até 20 s, ~12 quadros/s) | não tem |
 
 - **GIF enviado:** até 10 MB, 2048x2048, 600 quadros e 100 milhões de pixels somando os quadros. Vídeo de fundo: arquivo até 100 MB.
