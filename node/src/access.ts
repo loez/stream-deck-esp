@@ -24,6 +24,14 @@ export const KEY_HEADER = 'x-deck-owner';
 const COOKIE = `deck_owner_${PORT}`;   // o cookie de "localhost" não é separado por porta: o nome é
 
 export const plainIp = (a: string): string => a.toLowerCase().replace(/^::ffff:/, '');
+const bare = (a: string): string => plainIp(a).replace(/%.*$/, '');   // sem a zona do IPv6 link-local
+
+/** A conexão saiu deste computador? Vale toda a faixa de loopback e qualquer endereço de qualquer interface (virtual e link-local também):
+ *  um processo local pode sair por qualquer um deles. Uma placa na rede tem endereço próprio e não entra aqui. */
+export function isThisMachine(address: string, interfaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces()): boolean {
+  const a = bare(address);
+  return /^127\.\d+\.\d+\.\d+$/.test(a) || a === '::1' || Object.values(interfaces).some((list) => (list ?? []).some((i) => bare(i.address) === a));
+}
 
 // ---------- Linux ----------
 /** Endereço de /proc/net/tcp(6): palavras de 32 bits na ordem de bytes da máquina. */

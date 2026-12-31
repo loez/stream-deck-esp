@@ -12,7 +12,7 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'acesso-'));
 const PORT = 8873, WS_PORT = 3973;
 Object.assign(process.env, { DECK_DATA: DIR, DECK_CACHE: path.join(DIR, 'cache'), DECK_PLUGINS_DIR: path.join(DIR, 'plugins'), DECK_PORT: String(PORT), DECK_PLUGIN_PORT: String(WS_PORT),
   DECK_NOMDNS: '1', DECK_DRYRUN: '1', DECK_NORES: '1' });
-const { createAccess, linuxVerdicts, lsofVerdicts, ownerUids, parseProcNet, selfTest, systemLookup, peerOf } = await import('../src/access.ts');
+const { createAccess, linuxVerdicts, lsofVerdicts, ownerUids, isThisMachine, parseProcNet, selfTest, systemLookup, peerOf } = await import('../src/access.ts');
 const { createServer } = await import('../src/server.ts');
 const { Store } = await import('../src/config.ts');
 const { PluginHost } = await import('../src/plugins.ts');
@@ -96,9 +96,9 @@ await new Promise<void>((r) => server.listen(PORT, '0.0.0.0', r));
 const token = fs.readFileSync(path.join(DIR, 'token'), 'utf8'), apiKey = fs.readFileSync(path.join(DIR, 'api-key'), 'utf8'), notifyKey = fs.readFileSync(path.join(DIR, 'notify-key'), 'utf8');
 
 type Res = { status: number; headers: http.IncomingHttpHeaders; text: string };
-function req(method: string, p: string, o: { headers?: Record<string, string>; body?: string; agent?: http.Agent; ip?: string } = {}): Promise<Res> {
+function req(method: string, p: string, o: { headers?: Record<string, string>; body?: string; agent?: http.Agent; ip?: string; from?: string } = {}): Promise<Res> {
   return new Promise((resolve, reject) => {
-    const r = http.request({ host: o.ip ?? '127.0.0.1', port: PORT, method, path: p, agent: o.agent ?? false, headers: { ...(o.body ? { 'Content-Type': 'application/json' } : {}), ...o.headers, ...(o.body !== undefined ? { 'Content-Length': String(Buffer.byteLength(o.body)) } : {}) } }, (res) => {
+    const r = http.request({ host: o.ip ?? '127.0.0.1', ...(o.from ? { localAddress: o.from } : {}), port: PORT, method, path: p, agent: o.agent ?? false, headers: { ...(o.body ? { 'Content-Type': 'application/json' } : {}), ...o.headers, ...(o.body !== undefined ? { 'Content-Length': String(Buffer.byteLength(o.body)) } : {}) } }, (res) => {
       let text = ''; res.on('data', (c) => (text += c)); res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, text }));
     });
     r.on('error', reject); r.end(o.body);
@@ -183,6 +183,22 @@ await test('pareamento pedido deste computador por outra conta: recusado, e a ja
 const wsTry = (headers: Record<string, string> = {}, origin?: string) => new Promise<boolean>((resolve) => {
   const ws = new WebSocket(`ws://127.0.0.1:${WS_PORT}`, { headers, ...(origin ? { origin } : {}) });
   ws.on('open', () => { ws.close(); resolve(true); }); ws.on('error', () => resolve(false));
+});
+await test('o que conta como "este computador": toda a faixa de loopback e todo endereço das interfaces; a placa na rede, não', () => {
+  const nic = (address: string, internal = false) => ({ address, internal }) as os.NetworkInterfaceInfo;
+  const ifaces = { lo0: [nic('127.0.0.1', true), nic('::1', true), nic('fe80::1%lo0', true)], en0: [nic('192.168.1.20'), nic('169.254.7.9'), nic('fe80::abcd')], vm: [nic('172.17.0.1')] };
+  for (const a of ['127.0.0.1', '127.0.0.2', '127.255.255.254', '::ffff:127.1.2.3', '::1', '192.168.1.20', '::ffff:192.168.1.20', '169.254.7.9', 'fe80::1', 'FE80::ABCD%en0', '172.17.0.1']) assert.ok(isThisMachine(a, ifaces), a);
+  for (const a of ['192.168.1.50', '::ffff:192.168.1.50', '169.254.7.10', '172.17.0.2', '10.0.0.1', '']) assert.ok(!isThisMachine(a, ifaces), a);
+});
+// no macOS só o 127.0.0.1 existe na interface de loopback; o Linux (também no contêiner, com outro usuário de verdade) e o Windows aceitam a faixa toda
+if (process.platform !== 'darwin') await test('pareamento saindo por outro endereço de loopback: também só a conta dona', async () => {
+  const board = { 'User-Agent': 'StreamDeckESP' };
+  verdict = 'same'; assert.strictEqual((await req('POST', '/api/pairing/start', { headers: { 'X-Deck-Owner': KEY } })).status, 200);
+  verdict = 'other';
+  const no = await req('POST', '/api/pair', { headers: board, body: '', from: '127.0.0.2' });
+  assert.strictEqual(no.status, 403); assert.ok(!no.text.includes(token));
+  verdict = 'same';
+  assert.strictEqual((await req('POST', '/api/pair', { headers: board, body: '', from: '127.0.0.2' })).status, 200);
 });
 await test('WebSocket dos plugins: conta dona e chave entram; outra conta e outra origem não', async () => {
   verdict = 'same'; assert.strictEqual(await wsTry(), true); assert.strictEqual(await wsTry({}, ORIGIN), true);

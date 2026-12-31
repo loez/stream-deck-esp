@@ -56,6 +56,9 @@ IP=$(hostname -I | awk '{print $1}')
 is 200 "dono: abre o pareamento" dono $U/api/pairing/start -X POST
 is 403 "outro: não pareia por localhost" outro $U/api/pair -X POST -H 'User-Agent: StreamDeckESP/1'
 is 403 "outro: não pareia pelo IP da rede" outro http://$IP:$PORT/api/pair -X POST -H 'User-Agent: StreamDeckESP/1'
+is 403 "outro: não pareia saindo por outro endereço de loopback" outro http://127.0.0.1:$PORT/api/pair -X POST -H 'User-Agent: StreamDeckESP/1' --interface 127.0.0.2
+is 200 "dono: o mesmo pedido, pela própria conta" dono http://127.0.0.1:$PORT/api/pair -X POST -H 'User-Agent: StreamDeckESP/1' --interface 127.0.0.2
+is 200 "dono: reabre o pareamento" dono $U/api/pairing/start -X POST
 is 403 "outro: IP da rede continua fora da configuração" outro http://$IP:$PORT/api/config
 is 200 "placa com token pelo IP da rede: como antes" outro http://$IP:$PORT/api/deck -H "X-Deck: $(cat $D/token)"
 stop dono

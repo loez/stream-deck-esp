@@ -42,7 +42,7 @@ import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
 import { createApiV1 } from './apiv1.ts';
-import { defaultAccess, plainIp } from './access.ts';
+import { defaultAccess, isThisMachine } from './access.ts';
 import type { Access } from './access.ts';
 import { fitLabel, labelFit, textWidth, isTitleSize } from './fit.ts';
 import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, boardSaw, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
@@ -227,8 +227,6 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
 <p>${tr('Esta página é de outra conta deste computador. Abra pelo app, ou cole aqui o conteúdo do arquivo owner-key, que fica na pasta de dados.')}</p>
 ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
 <form method="post" action="/api/owner-key"><input name="key" type="password" autocomplete="off" required style="width:100%;padding:8px;box-sizing:border-box"><p><button style="padding:8px 16px">${tr('Entrar')}</button></p></form>`;
-  /** O pedido veio deste computador (loopback ou um endereço dele)? */
-  const fromThisMachine = (req: http.IncomingMessage) => ['127.0.0.1', '::1'].includes(remote(req)) || lanIps().includes(plainIp(remote(req)));
   /** Pedidos que instalam código (plugins): além do localhost, exigem o tipo de conteúdo certo (um site de fora não consegue enviar application/json/zip sem pré-verificação, que o servidor não aceita). */
   const needType = (req: http.IncomingMessage, res: http.ServerResponse, want: RegExp): boolean => {
     if (want.test(String(req.headers['content-type'] ?? ''))) return true;
@@ -380,7 +378,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
       }
       // De qual conta é a conexão: só para pedidos que já passariam como locais. A placa (token nas rotas dela) e a extensão (token próprio) não mudam;
       // o pareamento, pedido deste computador, também é só da conta dona (a placa nunca está neste computador).
-      const pairingHere = p === '/api/pair' && fromThisMachine(req);
+      const pairingHere = p === '/api/pair' && isThisMachine(remote(req));
       if (pairingHere || (p !== '/api/pair' && p !== '/api/notify' && fromLoopback(req) && ourOrigin(req) && !(BOARD_ROUTE.test(p) && safeEq(String(req.headers['x-deck'] || ''), token)))) {
         if (await access.allowed(req.socket, req.headers)) owned.add(req);
         else if (pairingHere) return send(res, 403, { erro: 'somente a placa' });
