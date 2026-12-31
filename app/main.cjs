@@ -9,9 +9,12 @@ const http = require('node:http');
 const os = require('node:os');
 const { watchLinuxLock } = require('./linux-lock.cjs');
 const { isLinuxAutostartEnabled, setLinuxAutostart, syncLinuxAutostart } = require('./linux-autostart.cjs');
+const { addOwnerHeader } = require('./owner-header.cjs');
 
 const PORT = Number(process.env.DECK_PORT || 8765);
 const ORIGIN = `http://localhost:${PORT}`;
+// "localhost" na janela é sempre o 127.0.0.1, onde o nosso servidor escuta (em ::1 poderia responder outro programa, e a janela manda a chave do dono)
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP localhost 127.0.0.1');
 const SERVER_MAIN = path.join(__dirname, 'server', 'src', 'main.js');
 const REPO = path.resolve(__dirname, '..');   // raiz do repositório (só em desenvolvimento)
 
@@ -36,6 +39,7 @@ const EN = {
   'O servidor do Stream Deck caiu várias vezes seguidas.\nVeja o log em:\n{log}': 'The Stream Deck server crashed several times in a row.\nSee the log at:\n{log}',
   'Usar o que está rodando': 'Use the running one', 'Sair': 'Quit', 'Já existe um servidor do Stream Deck na porta {port}.': 'A Stream Deck server already exists on port {port}.',
   'Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.': 'It is probably the project\'s node/iniciar.sh. I can open its window, or you can close that one and open the app again.',
+  'A porta {port} está em uso por outra conta deste computador (ou por outro programa).': 'Port {port} is in use by another account on this computer (or by another program).',
   'O servidor não iniciou': 'The server did not start', 'Veja o log em:\n{log}': 'See the log at:\n{log}',
   'Iniciando…': 'Starting…', 'Servidor parado': 'Server stopped', 'Placa conectada ({ip})': 'Board connected ({ip})', 'Placa aguardando pareamento': 'Board waiting to pair', 'Aguardando a placa': 'Waiting for the board',
   'MiraBox N4 Pro conectado': 'MiraBox N4 Pro connected', 'MiraBox N4 Pro: procurando': 'MiraBox N4 Pro: searching', 'MiraBox N4 Pro: desligado': 'MiraBox N4 Pro: off',
@@ -89,7 +93,8 @@ const get = (p, ms = 1500) => new Promise((resolve) => {
   r.on('error', () => resolve(null)); r.on('timeout', () => { r.destroy(); resolve(null); });
 });
 const post = (p) => new Promise((resolve) => { const r = http.request({ host: '127.0.0.1', port: PORT, path: p, method: 'POST', timeout: 2000 }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); }); r.on('error', () => resolve(0)); r.end(); });
-const waitServer = async (ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await get('/api/status'); if (r && r.status === 200) return true; await new Promise((s) => setTimeout(s, 250)); } return false; };
+// Windows: o primeiro pedido espera compilar o PowerShell que identifica a conta, por isso o prazo maior
+const waitServer = async (ms = process.platform === 'win32' ? 45000 : 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = await get('/api/status'); if (r && r.status === 200) return true; await new Promise((s) => setTimeout(s, 250)); } return false; };
 
 function startServer() {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', DECK_PARENT_PID: String(process.pid), DECK_USB: '1', DECK_HID: '1', DECK_SELF_APP: [...new Set([app.getName(), path.basename(process.execPath), path.basename(process.execPath, path.extname(process.execPath)), 'io.github.loez.stream-deck-esp'])].join('|'), ...(process.platform === 'darwin' ? { DECK_NOMDNS: '1' } : {}) };   // o anúncio mDNS é feito por este processo (startAdvertise)   // o filho (e os plugins que ele inicia) rodam o executável do Electron como Node
@@ -115,6 +120,9 @@ async function ensureServer() {
     const r = await dialog.showMessageBox({ type: 'question', buttons: [L('Usar o que está rodando'), L('Sair')], defaultId: 0, cancelId: 1, message: L('Já existe um servidor do Stream Deck na porta {port}.', { port: PORT }), detail: L('Provavelmente é o node/iniciar.sh do projeto. Posso abrir a janela dele, ou você fecha aquele e abre o app de novo.') });
     if (r.response !== 0) return false;
     usingExternal = true; return true;
+  }
+  if (existing && existing.status === 403) {   // o servidor de outra conta deste computador está com a porta
+    dialog.showErrorBox(L('O servidor não iniciou'), L('A porta {port} está em uso por outra conta deste computador (ou por outro programa).', { port: PORT })); return false;
   }
   startServer();
   if (!(await waitServer())) { dialog.showErrorBox(L('O servidor não iniciou'), L('Veja o log em:\n{log}', { log: LOG })); return false; }
@@ -205,6 +213,7 @@ else {
   app.whenReady().then(async () => {
     if (process.platform === 'linux' && app.isPackaged) syncLinuxAutostart({ execPath: process.execPath, iconPath: path.join(__dirname, 'build', 'icon.png') });
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));   // a página não precisa de câmera, localização etc.
+    addOwnerHeader(session.defaultSession, { keyFile: path.join(DATA, 'owner-key'), ports: [PORT, Number(process.env.DECK_PLUGIN_PORT || 3907)], enabled: () => !usingExternal });
     tray = new Tray(trayIcon()); tray.setToolTip('Stream Deck ESP'); tray.setContextMenu(buildMenu());
     tray.on('click', () => { /* o menu abre sozinho */ });
     const sendPower = (power) => { log(`computador: ${power}`); if (power === 'lock-screen' || power === 'unlock-screen') locked = power === 'lock-screen'; if (child?.connected) child.send({ power }, () => {}); };

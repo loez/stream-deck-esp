@@ -4,7 +4,7 @@
 Please **do not open a public issue** for security problems. Use GitHub's private vulnerability reporting (Security tab → "Report a vulnerability") on this repository. / Não abra issue pública para falhas de segurança: use o relato privado de vulnerabilidade do GitHub (aba Security).
 
 ## Threat model (short)
-- The server binds to all interfaces (the board must reach it) but **only localhost** can use the configuration API; board endpoints require the pairing token (`X-Deck`). Requests that install code (plugins) or replace the whole configuration (backup import) additionally require `Content-Type: application/json`/zip, which a cross-site web page cannot send without a CORS preflight (the server refuses it).
+- The server binds to all interfaces (the board must reach it) but the configuration API accepts **only localhost and only the operating-system account that runs the app** (see *Local accounts* below); board endpoints require the pairing token (`X-Deck`). Requests that install code (plugins) or replace the whole configuration (backup import) additionally require `Content-Type: application/json`/zip, which a cross-site web page cannot send without a CORS preflight (the server refuses it).
 - Pairing: during a 90 s window the board receives the token once. Use it on a trusted network. "Revogar acesso" generates a new token.
 - **MiraBox N4 Pro** (USB): the server sends only an allow-list of volatile commands; it never writes the boot logo or firmware. It does not open the device while the official software is running.
 - **Plugins execute code** with your user's permissions. Install only trusted plugins; installing from a GitHub URL or `.zip` downloads and runs third-party code.
@@ -15,3 +15,12 @@ Please **do not open a public issue** for security problems. Use GitHub's privat
 - **Locked screen:** with the desktop app on macOS or Windows, taps on ESP boards are ignored while the computer is locked (can be turned off under Settings). Linux does not report locking.
 - **Pairing is not authenticated:** during the 90 s window the first device that identifies itself as a board gets the token. The page shows which address received it; if it is not your board, revoke access.
 - Do not expose port 8765 to the internet.
+
+## Local accounts
+The loopback address is shared by every account on a computer, so the server asks the operating system who owns each local connection (Linux: `/proc/net/tcp`; macOS: `lsof`; Windows: the TCP table and the process token, through a PowerShell helper). The configuration page and API, the plugin WebSocket and pairing requests coming from this computer are accepted only for the account running the server. Anyone else needs the key in `owner-key` (data folder, readable only by the owner), sent as the `X-Deck-Owner` header or typed once in the browser. The desktop app window sends it by itself. On Linux and macOS the data folder is also set to mode 0700.
+
+**If identification does not work on a computer** (a startup self-test fails: for example PowerShell blocked by policy), local access stays open to any account, as in earlier versions, so the owner is never locked out. The log shows `[acesso] AVISO` and `GET /api/status` includes `openToLocalUsers: true`. The same happens when the server runs as root without `sudo` (there is no way to know who the owner is).
+
+**Not covered:** programs running as your own account; anything that reaches the server *as* your account (port forwarding or SSH tunnels you open, proxies, containers or virtual machines whose traffic is relayed by a process of yours); administrators and root; other servers that plugins open; another account starting its own program on port 8765 before the app does. Board routes and `/api/notify` and `/api/v1` keep their own tokens.
+
+**Contas do computador (resumo em português):** a página, a API local, o WebSocket dos plugins e o pareamento pedido do próprio computador só valem para a conta que roda o servidor; outras precisam da chave do arquivo `owner-key`. Se o sistema não permitir identificar a conta, o acesso local fica como antes (com aviso no log). Não protege contra programas da sua própria conta, túneis ou encaminhamentos que chegam como ela, nem administradores.

@@ -178,7 +178,7 @@ The app is pt-BR and English ([`TRANSLATION.md`](TRANSLATION.md)). The service r
 To translate what the **app** shows for your plugin (name, description, actions, hints), use `locales` in `plugin.json` (the key is the original text; without a translation the original shows). What the **plugin** sends (`toast`, `text`) and the screen itself, you translate.
 
 ## 11. Talking to the app (local HTTP)
-Your service can query and control the app over HTTP at `http://127.0.0.1:${process.env.DECK_PORT || 8765}`. These are **local** calls (no token; requests from other sites are refused). Useful ones:
+Your service can query and control the app over HTTP at `http://127.0.0.1:${process.env.DECK_PORT || 8765}`. These are **local** calls (requests from other sites are refused) and work without a token for the **same operating-system account** that runs the app: your plugin, your scripts and your browser. From **another account** on the computer, send the contents of the `owner-key` file (data folder, readable only by the owner) in the `X-Deck-Owner` header (see [SECURITY.md](../../SECURITY.md)). Useful ones:
 
 | Call | What for |
 |---|---|

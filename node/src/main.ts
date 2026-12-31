@@ -11,6 +11,7 @@ import { AutoSwitch } from './focus.ts';
 import { PluginHost } from './plugins.ts';
 import { createServer, advertise, lanIps } from './server.ts';
 import { setLocked, setSleeping } from './lock.ts';
+import { defaultAccess } from './access.ts';
 
 // Erros de rede passageiros (multicast/mDNS sem permissão, rede caiu) não derrubam o servidor; qualquer outro erro inesperado ainda encerra.
 process.on('uncaughtException', (e: NodeJS.ErrnoException) => {
@@ -18,6 +19,8 @@ process.on('uncaughtException', (e: NodeJS.ErrnoException) => {
   console.error(e); process.exit(1);
 });
 fs.mkdirSync(UPLOADS, { recursive: true }); fs.mkdirSync(CACHE, { recursive: true });
+try { fs.chmodSync(DATA, 0o700); } catch { /* sistema sem permissões POSIX */ }   // a configuração tem segredos: outras contas não leem a pasta
+void defaultAccess().warm();   // confere já se dá para identificar as conexões locais (e avisa no log se não der)
 const store = new Store();
 const profiles = new Profiles(store);   // perfil por tamanho de tela de placa (profiles.json); volta ao perfil que estava ativo
 const focus = NOFOCUS ? null : new AutoSwitch(store);

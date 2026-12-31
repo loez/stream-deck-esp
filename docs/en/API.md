@@ -1,6 +1,6 @@
 # Local API, command line and MCP
 
-To automate the deck from scripts or from an assistant with MCP support. Everything runs **on your own computer** and needs the app open.
+To automate the deck from scripts or from an assistant with MCP support. Everything runs **on your own computer** and needs the app open. The configuration page and the local routes without a token only serve the operating-system account that runs the app; another account needs the key in the `owner-key` file ([SECURITY.md](../../SECURITY.md)). The `/api/v1` API below uses only its own token.
 
 ## Token
 On start the app creates the `api-key` file in the data folder, readable only by your user. The CLI and the MCP server read it by themselves (installed app, or the repository `data/`). Use `DECK_DATA` for another folder; `DECK_TOKEN` passes the token directly and `DECK_PORT` changes the port (8765). To rotate the token, delete the file and restart the app.

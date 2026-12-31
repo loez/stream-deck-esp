@@ -42,6 +42,8 @@ import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
 import { createApiV1 } from './apiv1.ts';
+import { defaultAccess, plainIp } from './access.ts';
+import type { Access } from './access.ts';
 import { fitLabel, labelFit, textWidth, isTitleSize } from './fit.ts';
 import { CAR_MAX, CAR_TYPES, CAR_SWITCH, EVERY_MIN, EVERY_MAX, EVERY_DEF, autoRotate, boardSaw, carAllowed, itemsOf, itemStore, setVisible, viewOf, visibleIndex } from './items.ts';
 import type { CarItem, Carousel } from './items.ts';
@@ -165,7 +167,9 @@ const D200_OFF: D200Status = { enabled: false, state: 'off', model: null, serial
 const d200Event = (d: any): D200Event | null => (d?.t === 'key' && Number.isInteger(d.i) && d.i >= 0 && d.i < 14 && typeof d.down === 'boolean' ? { t: 'key', i: d.i, down: d.down } : null);
 
 export function createServer(espStore: Store, host: PluginHost | null = null, espFocus: AutoSwitch | null = null, espProfiles: Profiles = new Profiles(espStore),
-  extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null } = {}): http.Server {
+  extra: { workspaces?: Workspaces; n4?: N4Manager | null; d200?: D200Manager | null; access?: Access } = {}): http.Server {
+  const access = extra.access ?? defaultAccess();
+  const owned = new WeakSet<http.IncomingMessage>();   // pedidos já conferidos: vêm da conta dona (ou trazem a chave)
   const workspaces = extra.workspaces ?? new Workspaces({ store: espStore, profiles: espProfiles, focus: espFocus }), n4 = extra.n4 ?? null, d200 = extra.d200 ?? null;
   const sweeps = new WeakMap<http.ServerResponse, () => void>();
   let clip: Clip | null = null;   // "copiar" botão/página (copy.ts): só na memória
@@ -181,7 +185,9 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
   const send = (res: http.ServerResponse, code: number, body: unknown = '', ctype = 'application/json') => {
     if (code === 200) sweeps.get(res)?.();
     const buf = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(trBody(body)));   // trBody: mensagens (erro, msg, why, toast) no idioma escolhido
-    res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', Connection: 'close' });
+    // conta dona: a conexão fica aberta (quem pediu já foi identificado nela); o resto, como a placa, um pedido por conexão
+    const keep = code === 200 && owned.has(res.req) && (res.req.method === 'GET' || res.req.complete);
+    res.writeHead(code, { 'Content-Type': ctype + (ctype.startsWith('text') || ctype === 'application/json' ? '; charset=utf-8' : ''), 'Content-Length': buf.length, 'Cache-Control': 'no-store', ...(keep ? {} : { Connection: 'close' }) });
     res.end(buf);
   };
   const readBody = (req: http.IncomingMessage, limit = 8_000_000): Promise<Buffer> => new Promise((resolve, reject) => {
@@ -200,14 +206,27 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
 
   const remote = (req: http.IncomingMessage) => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
   const isBoard = (req: http.IncomingMessage) => (req.headers['user-agent'] || '').startsWith('StreamDeckESP');
-  /** Edição só pela própria máquina (e com Host de localhost: evita DNS rebinding). */
+  const fromLoopback = (req: http.IncomingMessage) => ['127.0.0.1', '::1'].includes(remote(req)) && ['localhost', '127.0.0.1', '[::1]'].includes(hostName(req.headers.host || ''));
+  /** Um site qualquer aberto no navegador pode mandar pedidos a localhost (CSRF): os da nossa página vêm do nosso próprio endereço (ou sem Origin). */
+  const ourOrigin = (req: http.IncomingMessage) => !req.headers.origin || new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`]).has(req.headers.origin);
+  /** Edição só pela própria máquina (com Host de localhost: evita DNS rebinding) e pela conta dona (access.ts; conferida no começo do pedido). */
   const localOnly = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
-    const host = hostName(req.headers.host || '');
-    if (!['127.0.0.1', '::1'].includes(remote(req)) || !['localhost', '127.0.0.1', '[::1]'].includes(host)) { send(res, 403, { erro: 'somente localhost' }); return false; }
-    const origin = req.headers.origin;   // um site qualquer aberto no navegador pode mandar pedidos a localhost (CSRF): os pedidos da nossa página vêm do nosso próprio endereço (ou sem Origin)
-    if (origin && !new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`]).has(origin)) { send(res, 403, { erro: 'origem não permitida' }); return false; }
-    return true;
+    if (!fromLoopback(req)) { send(res, 403, { erro: 'somente localhost' }); return false; }
+    if (!ourOrigin(req)) { send(res, 403, { erro: 'origem não permitida' }); return false; }
+    if (owned.has(req)) return true;
+    if (req.method === 'GET' && /^\/(index\.html)?(\?|$)/.test(req.url ?? '')) send(res, 403, keyPage(), 'text/html');
+    else send(res, 403, { erro: 'acesso só para a conta que abriu o Stream Deck neste computador (ou com a chave do arquivo owner-key)' });
+    return false;
   };
+  /** Quem não foi reconhecido pode digitar a chave (arquivo owner-key da pasta de dados) neste navegador. */
+  const keyPage = (wrong = false): string => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stream Deck ESP</title>
+<body style="font:15px system-ui,sans-serif;background:#1b1c20;color:#eee;max-width:34em;margin:12vh auto;padding:0 16px">
+<h1 style="font-size:20px">Stream Deck ESP</h1>
+<p>${tr('Esta página é de outra conta deste computador. Abra pelo app, ou cole aqui o conteúdo do arquivo owner-key, que fica na pasta de dados.')}</p>
+${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
+<form method="post" action="/api/owner-key"><input name="key" type="password" autocomplete="off" required style="width:100%;padding:8px;box-sizing:border-box"><p><button style="padding:8px 16px">${tr('Entrar')}</button></p></form>`;
+  /** O pedido veio deste computador (loopback ou um endereço dele)? */
+  const fromThisMachine = (req: http.IncomingMessage) => ['127.0.0.1', '::1'].includes(remote(req)) || lanIps().includes(plainIp(remote(req)));
   /** Pedidos que instalam código (plugins): além do localhost, exigem o tipo de conteúdo certo (um site de fora não consegue enviar application/json/zip sem pré-verificação, que o servidor não aceita). */
   const needType = (req: http.IncomingMessage, res: http.ServerResponse, want: RegExp): boolean => {
     if (want.test(String(req.headers['content-type'] ?? ''))) return true;
@@ -344,13 +363,26 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
     send(res, 401, { erro: 'não pareado' }); return false;
   };
   const apiV1 = createApiV1({ workspaces, board: () => ({ connected: now() - board.ts < 10 }), display: () => ({ ...display, idle: idleOff() }), displayOp, touched });
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const method = req.method || 'GET'; let p = '?';
     try {
       // concatenado (e não new URL(req.url, base)): "//x" é caminho, não outro host; endereço que não dá para ler é 400, nunca uma queda
       let url: URL; try { if (!req.url?.startsWith('/')) throw new Error('x'); url = new URL('http://x' + req.url); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
       p = url.pathname;
       if (p.startsWith('/api/v1/')) return await apiV1(req, res, url);   // API com token próprio (apiv1.ts); nada abaixo muda
+      if (p === '/api/owner-key' && method === 'POST') {   // chave digitada no navegador: vira um cookie deste navegador
+        if (!fromLoopback(req) || !ourOrigin(req)) return send(res, 403, { erro: 'somente localhost' });
+        const cookie = access.login(new URLSearchParams((await readBody(req, 500)).toString('utf8')).get('key') ?? '');
+        if (!cookie) return send(res, 401, keyPage(true), 'text/html');
+        res.writeHead(303, { Location: '/', 'Set-Cookie': cookie, 'Content-Length': 0, Connection: 'close' }); return res.end();
+      }
+      // De qual conta é a conexão: só para pedidos que já passariam como locais. A placa (token nas rotas dela) e a extensão (token próprio) não mudam;
+      // o pareamento, pedido deste computador, também é só da conta dona (a placa nunca está neste computador).
+      const pairingHere = p === '/api/pair' && fromThisMachine(req);
+      if (pairingHere || (p !== '/api/pair' && p !== '/api/notify' && fromLoopback(req) && ourOrigin(req) && !(BOARD_ROUTE.test(p) && safeEq(String(req.headers['x-deck'] || ''), token)))) {
+        if (await access.allowed(req.socket, req.headers)) owned.add(req);
+        else if (pairingHere) return send(res, 403, { erro: 'somente a placa' });
+      }
       if (method !== 'GET') sweeps.set(res, bgSweeper());
       // Aparelho do pedido: rotas locais aceitam ?dev=n4 ou ?dev=d200 (query, porque <img> não manda cabeçalho); as da placa são sempre do esp
       const dev = BOARD_ROUTE.test(p) ? null : url.searchParams.get('dev');
@@ -502,7 +534,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -1157,6 +1189,8 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
       if (!res.headersSent) send(res, bad, { erro: bad === 413 ? 'arquivo grande demais' : bad === 400 ? 'pedido inválido' : 'erro interno' });
     }
   });
+  server.keepAliveTimeout = 30_000;   // conexões da conta dona são reaproveitadas (a página e os plugins consultam a cada poucos segundos)
+  return server;
 }
 
 class BodyTooLarge extends Error { constructor() { super('corpo grande demais'); } }
