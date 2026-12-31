@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 const b64sha = (s) => createHash('sha256').update(s).digest('base64');
 /** authentication = base64(sha256(base64(sha256(senha + salt)) + challenge)) */
 export const authString = (password, salt, challenge) => b64sha(b64sha(password + salt) + challenge);
-const EVENTS = 1 | 4 | 8 | 64;   // General, Scenes, Inputs, Outputs
+const EVENTS = 1 | 2 | 4 | 8 | 64;   // General, Config (troca de coleção de cenas), Scenes, Inputs, Outputs
 const AUTH_FAILED = 4009;
 
 export class Obs {

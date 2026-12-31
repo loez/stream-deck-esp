@@ -13,7 +13,9 @@ const wss = new WebSocketServer({ host: '127.0.0.1', port: 0, handleProtocols: (
 await new Promise((r) => wss.once('listening', r));
 const port = (wss.address() as { port: number }).port;
 const send = (op: number, d: unknown) => client?.send(JSON.stringify({ op, d }));
-const event = (eventType: string, eventData: unknown) => send(5, { eventType, eventData });
+// como o OBS: cada evento só chega a quem assinou a categoria dele (General 1, Config 2, Scenes 4, Inputs 8, Outputs 64)
+const category = (t: string) => (/SceneCollection|Profile/.test(t) ? 2 : /Scene/.test(t) ? 4 : /Input/.test(t) ? 8 : 64);
+const event = (eventType: string, eventData: unknown) => { if ((identified.at(-1)?.eventSubscriptions ?? 0) & category(eventType)) send(5, { eventType, eventData }); };
 wss.on('connection', (ws) => {
   client = ws; attempts++;
   send(0, { obsWebSocketVersion: '5.5.0', rpcVersion: 1, authentication: { challenge, salt } });
@@ -86,6 +88,10 @@ host.press('vc'); check(!!(await until(() => /CÂM. ON/.test(host.face('vc')))),
 host.press('rp'); check(!!(await until(() => state.saved === 1)), 'salva o replay');
 state.replay = false; host.clear(); host.press('rp');
 check(!!(await until(() => host.got.find((m) => m.type === 'toast' && /buffer/i.test(m.message)))), 'replay desligado: aviso claro');
+
+const listed = () => requests.filter((r) => r === 'GetSceneList').length, before = listed();
+event('CurrentSceneCollectionChanged', { sceneCollectionName: 'Outra' });
+check(!!(await until(() => listed() > before)), 'troca de coleção de cenas: o plugin relê as cenas');
 
 console.log('== OBS fechado e reaberto');
 host.clear(); client!.close();
