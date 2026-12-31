@@ -1,20 +1,66 @@
 # Publicação do Stream Deck ESP: gera os pacotes de Windows e Linux e cria a Release no GitHub; o do Mac Intel é anexado depois, sem segurar a publicação.
 # O do Mac Apple Silicon é gerado fora daqui: `tools/mac-local.sh vX.Y.Z` (o runner de macOS demorava ou era cancelado sem ser alocado).
-# Dispara ao empurrar uma tag `v*` (ex.: git tag v1.0.0 && git push origin v1.0.0) ou manualmente (Actions > release > Run workflow).
+# Dispara a cada push na main: roda o ci, calcula a versão pelos commits (tools/versao.mjs: feat = minor, fix/perf = patch, "!" ou BREAKING CHANGE = major),
+# grava o número no app, cria a tag e publica. Só docs/ci/chore/test/refactor: roda o ci e não publica. Se um passo falhar depois da tag: "Re-run failed jobs".
 # macOS sem conta da Apple: o app vai com assinatura ad hoc (sem notarização); veja docs/INSTALAR.md.
 name: release
 on:
-  push: { tags: ['v*'] }
+  push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: write }
+concurrency: { group: release, cancel-in-progress: false }
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  versao:   # o commit e a tag criados com o GITHUB_TOKEN não disparam outro workflow: não há ciclo
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.v.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - id: v
+        run: echo "versao=$(node tools/versao.mjs "$RUNNER_TEMP/notas.md")" >> "$GITHUB_OUTPUT"
+      - if: steps.v.outputs.versao != ''
+        uses: actions/upload-artifact@v4
+        with: { name: notas, path: '${{ runner.temp }}/notas.md' }
+      - if: steps.v.outputs.versao != ''
+        env: { V: '${{ steps.v.outputs.versao }}' }
+        run: |
+          (cd app && npm version "$V" --no-git-tag-version --allow-same-version)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/package.json app/package-lock.json
+          git diff --cached --quiet || git commit -m "release: versão $V"
+          git tag -a "v$V" -m "v$V"
+          git push --atomic origin HEAD:main "v$V"
+  develop:   # leva o commit da versão de volta para a develop (se der conflito, só este job falha: junte à mão)
+    needs: versao
+    if: needs.versao.outputs.versao != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: develop, fetch-depth: 0 }
+      - env: { V: '${{ needs.versao.outputs.versao }}' }
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-edit "v$V"
+          git push origin HEAD:develop
   pacotes:
+    needs: versao
+    if: needs.versao.outputs.versao != ''
     strategy:
       fail-fast: false
       matrix: { os: [windows-latest, ubuntu-latest] }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { ref: 'v${{ needs.versao.outputs.versao }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --no-audit --no-fund
@@ -36,31 +82,24 @@ jobs:
             app/dist/*.zip
             app/dist/*.tar.gz
           retention-days: 14
-  compila-firmware:   # a Release não sai se o firmware de alguma placa não compila (os binários são anexados depois, pelo firmware-release)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install platformio
-      - run: pio run -e es3c28p -e jc1060p470
   publicar:
-    needs: [pacotes, compila-firmware]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [versao, pacotes]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: pacote-*, path: pacotes, merge-multiple: true }
-      - env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: notas }
+      - env: { GH_TOKEN: '${{ github.token }}', TAG: 'v${{ needs.versao.outputs.versao }}' }
         run: |
-          gh release create "${{ github.ref_name }}" pacotes/* --repo "${{ github.repository }}" --title "Stream Deck ESP ${{ github.ref_name }}" \
-            --notes "Mac: veja docs/INSTALAR.md (app sem assinatura da Apple: um comando libera). Windows: extraia o zip e abra Stream Deck ESP.exe. Linux: extraia o tar.gz. Firmware das placas ES3C28P e JC1060P470C: arquivos stream-deck-esp-firmware-* (como gravar: docs/FIRMWARE.md)."
+          printf '\n%s\n' "Mac: veja docs/INSTALAR.md (app sem assinatura da Apple: um comando libera). Windows: extraia o zip e abra Stream Deck ESP.exe. Linux: extraia o tar.gz. Firmware das placas ES3C28P e JC1060P470C: arquivos stream-deck-esp-firmware-* (como gravar: docs/FIRMWARE.md)." >> notas.md
+          gh release create "$TAG" pacotes/* --repo "${{ github.repository }}" --title "Stream Deck ESP $TAG" --notes-file notas.md --verify-tag
   mac-intel:   # roda depois da Release criada: se o runner demorar ou for cancelado, o resto já está publicado (repetir: Re-run failed jobs)
-    needs: publicar
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [versao, publicar]
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+        with: { ref: 'v${{ needs.versao.outputs.versao }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --no-audit --no-fund
@@ -70,12 +109,11 @@ jobs:
       - run: npm run release
         working-directory: app
       - env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release upload "${{ github.ref_name }}" app/dist/*.dmg app/dist/*.zip --repo "${{ github.repository }}" --clobber
+        run: gh release upload "v${{ needs.versao.outputs.versao }}" app/dist/*.dmg app/dist/*.zip --repo "${{ github.repository }}" --clobber
   firmware:   # compila o firmware no CI e anexa à Release depois que ela existe
-    needs: publicar
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [versao, publicar]
     permissions:
       contents: write
     uses: ./.github/workflows/firmware-release.yml
     with:
-      tag: ${{ github.ref_name }}
+      tag: v${{ needs.versao.outputs.versao }}

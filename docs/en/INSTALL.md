@@ -77,7 +77,7 @@ git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
 The app ends up in `app/dist/`.
 
 ## Building the packages
-- **Publish:** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds the Windows and Linux packages (with `typecheck` and `test:ci`), checks that the firmware of both boards compiles, creates the Release and then attaches the firmware and the Intel Mac package. The Apple Silicon package is built on a Mac with `tools/mac-local.sh v1.0.0`. If the packages or the firmware fail, nothing is published.
+- **Publish:** push to `main`. The `release` workflow runs `ci`, picks the version from the commits since the last tag (`fix:` = patch, `feat:` = minor, `!` or `BREAKING CHANGE` = major), creates the tag and the Release with the Windows and Linux packages, then attaches the firmware and the Intel Mac package. Do not tag by hand. The Apple Silicon package is built on a Mac with `tools/mac-local.sh vX.Y.Z`. If `ci` fails, nothing is published.
   To test without publishing: Actions > release > Run workflow (packages are kept as artifacts for 14 days).
 - **Only on your Mac:** `cd app && npm run release` (produces `dist/Stream-Deck-ESP-<version>-mac-arm64.zip`).
 
