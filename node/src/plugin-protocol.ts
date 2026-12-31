@@ -3,6 +3,8 @@
 //   - "ulanzi" (legado, só para plugins do Ulanzi Studio): mensagens {cmd, uuid, key, actionid, ...}. Mantido por compatibilidade; nada do projeto depende dele.
 // O host só conhece os eventos normalizados `In` (conexão -> host) e `Out` (host -> conexão); cada língua tem um decodificador e um codificador.
 
+import type { EventName, AppRef } from './plugin-events.ts';
+
 export type ImageSpec = { t: 'manifest'; index: number } | { t: 'data'; data: string } | { t: 'file'; path: string } | { t: 'gif'; data: string } | { t: 'gifFile'; path: string };
 export type Controller = 'Keypad' | 'Encoder';   // tecla/trecho da faixa ou knob
 export type BtnRef = { id: string; action: string; key: string; controller?: Controller };   // id = id da atribuição; action = id da ação no manifest; key = "coluna_linha"; controller só em aparelhos com knobs (N4)
@@ -18,6 +20,7 @@ export type In =
   | { k: 'to.plugin'; id: string; payload: unknown }                            // tela de configuração -> serviço do plugin
   | { k: 'to.ui'; id: string; payload: unknown }                                // serviço do plugin -> tela de configuração
   | { k: 'global.get'; action?: string } | { k: 'global.set'; settings: unknown; action?: string }
+  | { k: 'apps.watch'; apps: unknown }                                          // apps que o plugin quer acompanhar (appLaunch/appExit)
   | { k: 'unsupported'; what: string }
   | { k: 'echo' };                                                              // confirmação do legado: ignorar
 
@@ -33,7 +36,8 @@ export type Out =
   | { k: 'ui.init'; a: BtnRef; settings: Record<string, any> }                  // abertura da tela de configuração
   | { k: 'from.ui'; a: BtnRef; payload: unknown }                               // mensagem da tela para o serviço
   | { k: 'from.plugin'; a: BtnRef; payload: unknown }                           // mensagem do serviço para a tela
-  | { k: 'global'; id: string; settings: Record<string, any>; to?: string };   // to: só o legado (uuid que a tela espera no retorno)
+  | { k: 'global'; id: string; settings: Record<string, any>; to?: string }   // to: só o legado (uuid que a tela espera no retorno)
+  | { k: 'event'; event: EventName; app?: AppRef };                             // evento do computador, só para quem declarou (só v2)
 
 export type Proto = 'deck' | 'ulanzi';
 
@@ -61,6 +65,7 @@ export function decodeDeck(m: any): In | null {
     case 'plugin.send': return { k: 'to.plugin', id: s(m.id), payload: m.payload };   // da tela para o serviço
     case 'global.get': return { k: 'global.get' };
     case 'global.set': return { k: 'global.set', settings: m.settings };
+    case 'apps.watch': return { k: 'apps.watch', apps: m.apps };
     default: return null;
   }
 }
@@ -78,6 +83,7 @@ export function encodeDeck(o: Out): object[] {
     case 'settings': case 'ui.init': return [{ type: 'button.settings', ...D(o.a), settings: o.settings }];
     case 'from.ui': case 'from.plugin': return [{ type: 'message', ...D(o.a), payload: o.payload }];
     case 'global': return [{ type: 'global.settings', settings: o.settings }];
+    case 'event': return [{ type: 'event', event: o.event, ...(o.app ? { app: o.app } : {}) }];
   }
 }
 
@@ -131,5 +137,6 @@ export function encodeUlanzi(o: Out): object[] {
     case 'from.ui': return [{ cmd: 'sendToPlugin', ...U(o.a), payload: o.payload }];
     case 'from.plugin': return [{ cmd: 'sendToPropertyInspector', ...U(o.a), payload: o.payload }];
     case 'global': return [{ cmd: 'didReceiveGlobalSettings', uuid: o.to ?? o.id, settings: o.settings }];
+    case 'event': return [];   // o protocolo do Ulanzi não tem estes eventos
   }
 }

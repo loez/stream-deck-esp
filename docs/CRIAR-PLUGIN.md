@@ -75,6 +75,8 @@ O nome da pasta não precisa terminar em `.deckplugin` ao importar (o app dá o 
 | `actions[].ui` | não | HTML da tela de configuração (seção 8) |
 | `actions[].states[]` | não | ícones prontos (`image`); o `[0]` é o ícone padrão antes do plugin mandar um; use os outros com `image: {state: n}` (seção 7) |
 | `locales` | não | traduções do que o **app** mostra do seu plugin (seção 10) |
+| `events` | não | eventos do computador que o plugin quer receber (abaixo, na seção 6) |
+| `apps` | não | apps acompanhados por `appLaunch`/`appExit` (até 32) |
 
 Regras validadas ao importar: `id`, `name`, `main` e uma ação com `id`; `main` existe dentro da pasta; dois plugins não podem ter o mesmo `id`.
 
@@ -130,6 +132,16 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 | `language` | `'pt-BR'` ou `'en'` (idioma do app, fixo enquanto o plugin roda) |
 | `log(msg, nível)` | escreve no log do plugin (`info`, `warn`, `error`) |
 | `ready` · `onClose` · `send(msg)` | promessa da conexão · o que fazer ao perder o app · mensagem crua do protocolo (uso avançado) |
+
+**Eventos do computador (opcionais).** Declare no `plugin.json` o que quer e registre com `plugin.on`:
+```json
+{ "events": ["lock", "unlock", "resume", "appLaunch", "appExit"], "apps": ["com.obsproject.obs-studio", "obs64.exe", "obs"] }
+```
+```js
+plugin.on('lock', () => plugin.list().forEach((b) => b.set({ text: 'bloqueado' })));
+plugin.on('appLaunch', (app) => plugin.log(`abriu ${app.name}`));
+```
+Eventos: `lock`, `unlock`, `suspend`, `resume`, `frontApp`, `appLaunch`, `appExit`. `plugin.watchApps([...])` troca a lista de apps em execução (por exemplo, o app escolhido na tela de configuração). Sem `events`, nada muda para o seu plugin. A tela de Plugins mostra ao usuário o que o plugin observa. Nomes dos apps em cada sistema e limitações (GNOME Wayland, servidor sem o app): [`PROTOCOLO-PLUGIN.md`, seção 2.1](PROTOCOLO-PLUGIN.md). Plugins no formato do Ulanzi Studio não têm esses eventos.
 
 ## 7. Ícones, texto, GIF e estados
 `b.set(...)` aceita:

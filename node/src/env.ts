@@ -27,6 +27,7 @@ export const NOPLUGINS = Boolean(process.env.DECK_NOPLUGINS);                   
 
 // ---------- troca automática de página pelo app em foco ----------
 export const FRONT_FILE = process.env.DECK_FRONT_FILE || '';        // testes: lê "bundleid|Nome" deste arquivo em vez de perguntar ao macOS
+export const RUNNING_FILE = process.env.DECK_RUNNING_FILE || '';   // testes: apps abertos vêm deste arquivo (uma linha "id|Nome" cada)
 export const NOFOCUS = Boolean(process.env.DECK_NOFOCUS);           // testes: desliga o monitor de app em foco
 
 // ---------- grade e fonte escolhidas na página de configuração ----------

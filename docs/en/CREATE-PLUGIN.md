@@ -75,6 +75,8 @@ The folder name does not need to end in `.deckplugin` when importing (the app na
 | `actions[].ui` | no | HTML of the configuration screen (section 8) |
 | `actions[].states[]` | no | ready-made icons (`image`); `[0]` is the default icon before the plugin sends one; use the others with `image: {state: n}` (section 7) |
 | `locales` | no | translations of what the **app** shows for your plugin (section 10) |
+| `events` | no | computer events the plugin wants to receive (below, in section 6) |
+| `apps` | no | apps followed by `appLaunch`/`appExit` (up to 32) |
 
 Rules validated on import: `id`, `name`, `main` and an action with an `id`; `main` exists inside the folder; two plugins cannot have the same `id`.
 
@@ -130,6 +132,16 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 | `language` | `'pt-BR'` or `'en'` (app language, fixed while the plugin runs) |
 | `log(msg, level)` | writes to the plugin log (`info`, `warn`, `error`) |
 | `ready` · `onClose` · `send(msg)` | connection promise · what to do when the app is lost · raw protocol message (advanced use) |
+
+**Computer events (optional).** Declare what you want in `plugin.json` and register with `plugin.on`:
+```json
+{ "events": ["lock", "unlock", "resume", "appLaunch", "appExit"], "apps": ["com.obsproject.obs-studio", "obs64.exe", "obs"] }
+```
+```js
+plugin.on('lock', () => plugin.list().forEach((b) => b.set({ text: 'locked' })));
+plugin.on('appLaunch', (app) => plugin.log(`opened ${app.name}`));
+```
+Events: `lock`, `unlock`, `suspend`, `resume`, `frontApp`, `appLaunch`, `appExit`. `plugin.watchApps([...])` changes the app list while running (for example, the app chosen on the configuration screen). Without `events`, nothing changes for your plugin. The Plugins screen tells the user what the plugin watches. App names on each system and limitations (GNOME Wayland, server without the app): [`PLUGIN-PROTOCOL.md`, section 2.1](PLUGIN-PROTOCOL.md). Plugins in the Ulanzi Studio format do not get these events.
 
 ## 7. Icons, text, GIF and states
 `b.set(...)` accepts:

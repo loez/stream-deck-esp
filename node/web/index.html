@@ -1299,13 +1299,22 @@ async function installZipFromWindow(f) {
   pluginsInfo = await api('/api/plugins'); drawLib(); if (!$('settings').hidden && !$('set_plugins').hidden) drawPluginsPane();
   toast(r.updated ? t('Plugin "{name}" atualizado.', { name: r.name }) : t('Plugin "{name}" instalado. As ações dele aparecem na lista da direita.', { name: r.name }));
 }
+// Plugins que pediram eventos do computador: uma linha discreta dizendo o que observam
+function watchText(p) {
+  const has = (...e) => e.some((x) => p.events.includes(x)), what = [];
+  if (has('lock', 'unlock')) what.push(t('bloqueio da tela'));
+  if (has('suspend', 'resume')) what.push(t('suspensão do computador'));
+  if (has('frontApp')) what.push(t('app em foco'));
+  if (has('appLaunch', 'appExit')) what.push(p.watchApps.length ? t('apps abertos ou fechados ({apps})', { apps: p.watchApps.join(', ') }) : t('apps abertos ou fechados'));
+  return t('Este plugin observa: {o}', { o: what.join(', ') });
+}
 async function drawPluginsPane() {
   pluginsInfo = await api('/api/plugins');
   const box = $('set_plugins'), icon = (p) => p.icon ? `<img src="/plugins/${encodeURIComponent(p.dir)}/${p.icon.split('/').map(encodeURIComponent).join('/')}" alt="">` : `<img alt="">`;
   const st = (p) => !p.supported ? `<i class="bad"></i>${t('não suportado')}` : p.failed ? `<i class="bad"></i>${t('com falha')}` : p.ready ? `<i class="ok"></i>${t('em uso')}` : p.running ? `<i class="ok"></i>${t('iniciando')}` : `<i></i>${t('parado (inicia quando um botão o usa)')}`;
   box.innerHTML = `<h3>${t('Instalados')}</h3>
     ${pluginsInfo.enabled ? '' : `<div class="note">${t('Os plugins estão desativados neste servidor.')}</div>`}
-    ${pluginsInfo.plugins.length ? pluginsInfo.plugins.map(p => `<div class="plrow">${icon(p)}<span class="nm">${esc(p.name)}<small>${esc(p.version)}${p.author ? ' · ' + esc(p.author) : ''} · ${plural(p.actions.length, '1 ação', '{n} ações')}</small>${p.supported ? '' : `<div class="note">${esc(p.why)}</div>`}${p.lanBlocked ? `<div class="warn">${t('O macOS está bloqueando a rede local para este app (aparelhos como um projetor ou uma TV ficam "inacessíveis"). Abra Ajustes do Sistema &gt; Privacidade e Segurança &gt; Rede Local e ative "Stream Deck ESP" (se já estiver ativo, desligue e ligue de novo); depois reabra o app.')}</div>` : ''}</span><span class="st">${st(p)}</span><button class="plrm" data-rm="${esc(p.uuid)}" title="${t('Apagar este plugin')}">${t('Apagar')}</button></div>`).join('') : `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`}
+    ${pluginsInfo.plugins.length ? pluginsInfo.plugins.map(p => `<div class="plrow">${icon(p)}<span class="nm">${esc(p.name)}<small>${esc(p.version)}${p.author ? ' · ' + esc(p.author) : ''} · ${plural(p.actions.length, '1 ação', '{n} ações')}</small>${p.supported ? '' : `<div class="note">${esc(p.why)}</div>`}${p.events ? `<div class="note">${esc(watchText(p))}</div>` : ''}${p.lanBlocked ? `<div class="warn">${t('O macOS está bloqueando a rede local para este app (aparelhos como um projetor ou uma TV ficam "inacessíveis"). Abra Ajustes do Sistema &gt; Privacidade e Segurança &gt; Rede Local e ative "Stream Deck ESP" (se já estiver ativo, desligue e ligue de novo); depois reabra o app.')}</div>` : ''}</span><span class="st">${st(p)}</span><button class="plrm" data-rm="${esc(p.uuid)}" title="${t('Apagar este plugin')}">${t('Apagar')}</button></div>`).join('') : `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`}
     <h3 style="margin-top:22px">${t('Instalar do GitHub ou de um .zip')}</h3>
     <div class="note">${t('Cole a URL de um repositório público do GitHub (ou de uma pasta dele: <code>…/tree/ramo/pasta</code>) ou arraste o <code>.zip</code> de um plugin para cá. Se o plugin já estiver instalado, ele é atualizado no lugar (seus botões e configurações ficam). Plugins rodam com as permissões do app: instale só de quem você confia.')}</div>
     <div class="row" style="margin:6px 0"><input id="gh_url" placeholder="${t('https://github.com/dono/repositorio')}" style="flex:1"><button id="gh_go">${t('Instalar')}</button></div>

@@ -48,6 +48,40 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 `image` accepts a data URI (PNG/JPG/GIF/SVG) or a PNG `Buffer`; `gif` accepts base64 or a `Buffer` (animates the button); `*File` are paths inside the plugin folder. Square icon, 144x144 by default.
 `text` (with `\n`) is drawn **by the host** over the icon, only if the user ticked "show plugin text" on the button. Re-sending the same icon costs nothing; don't send `set` at a high frequency.
 
+### 2.1 Computer events (optional)
+A plugin only receives what it **declares** in `events` in `plugin.json`. A plugin that declares nothing receives nothing, and with nobody interested the app checks nothing extra.
+```json
+{ "events": ["lock", "unlock", "suspend", "resume", "frontApp", "appLaunch", "appExit"],
+  "apps": ["com.spotify.client", "spotify.exe", "spotify"] }
+```
+```js
+plugin.on('lock', () => {});                       // also: 'unlock', 'suspend', 'resume'
+plugin.on('frontApp', (app) => {});                // app = { id, name }
+plugin.on('appLaunch', (app) => {});               // app.id = the item of your list that matched
+plugin.on('appExit', (app) => {});
+plugin.watchApps(['obs', 'obs64.exe', 'com.obsproject.obs-studio']);   // changes the list (replaces "apps"; up to 32)
+```
+| Event | When | On connect |
+|---|---|---|
+| `lock` · `unlock` | the screen was locked · unlocked | `lock` if it is already locked |
+| `suspend` · `resume` | the computer is about to sleep · woke up (`suspend` may not arrive in time) | nothing |
+| `frontApp` | the focused app changed | the app in front |
+| `appLaunch` · `appExit` | an app **on your list** opened · closed (checked every 3 s) | `appLaunch` for each one already open |
+
+Only the app's identifier and name are sent, **never the window title**. Events are notifications: a plugin only receives them while it is running (some button uses one of its actions).
+
+**How to identify an app** (case-insensitive; list the name for each system you want to support):
+
+| System | `frontApp` (`id`) | `appLaunch`/`appExit` match | Notes |
+|---|---|---|---|
+| macOS | bundle id (`com.spotify.client`) | bundle id or app name | system applications only (not terminal commands) |
+| Windows | `spotify.exe` | process name, with or without `.exe` | a background (tray) process counts as open |
+| Linux | window class (`spotify`) | process or executable name (read from `/proc`) | the two names may differ (e.g. `google-chrome` and `chrome`) |
+
+Where it cannot be done:
+- `lock`, `unlock`, `suspend` and `resume` come from the **desktop app**: with the standalone server (`npm start`) they do not exist. On Linux, locking depends on D-Bus (see [PLATFORMS.md](PLATFORMS.md)).
+- `frontApp` uses the same detection as per-app page switching. On Linux with Wayland it needs `kdotool`, `hyprctl` or `swaymsg`; on **GNOME Wayland it does not work** for native Wayland apps (at most XWayland apps show up, and there is no notice when focus leaves them for a native app). `appLaunch`/`appExit` work in any Linux environment.
+
 ## 3. Configuration screen SDK (`/deck-ui.js`)
 The app serves this script; the plugin's page only includes it. It receives `port`, `address`, `id`, `plugin`, `action`, `key`, `language` in the URL (on devices with knobs, also `controller` and `device`; on the object: `ui.controller`).
 ```html
@@ -79,6 +113,7 @@ On a knob: press = `button.down`, release = `button.up`, with `button.press` bef
 | `button.settings {settings}` (someone saved) | `onSettings` |
 | `message {payload}` (from the screen) | `onMessage` |
 | `global.settings {settings}` | resolves `getGlobal()` |
+| `event {event, app?}` (only for those who declared it; section 2.1) | `on(event, …)` |
 
 | Service → host | Comes from |
 |---|---|
@@ -88,6 +123,7 @@ On a knob: press = `button.down`, release = `button.up`, with `button.press` bef
 | `ui.send {id, payload}` (to the screen) | `sendToUI()` |
 | `global.get` · `global.set {settings}` | `getGlobal()` · `setGlobal()` |
 | `open {url, params}` · `hotkey {keys}` · `log {level, message}` | `openUrl()` · `hotkey()` · `log()` |
+| `apps.watch {apps}` (only with `appLaunch`/`appExit` declared) | `watchApps()` |
 
 | Screen → host | Host → screen |
 |---|---|
@@ -131,4 +167,5 @@ node sdk/adaptar-plugin.mjs "<plugin-folder>" --atualizar   # only replaces deck
 - `cd node && npm run test:sdk` — the SDK against a fake host and the `ulanzi-compat` layer (25 checks).
 - `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (32 checks).
 - `npm run test:plugins` — the real host with a fake plugin in Ulanzi's legacy language (98 checks).
+- `npm run test:plugin-events` — computer events: nothing is checked with nobody interested, each system's reading, and the real server with plugins that declare them or not.
 Examples: `docs/exemplo-plugin/ola-mundo.deckplugin` (a counter with a configuration screen) and `plugins-proprios/bateria-esp.deckplugin` (a real plugin).

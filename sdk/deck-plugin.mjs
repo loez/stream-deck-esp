@@ -8,6 +8,7 @@
 //     onAdd: (b) => b.set({ text: 'Toques\n0' }),
 //     onPress: (b) => { b.state.n = (b.state.n || 0) + 1; b.set({ text: `Toques\n${b.state.n}` }); b.toast('ok'); },
 //   });
+// Eventos do computador (opcionais): declare em "events" no plugin.json e use plugin.on('lock' | 'unlock' | 'suspend' | 'resume' | 'frontApp' | 'appLaunch' | 'appExit', (app) => {}).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -54,15 +55,21 @@ export class Plugin {
     this.buttons = new Map();      // id -> Button
     this._actions = new Map();     // nome da ação (curto ou completo) -> tratadores
     this._global = [];             // promessas pendentes de getGlobal
+    this._events = new Map();      // evento do computador -> tratadores
+    this._watch = null;            // apps pedidos com watchApps (null = os do plugin.json)
     this.onClose = () => process.exit(0);   // o app caiu/fechou a conexão: o plugin sai junto
     this.onRaw = null;             // gancho de baixo nível: onRaw(mensagem do host), antes dos tratadores (usado pela camada de compatibilidade)
     this.ws = new WebSocket(`ws://${address}:${port}`);
-    this.ready = new Promise((res) => { this.ws.onopen = () => { this._raw({ type: 'hello', protocol: 2, role: 'plugin', plugin: this.id }); res(); }; });
+    this.ready = new Promise((res) => { this.ws.onopen = () => { this._raw({ type: 'hello', protocol: 2, role: 'plugin', plugin: this.id }); if (this._watch) this._raw({ type: 'apps.watch', apps: this._watch }); res(); }; });
     this.ws.onclose = () => this.onClose();
     this.ws.onmessage = (ev) => this._onMessage(JSON.parse(String(ev.data)));
   }
   /** Registra o tratamento de uma ação (nome curto = o que vem depois do último ponto do id, ou o id completo). handlers: onAdd, onRemove, onPress, onDown, onUp, onRotate(b, ticks, apertado), onSettings(b, settings), onActive(b, ativo), onMessage(b, payload). */
   action(name, handlers) { this._actions.set(name, handlers); return this; }
+  /** Evento do computador, só para o que o plugin.json declarar em "events". 'frontApp', 'appLaunch' e 'appExit' recebem { id, name } do app; os outros não recebem nada. */
+  on(event, handler) { this._events.set(event, [...(this._events.get(event) ?? []), handler]); return this; }
+  /** Troca a lista de apps de appLaunch/appExit (substitui o "apps" do plugin.json; até 32). */
+  watchApps(apps) { this._watch = [...apps]; this._raw({ type: 'apps.watch', apps: this._watch }); }
   /** Botões ativos (opcionalmente só de uma ação). */
   list(name) { return [...this.buttons.values()].filter((b) => !name || b.action === name || shortOf(b.action) === name); }
   /** Configuração global do plugin (persiste). */
@@ -81,6 +88,13 @@ export class Plugin {
   _onMessage(m) {
     if (this.onRaw) { try { this.onRaw(m); } catch (e) { this.log(`onRaw: ${e?.stack || e}`, 'error'); } }
     if (m.type === 'global.settings') { const r = this._global.shift(); if (r) r(m.settings || {}); return; }
+    if (m.type === 'event') {
+      for (const fn of this._events.get(m.event) ?? []) {
+        const fail = (e) => this.log(`${m.event}: ${e?.stack || e}`, 'error');
+        try { const r = fn(m.app); if (r && typeof r.catch === 'function') r.catch(fail); } catch (e) { fail(e); }
+      }
+      return;
+    }
     if (m.type === 'button.add') { const b = new Button(this, m); this.buttons.set(b.id, b); this._call(b, 'onAdd'); return; }
     if (m.type === 'button.remove') { const b = this.buttons.get(m.id); if (b) { this.buttons.delete(b.id); this._call(b, 'onRemove'); } return; }
     const b = this.buttons.get(m.id); if (!b) return;

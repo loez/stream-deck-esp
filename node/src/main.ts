@@ -10,7 +10,7 @@ import { NOPLUGINS, NOFOCUS } from './env.ts';
 import { AutoSwitch } from './focus.ts';
 import { PluginHost } from './plugins.ts';
 import { createServer, advertise, lanIps } from './server.ts';
-import { setLocked, setSleeping } from './lock.ts';
+import { setLocked, setSleeping, isLocked } from './lock.ts';
 import { defaultAccess } from './access.ts';
 
 // Erros de rede passageiros (multicast/mDNS sem permissão, rede caiu) não derrubam o servidor; qualquer outro erro inesperado ainda encerra.
@@ -37,7 +37,7 @@ const server = createServer(store, host, focus, profiles, { workspaces, n4, d200
 const closeUsb = () => Promise.race([Promise.all([n4?.stop(), d200?.stop()]), new Promise<void>((r) => setTimeout(r, 800))]).catch(() => {});
 // O app avisa quando o computador dorme/acorda e quando a tela bloqueia/desbloqueia (N4 e D200 continuam alimentados pelo USB e ficariam acesos; o que cada um mostra: screensaver.ts)
 const POWER = { suspend: ['sleep', true], resume: ['sleep', false], 'lock-screen': ['lock', true], 'unlock-screen': ['lock', false] } as const;
-process.on('message', (m) => { const p = (m as { power?: unknown } | null)?.power; if (typeof p === 'string' && Object.hasOwn(POWER, p)) { const [why, on] = POWER[p as keyof typeof POWER]; if (why === 'lock') setLocked(on); else setSleeping(on); n4?.setSuspended(why, on); d200?.setSuspended(why, on); } });
+process.on('message', (m) => { const p = (m as { power?: unknown } | null)?.power; if (typeof p === 'string' && Object.hasOwn(POWER, p)) { const [why, on] = POWER[p as keyof typeof POWER], changed = why !== 'lock' || isLocked() !== on; if (why === 'lock') setLocked(on); else setSleeping(on); if (changed) host?.power(why === 'lock' ? (on ? 'lock' : 'unlock') : on ? 'suspend' : 'resume'); n4?.setSuspended(why, on); d200?.setSuspended(why, on); } });
 // Rodando dentro do app (Electron): se o app morrer sem avisar, o servidor não fica órfão segurando a porta
 const parent = Number(process.env.DECK_PARENT_PID || 0);
 if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { console.log('app encerrado: servidor saindo'); void closeUsb().finally(() => process.exit(0)); } }, 4000).unref();
