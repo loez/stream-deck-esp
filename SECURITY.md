@@ -12,9 +12,10 @@ Please **do not open a public issue** for security problems. Use GitHub's privat
 - Backups exported from the app leave tokens and passwords out unless you tick the option to include them: the Home Assistant token, the MQTT password, plugin settings and webhook headers whose names look like secrets, and user/password or secret query parameters in URLs. Webhook addresses (path included) and bodies, typed text and commands are **not** filtered; treat backup files as secrets anyway.
 - The safety copies made before a backup import (`backups/` in the data folder) include secrets; only the 5 most recent are kept.
 - **USB cable:** the server only repeats the board's own requests received over the cable; the rest of the API is not reachable from it.
-- **Locked screen:** with the desktop app on macOS or Windows, taps on ESP boards are ignored while the computer is locked (can be turned off under Settings). Linux does not report locking.
+- **Locked screen:** with the desktop app, taps on ESP boards are ignored while the computer is locked (can be turned off under Settings). On Linux this depends on the desktop reporting the lock over D-Bus; with the server alone (`npm start`) locking is not detected.
 - **Pairing is not authenticated:** during the 90 s window the first device that identifies itself as a board gets the token. The page shows which address received it; if it is not your board, revoke access.
 - **Update check:** the app asks GitHub for the project's latest public release (at startup and every 6 hours; can be turned off). No key or user identifier is sent; GitHub sees your IP address. Nothing is installed without a click; only HTTPS assets of this repository whose SHA-256 matches the digest published by the GitHub API are accepted (plus `codesign --verify` on macOS). This protects against corrupted or swapped downloads, not against a compromise of the GitHub repository or account: the packages are not signed with a developer certificate.
+- **Plugin events:** a plugin receives computer events (lock, sleep, focused app, apps opened or closed) only if it declares them; for apps it gets the identifier and name, never window titles. A plugin still runs with your permissions.
 - Do not expose port 8765 to the internet.
 
 ## Local accounts
@@ -24,4 +25,13 @@ The loopback address is shared by every account on a computer, so the server ask
 
 **Not covered:** programs running as your own account; anything that reaches the server *as* your account (port forwarding or SSH tunnels you open, proxies, containers or virtual machines whose traffic is relayed by a process of yours); administrators and root; other servers that plugins open; another account starting its own program on port 8765 before the app does. Board routes and `/api/notify` and `/api/v1` keep their own tokens.
 
+The page does not show that access is open; check the log or `GET /api/status`. To replace the owner key, delete `owner-key` and restart the app (browsers that typed the old one must type the new one).
+
+## Local API, CLI and MCP
+`/api/v1` listens on the same port, only for requests from this computer without an `Origin`, and requires the token in `api-key` (data folder, readable only by the owner). It can list pages, switch page, press configured buttons (never ones that run commands) and adjust the screen.
+
+**The CLI and the MCP server send that token to whatever is listening on `127.0.0.1:<port>`**; they do not verify that it is Stream Deck ESP. If the app is closed or has stopped and another account or program on the computer takes the port, running the CLI or the MCP server hands it the token. On a shared computer, run them only with your app open, and if in doubt delete `api-key` and restart the app. The desktop app window sends the owner key only after its own server has started on the port.
+
 **Contas do computador (resumo em português):** a página, a API local, o WebSocket dos plugins e o pareamento pedido do próprio computador só valem para a conta que roda o servidor; outras precisam da chave do arquivo `owner-key`. Se o sistema não permitir identificar a conta, o acesso local fica como antes (com aviso no log). Não protege contra programas da sua própria conta, túneis ou encaminhamentos que chegam como ela, nem administradores.
+
+**CLI e MCP:** enviam o token de `api-key` a quem estiver atendendo na porta, sem conferir quem é. Se o app estiver fechado e outra conta ou outro programa ocupar a porta, recebe o token. Em computador compartilhado, use-os só com o seu app aberto; na dúvida, apague `api-key` e reinicie o app.

@@ -79,6 +79,16 @@ O screensaver e o "apagar" não precisam de firmware novo; só o apagar automát
 
 Exceção, na placa de 7" (JC1060P470C): com firmware **até o da 1.10.0**, a imagem de tela cheia pelo cabo pode demorar 20 s ou mais, com a tela cinza, sobretudo com fotos. [Grave o firmware](FIRMWARE.md) da 1.11.0 ou posterior.
 
+## Recursos da 1.12.0 por sistema
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| [Atualização pelo app](INSTALAR.md#atualizações) | conferida (servidor de teste) | conferida (servidor de teste) | só testes automáticos |
+| [Acesso local por conta](../SECURITY.md#local-accounts) (como identifica) | `lsof`; segunda conta não testada em máquina real | PowerShell; segunda conta conferida antes das últimas correções | `/proc/net/tcp`; dois usuários só em contêiner |
+| [Eventos para plugins](PROTOCOLO-PLUGIN.md#21-eventos-do-computador-opcionais) | só testes automáticos | não testado em máquina real | só testes automáticos; GNOME Wayland limitado |
+| [Plugin do OBS](../plugins-proprios/obs.deckplugin/README.md) | conferido com OBS real | não testado | não testado |
+
+"Conferida" = pelo autor, em 31/12/2026.
+
 ## Rodar e empacotar
 - Servidor sozinho: `node/iniciar.sh` (macOS/Linux) ou `node\iniciar.cmd` (Windows); ou `cd node && npm ci && npm start`.
 - App (bandeja): `cd app && npm ci && npm run dist` empacota **para o sistema em que roda** (saída em `app/dist/`). Os módulos nativos (`@napi-rs/canvas`) são

@@ -30,6 +30,10 @@ Para testar sem mexer na sua configuração: `DECK_DATA=$(mktemp -d) DECK_PORT=8
 | `plugins.ts`, `plugin-protocol.ts`, `plugin-install.ts` | host de plugins (formato `*.deckplugin`; compatibilidade com plugins do Ulanzi Studio) |
 | `focus.ts`, `apps.ts` | troca de página pelo app em foco, lista de apps instalados |
 | `platform/{mac,win,linux}.ts` | **tudo que é do sistema** (abrir app, atalhos, mídia, app em foco, volume): nunca chame `open`/`osascript`/`xdotool` fora dali |
+| `access.ts` | de qual conta vem a conexão local; chave do dono |
+| `apiv1.ts`, `api-client.ts`, `cli.ts`, `mcp.ts` | API local com token, linha de comando e servidor MCP ([docs/API.md](../docs/API.md)) |
+| `plugin-events.ts` | eventos do computador para plugins |
+| `update.ts` | repassa à página o estado da atualização (quem verifica e instala é o app) |
 | `i18n.ts`, `locales/en.ts` | idiomas (o texto em português é a chave) |
 | `n4/` | MiraBox N4 Pro: protocolo, driver USB (`node-hid`), ciclo de vida, comportamento, desenho e aparelho virtual |
 | `background.ts`, `gif-worker.ts`, `card.ts` | fundo (imagem, GIF, vídeo): arquivos e limites, decodificação fora da linha principal, transparência sobre o fundo; a tela é `web/bg.js` |

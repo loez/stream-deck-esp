@@ -207,7 +207,7 @@ Cada botão pode ter **cor** e **tamanho** de título próprios (Pequeno, Normal
 - **D200H:** deixou a tecla ou a janela larga **vazia quando recebia uma imagem com nome repetido**; o servidor dá um nome novo a cada envio (visto no aparelho). Não reaproveite nomes.
 - **D200:** a imagem precisa ter o tamanho exato (menor vira um quadrado de cor sólida, relato da comunidade, **não medido**).
 
-## O que foi e o que não foi conferido em aparelho (estado na 1.11.1)
+## O que foi e o que não foi conferido em aparelho (estado na 1.12.0)
 - **ES3C28P:** tela, toque e Wi-Fi conferidos em versões anteriores; as correções da 1.7.1 em diante compilam, mas **não foram testadas** nela.
 - **JC1060P470C:** testada; bateria não identificada (o monitor de bateria da placa não funciona).
 - **N4 Pro:** testado só no macOS.
@@ -219,6 +219,7 @@ Cada botão pode ter **cor** e **tamanho** de título próprios (Pequeno, Normal
 - **Screensaver ao bloquear** (1.11.0), conferido pelo autor em 30/12/2026, no macOS, com o bloqueio real do sistema, na JC1060P470C, no N4 Pro e no D200H. Na JC1060P470C ele precisa da correção de firmware abaixo. Suspensão, "apagar depois de", uso de muitas horas, a ES3C28P, Windows e Linux **não foram conferidos** em aparelho.
 - **Correção de firmware** (1.11.0): as placas ESP podiam abandonar pelo cabo USB uma imagem grande (na JC1060P470C o screensaver ficava em uma tela cinza por cerca de 20 s ou mais). Com o firmware corrigido, uma foto de tela cheia chegou em menos de 1 s. Conferido na JC1060P470C; na ES3C28P só compila.
 - **Correções da 1.11.1** (de um colaborador, testadas por ele num D200 no Linux): o relógio do aparelho não cobre mais a janela larga ao tocar nela, e os comandos de mídia no Linux vão para o player que está tocando. No D200H e nos demais sistemas, só testes automáticos.
+- **1.12.0**, conferida pelo autor em 31/12/2026, no macOS: o roteiro de teste da versão na JC1060P470C, no N4 Pro e no D200H, com o OBS real (inclui o GIF animado no D200H); a atualização pelo app no Mac e no Windows, com um servidor de releases de teste; a proteção de acesso no Windows com uma segunda conta, antes das últimas correções. **Não conferidos:** eventos para plugins com bloqueio e suspensão reais (e no Windows), Linux de mesa, ES3C28P, atualização a partir de uma Release de verdade e as correções feitas depois da auditoria (no Windows e em placa, inclusive a troca de coleção de cenas no OBS).
 - **Plugins:** o Projetor JMGO (num projetor real) e o Tocador Remoto (com uma conta Spotify Premium real) foram conferidos pelo autor em 30/12/2026, no macOS. A Casa Inteligente **não foi testada** com conta nem aparelhos reais: passa só nos testes automáticos.
 - **Ainda sem conferir:** nível e carga da bateria no monitor (o computador usado não tem bateria, então só aparece `--`), ícones de plugin animados, a ES3C28P, Windows e Linux (no Linux, só o teste do colaborador acima, antes dos ajustes finais).
 

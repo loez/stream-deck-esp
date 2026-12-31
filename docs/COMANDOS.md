@@ -94,3 +94,21 @@ Em "Várias ações" com o modo **Alternar**, cada passo pode ter seu **título*
 | Cronômetro com ação "ao segurar" mantém a ação; para zerar, pause e toque de novo em até 2 s | Não mudar o que a pessoa configurou |
 | "Alternar" mostra o passo que o **próximo toque** vai executar e guarda o estado só enquanto o app está aberto | A tecla diz o que vai acontecer; o app não lê o estado do aparelho controlado |
 | Colar substitui o destino por inteiro, com confirmação; o que o destino não suporta é retirado com aviso | Evitar um botão misturado ou algo descartado em silêncio |
+
+### Decisões da versão 1.12.0
+
+| Decisão | Motivo |
+|---|---|
+| A atualização só instala com o clique; a verificação automática pode ser desligada | Trocar o programa sem a pessoa pedir seria tirar o controle dela |
+| Só vale o pacote do próprio repositório, por HTTPS, com o SHA-256 publicado pelo GitHub (e a assinatura no Mac) | Protege de download corrompido ou trocado. Não protege de um repositório ou conta comprometidos: os pacotes não têm certificado de desenvolvedor |
+| A troca é feita com o app fechado, guardando a versão atual; fora do padrão (sem escrita, código-fonte, pasta com outros arquivos) só avisa | Uma atualização que falha não pode deixar a pessoa sem o app nem apagar arquivos dela |
+| A página, a API local, o WebSocket dos plugins e o pareamento pedido deste computador só valem para a conta que roda o app | O endereço local é compartilhado por todas as contas do computador |
+| Se o sistema não deixa identificar a conta, o acesso fica como antes, com aviso no log | Trancar o dono fora da própria página seria pior |
+| A API, a CLI e o MCP têm token próprio e não editam botões, não rodam botões de comando e não leem segredos | Um script ou assistente não deve ganhar o poder de executar o que quiser |
+| Plugins só recebem eventos que declaram; do app vai o identificador e o nome, nunca o título da janela | Coletar o mínimo; sem interessado, nada é consultado |
+| O plugin do OBS usa o protocolo oficial (obs-websocket 5); a senha fica na configuração local, fora do backup | Não depender de plugin de fabricante nem espalhar a senha |
+| GIF no D200H com poucos quadros, poucas teclas e parada no toque, bloqueio e repouso | Cada quadro é um envio pelo mesmo cabo que leva as teclas |
+| Cor ou tamanho de título na ESP vão desenhados na imagem pelo servidor | Vale sem gravar firmware novo |
+| "Alternar" entre sequências roda em segundo plano, recusa novo toque até terminar e volta o estado se falhar | A placa não espera a resposta por muito tempo, e a tecla não deve mostrar o que não aconteceu |
+| Apagar a ESP por inatividade vem desligado ("nunca") e é feito pelo servidor | Quem atualiza não vê mudança; não exige firmware |
+| Porta ocupada: o app avisa e não muda de porta sozinho | A placa e os endereços salvos esperam a 8765; o caso conhecido é outro programa (plugin de OBS de fabricante) que a pessoa pode fechar ou reconfigurar |

@@ -79,6 +79,16 @@ Neither the screensaver nor "turn off" needs new firmware; only the automatic tu
 
 One exception, on the 7" board (JC1060P470C): with firmware **up to the 1.10.0 one**, the full-screen image over the cable can take 20 s or more, showing a grey screen, especially with photos. [Flash the firmware](FIRMWARE.md) of 1.11.0 or later.
 
+## 1.12.0 features per system
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| [In-app update](INSTALL.md#updates) | checked (test server) | checked (test server) | automated tests only |
+| [Local access per account](../../SECURITY.md#local-accounts) (how it identifies) | `lsof`; second account not tested on a real machine | PowerShell; second account checked before the last fixes | `/proc/net/tcp`; two users in a container only |
+| [Events for plugins](PLUGIN-PROTOCOL.md) | automated tests only | not tested on a real machine | automated tests only; GNOME Wayland is limited |
+| [OBS plugin](../../plugins-proprios/obs.deckplugin/README.en.md) | checked with a real OBS | not tested | not tested |
+
+"Checked" = by the author, on 31 December 2026.
+
 ## Running and packaging
 - Server alone: `node/iniciar.sh` (macOS/Linux) or `node\iniciar.cmd` (Windows); or `cd node && npm ci && npm start`.
 - App (tray): `cd app && npm ci && npm run dist` packages **for the system it runs on** (output in `app/dist/`). Native modules (`@napi-rs/canvas`) belong to the system that ran `npm ci`, so each system's package is built on it (CI does this: `.github/workflows/ci.yml`).

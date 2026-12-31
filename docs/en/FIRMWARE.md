@@ -2,7 +2,7 @@
 
 *[Português](../FIRMWARE.md)*
 
-Every Release includes the **ES3C28P** firmware and, from the version after 1.11.1, the **JC1060P470C** (7") one, built by GitHub CI (reproducible: the same code as the tag):
+Every Release includes the **ES3C28P** firmware and, from 1.12.0 on, the **JC1060P470C** (7") one, built by GitHub CI (reproducible: the same code as the tag):
 
 | File | Purpose |
 |---|---|

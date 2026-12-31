@@ -5,6 +5,8 @@ To automate the deck from scripts or from an assistant with MCP support. Everyth
 ## Token
 On start the app creates the `api-key` file in the data folder, readable only by your user. The CLI and the MCP server read it by themselves (installed app, or the repository `data/`). Use `DECK_DATA` for another folder; `DECK_TOKEN` passes the token directly and `DECK_PORT` changes the port (8765). To rotate the token, delete the file and restart the app.
 
+> The CLI and the MCP server send the token to whatever is listening on the port (`127.0.0.1:8765`), without checking who it is. Use them with the app open; see [SECURITY.md](../../SECURITY.md#local-api-cli-and-mcp).
+
 ## What you can do
 Query devices and pages, show a page, press an already configured button, and turn the screen on/off or change its brightness.
 
@@ -40,3 +42,5 @@ claude mcp add stream-deck -- node /path/to/repository/node/src/mcp.ts
 | `POST page` | `{"device":"esp","page":"Principal"}` (name or number) |
 | `POST press` | `{"page":1,"slot":0,"hold":false}` (no `page` = current one) |
 | `POST display` | `{"op":"set","value":40}` |
+
+Errors: `401` missing or wrong token · `403` request from elsewhere, from a browser, or a button that runs a command · `404` unknown device, page or button · `423` computer locked. ESP brightness goes from 10 to 100, in steps of 10.

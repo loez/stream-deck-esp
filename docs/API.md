@@ -5,6 +5,8 @@ Para automatizar o deck a partir de scripts ou de um assistente com suporte a MC
 ## Token
 Ao iniciar, o app cria o arquivo `api-key` na pasta de dados, legível só pelo seu usuário. A CLI e o servidor MCP o leem sozinhos (app instalado, ou `data/` do repositório). Para outra pasta use `DECK_DATA`; `DECK_TOKEN` passa o token direto e `DECK_PORT` muda a porta (8765). Para trocar o token, apague o arquivo e reinicie o app.
 
+> A CLI e o servidor MCP mandam o token a quem estiver atendendo na porta (`127.0.0.1:8765`), sem conferir quem é. Use-os com o app aberto; veja [SECURITY.md](../SECURITY.md#local-api-cli-and-mcp).
+
 ## O que dá para fazer
 Consultar aparelhos e páginas, mostrar uma página, tocar um botão já configurado e ligar, apagar ou ajustar o brilho da tela.
 
@@ -40,3 +42,5 @@ claude mcp add stream-deck -- node /caminho/do/repositorio/node/src/mcp.ts
 | `POST page` | `{"device":"esp","page":"Principal"}` (nome ou número) |
 | `POST press` | `{"page":1,"slot":0,"hold":false}` (`page` omitida = a atual) |
 | `POST display` | `{"op":"set","value":40}` |
+
+Erros: `401` token ausente ou errado · `403` pedido de fora, de navegador ou botão que executa comando · `404` aparelho, página ou botão inexistente · `423` computador bloqueado. O brilho da ESP vai de 10 a 100, em passos de 10.

@@ -36,9 +36,14 @@ O app avisa quando sai uma versão nova e atualiza **com um clique** (no menu do
 - **O que é conferido:** só vale o pacote do próprio repositório, por HTTPS, com o mesmo SHA-256 que o GitHub publica para o arquivo (sem isso o app não instala). No Mac, a assinatura do app baixado também é conferida.
 - **Como troca:** o pacote é preparado numa pasta temporária ao lado do app; o app fecha, a versão atual é guardada, a nova vai para o lugar e o app abre de novo. Se algo falhar, a versão anterior volta. Botões, perfis e ajustes ficam na pasta de dados e não são tocados.
 - **Quando só avisa** (e abre a página da versão): sem permissão de escrita na pasta do app, app rodando pelo código-fonte, pasta com arquivos que não são do app (no Windows e no Linux, deixe o app numa pasta só dele), app aberto direto do `.dmg`, ou Linux com o `chrome-sandbox` ajustado como root.
-- **macOS:** como os pacotes têm assinatura ad hoc, o sistema pode pedir de novo as permissões (Acessibilidade, Automação) depois de atualizar.
+- **macOS:** como os pacotes não têm assinatura de desenvolvedor da Apple, o sistema pode pedir de novo as permissões (Acessibilidade, Automação) depois de atualizar.
 
-A atualização com um clique existe a partir da versão que a introduziu: para chegar nela, baixe uma vez pela página de Releases.
+A atualização com um clique existe a partir da **1.12.0**: quem está na 1.11.1 ou anterior **baixa esta versão à mão** uma vez, pela página de Releases, e substitui o app (botões e ajustes ficam na pasta de dados). No Mac, depois disso o sistema pode pedir as permissões de novo.
+
+Conferido pelo autor em 31/12/2026, no macOS e no Windows, com um servidor de releases de teste. **Ainda não testado:** com uma Release de verdade do GitHub e no Linux de mesa.
+
+## Outras contas do mesmo computador
+A página de configuração só abre para a conta do sistema que roda o app. De outra conta, o navegador mostra um campo para a chave: é o conteúdo do arquivo `owner-key`, na pasta de dados (menu do ícone > **Mostrar a pasta de dados**, na conta dona). Detalhes e limites: [SECURITY.md](../SECURITY.md#local-accounts).
 
 ## Outro programa na mesma porta
 O app usa a porta **8765**. Se outro programa também a usar, `localhost:8765` no navegador pode abrir esse programa em vez do app (aparece, por exemplo, "Upgrade Required"). O app avisa e deixa um item no menu do ícone. Use `http://127.0.0.1:8765` ou mude a porta do outro programa. Caso comum: o servidor WebSocket do **OBS** (Ferramentas > Configurações do servidor WebSocket), cuja porta padrão é 4455, ou um plugin do OBS de outro fabricante (os da MiraBox e da Ulanzi, instalados pelos programas deles); para o nosso plugin do OBS eles não são necessários. Se o outro programa abrir antes, o app não consegue iniciar: ele avisa e oferece **Tentar de novo** depois que a porta for liberada.
@@ -72,7 +77,7 @@ git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
 O app fica em `app/dist/`.
 
 ## Gerar os pacotes
-- **Publicar (todas as plataformas):** `git tag v1.0.0 && git push origin v1.0.0` — o workflow `release` compila nos 4 runners, roda `typecheck` e `test:ci` (menos no Mac Intel), confere que o firmware das duas placas compila, cria a Release e anexa o firmware da placa. Se algo falhar, nada é publicado.
+- **Publicar:** `git tag v1.0.0 && git push origin v1.0.0`. O workflow `release` gera os pacotes de Windows e Linux (com `typecheck` e `test:ci`), confere que o firmware das duas placas compila, cria a Release e depois anexa o firmware e o pacote do Mac Intel. O do Mac Apple Silicon é gerado num Mac com `tools/mac-local.sh v1.0.0`. Se os pacotes ou o firmware falharem, nada é publicado.
   Teste sem publicar: Actions > release > Run workflow (os pacotes ficam como artefatos por 14 dias).
 - **Só no seu Mac:** `cd app && npm run release` (gera `dist/Stream-Deck-ESP-<versão>-mac-arm64.zip`).
 

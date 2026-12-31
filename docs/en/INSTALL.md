@@ -36,9 +36,14 @@ The app tells you when a new version is out and updates **with one click** (tray
 - **What is verified:** only the package from this repository, over HTTPS, matching the SHA-256 GitHub publishes for the file (without it the app will not install). On macOS the signature of the downloaded app is verified too.
 - **How it switches:** the package is prepared in a temporary folder next to the app; the app closes, the current version is kept aside, the new one is moved into place and the app opens again. If anything fails, the previous version is put back. Buttons, profiles and settings live in the data folder and are not touched.
 - **When it only notifies** (and opens the release page): no write permission to the app folder, running from source, a folder holding files that are not the app's (on Windows and Linux, keep the app in its own folder), app opened straight from the `.dmg`, or Linux with `chrome-sandbox` set up as root.
-- **macOS:** the packages are ad hoc signed, so the system may ask for permissions (Accessibility, Automation) again after updating.
+- **macOS:** the packages carry no Apple developer signature, so the system may ask for permissions (Accessibility, Automation) again after updating.
 
-One-click update exists from the version that introduced it onwards: to get there, download once from the Releases page.
+One-click update exists from **1.12.0** on: if you are on 1.11.1 or older, **download this version by hand** once from the Releases page and replace the app (buttons and settings stay in the data folder). On macOS the system may then ask for the permissions again.
+
+Checked by the author on 31 December 2026, on macOS and Windows, against a test release server. **Not tested yet:** with a real GitHub Release and on a Linux desktop.
+
+## Other accounts on the same computer
+The configuration page only opens for the operating-system account that runs the app. From another account the browser shows a field for the key: the contents of the `owner-key` file in the data folder (tray menu > **Show the data folder**, on the owner account). Details and limits: [SECURITY.md](../../SECURITY.md#local-accounts).
 
 ## Another program on the same port
 The app uses port **8765**. If another program uses it too, `localhost:8765` in a browser may open that program instead of the app (you see, for instance, "Upgrade Required"). The app warns you and keeps an item in the tray menu. Use `http://127.0.0.1:8765` or change the other program's port. Common case: the **OBS** WebSocket server (Tools > WebSocket Server Settings), whose default port is 4455, or an OBS plugin from another vendor (the MiraBox and Ulanzi ones, installed by their software); our OBS plugin does not need them. If the other program starts first, the app cannot start: it says so and offers **Try again** once the port is free.
@@ -72,7 +77,7 @@ git clone https://github.com/loez/stream-deck-esp && cd stream-deck-esp
 The app ends up in `app/dist/`.
 
 ## Building the packages
-- **Publish (all platforms):** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds on 4 runners, runs `typecheck` and `test:ci` (except on the Intel Mac), checks that the firmware of both boards builds, creates the Release and attaches the board firmware. If anything fails, nothing is published.
+- **Publish:** `git tag v1.0.0 && git push origin v1.0.0`. The `release` workflow builds the Windows and Linux packages (with `typecheck` and `test:ci`), checks that the firmware of both boards compiles, creates the Release and then attaches the firmware and the Intel Mac package. The Apple Silicon package is built on a Mac with `tools/mac-local.sh v1.0.0`. If the packages or the firmware fail, nothing is published.
   To test without publishing: Actions > release > Run workflow (packages are kept as artifacts for 14 days).
 - **Only on your Mac:** `cd app && npm run release` (produces `dist/Stream-Deck-ESP-<version>-mac-arm64.zip`).
 

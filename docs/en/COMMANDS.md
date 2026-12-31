@@ -94,3 +94,21 @@ In "Multiple actions" with the **Toggle** mode, each step can have its own **tit
 | A stopwatch with an "on hold" action keeps the action; to reset, pause and tap again within 2 s | Do not change what the person configured |
 | "Toggle" shows the step the **next tap** will run, and keeps the state only while the app is open | The key says what will happen; the app does not read the controlled device |
 | Pasting replaces the target entirely, after confirmation; what the target does not support is removed with a warning | Avoid a mixed button or something silently dropped |
+
+### 1.12.0 decisions
+
+| Decision | Reason |
+|---|---|
+| Updates install only on a click; the automatic check can be turned off | Replacing the program unasked would take control away from the person |
+| Only this repository's package is accepted, over HTTPS, with the SHA-256 GitHub publishes (and the signature on the Mac) | Protects against a corrupted or swapped download. Not against a compromised repository or account: packages have no developer certificate |
+| The swap happens with the app closed, keeping the current version; in non-standard setups (no write access, source code, folder with other files) it only notifies | A failed update must not leave the person without the app or delete their files |
+| The page, local API, plugin WebSocket and pairing from this computer are only for the account running the app | The local address is shared by every account on the computer |
+| If the system cannot identify the account, access stays as before, with a log warning | Locking the owner out of their own page would be worse |
+| API, CLI and MCP have their own token and do not edit buttons, run command buttons or read secrets | A script or assistant should not gain the power to run anything |
+| Plugins only get events they declare; from an app only its identifier and name, never the window title | Collect the minimum; with no one interested, nothing is queried |
+| The OBS plugin uses the official protocol (obs-websocket 5); the password stays in local settings, out of backups | No dependency on a vendor plugin, and the password is not spread around |
+| GIFs on the D200H use few frames and keys and stop on touch, lock and sleep | Every frame is an upload over the same cable that carries the key presses |
+| Title color or size on the ESP is drawn into the image by the server | Works without new firmware |
+| "Toggle" between sequences runs in the background, refuses a new tap until done and reverts the state on failure | The board does not wait long for a reply, and the key must not show what did not happen |
+| Turning the ESP off when idle is disabled by default ("never") and done by the server | Updating changes nothing; no firmware needed |
+| Port in use: the app warns and does not switch ports by itself | The board and saved addresses expect 8765; the known case is another program (a vendor's OBS plugin) the person can close or reconfigure |

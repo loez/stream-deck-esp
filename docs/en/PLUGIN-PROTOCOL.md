@@ -82,6 +82,8 @@ Where it cannot be done:
 - `lock`, `unlock`, `suspend` and `resume` come from the **desktop app**: with the standalone server (`npm start`) they do not exist. On Linux, locking depends on D-Bus (see [PLATFORMS.md](PLATFORMS.md)).
 - `frontApp` uses the same detection as per-app page switching. On Linux with Wayland it needs `kdotool`, `hyprctl` or `swaymsg`; on **GNOME Wayland it does not work** for native Wayland apps (at most XWayland apps show up, and there is no notice when focus leaves them for a native app). `appLaunch`/`appExit` work in any Linux environment.
 
+**Test status:** events pass the automated tests (simulated readings for each system and the real server). They have **not been checked** with a real lock and sleep, nor on a Windows machine or a Linux desktop.
+
 ## 3. Configuration screen SDK (`/deck-ui.js`)
 The app serves this script; the plugin's page only includes it. It receives `port`, `address`, `id`, `plugin`, `action`, `key`, `language` in the URL (on devices with knobs, also `controller` and `device`; on the object: `ui.controller`).
 ```html

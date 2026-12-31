@@ -25,7 +25,13 @@ Toque num botão da telinha e o computador abre um app, manda um atalho, muda o 
 - **Modo autônomo:** com o computador desligado, a placa vira relógio/clima de mesa e ainda executa botões de webhook / Home Assistant / MQTT sozinha.
 - **Conexão por cabo USB** (HTTP pela porta serial) como alternativa ao Wi-Fi.
 - **Screensaver ao bloquear o computador:** fotos, relógio e o aviso "Bloqueado", ou a tela apagada, escolhido por aparelho; bloqueado, nada é executado ([detalhes](docs/PLATAFORMAS.md#com-o-computador-bloqueado-apagar-ou-screensaver)).
-- **Plugins feitos por nós**, instalados pelo endereço do GitHub: bateria da placa, Tocador Remoto (para Spotify), Casa Inteligente (Tuya, ainda não testado) e Projetor JMGO; há também um espaço para os da comunidade ([lista](docs/PLUGINS.md)).
+- **Atualização pelo app:** avisa quando sai versão nova e atualiza com um clique, em macOS, Windows e Linux; nada é instalado sem o clique ([detalhes](docs/INSTALAR.md#atualizações)).
+- **Acesso local só da sua conta:** outras contas do mesmo computador não abrem a página nem a API local sem a chave ([o que cobre e o que não cobre](SECURITY.md#local-accounts)).
+- **API local, linha de comando e MCP:** consultar, trocar de página, tocar um botão já configurado e ajustar a tela, por script ou assistente; não edita botões nem roda botões de comando ([detalhes](docs/API.md)).
+- **OBS Studio:** cenas, gravação, transmissão, áudio e câmera virtual por um [plugin nosso](plugins-proprios/obs.deckplugin/README.md).
+- **Eventos do computador para plugins** (opcionais): bloqueio, suspensão, app em foco e apps abertos ou fechados ([para quem cria](docs/PROTOCOLO-PLUGIN.md#21-eventos-do-computador-opcionais)).
+- **Ajustes por botão e por placa:** cor e tamanho do título, "Alternar" entre sequências de passos e apagar a tela da placa ESP depois de um tempo sem toque.
+- **Plugins feitos por nós**, instalados pelo endereço do GitHub: bateria da placa, OBS Studio, Tocador Remoto (para Spotify), Casa Inteligente (Tuya, ainda não testado) e Projetor JMGO; há também um espaço para os da comunidade ([lista](docs/PLUGINS.md)).
 - **Plugins** (formato próprio `*.deckplugin`; plugins do Ulanzi Studio podem ser importados por compatibilidade), backup/restauração de toda a configuração, interface em português e inglês.
 
 ## MiraBox N4 Pro (experimental)
@@ -43,6 +49,7 @@ O mesmo app também controla o **Ulanzi D200H** (e, em princípio, o D200) pelo 
 - **13 teclas e uma janela larga**, todas com imagem, ação ao tocar e ação ao segurar.
 - Páginas, pastas, widgets, perfis por app e backup, como nos outros aparelhos. Botões de plugin são aceitos; ações que só funcionam em knob ficam escondidas, porque o aparelho não tem knobs.
 - Brilho e repouso ajustados na página de configuração; tela apagada quando o computador dorme ou é bloqueado (ou screensaver no bloqueio, também nas placas ESP).
+- GIF animado, com limites: até 4 teclas ao mesmo tempo, cerca de 4 quadros por segundo ([detalhes](docs/D200.md)).
 
 **Testado até aqui:** no **macOS**, teclas, imagens, barra fixa, carrossel e uso básico num único D200H (firmware 5.3.6), com o app empacotado abrindo e conectando; no **Linux (Manjaro / KDE Plasma Wayland)**, testado por um colaborador num **D200**: regra udev, app empacotado (incluindo início automático minimizado), 13 teclas, janela larga (458×196), barra fixa (linha inteira e só as 3 teclas), carrossel, monitor de recursos (CPU, GPU, RAM, disco e rede), plugins nativos (inclusive imagem larga mantendo proporção). Disco, rede e a proporção dos ícones saíram na v1.8.0. Também testados: atalhos/app em foco no Wayland (`ydotool` e `kdotool`), temas de ícones e bloqueio de tela via D-Bus. **Ainda não testado no aparelho:** suspensão do computador, uso prolongado, Windows, bateria no monitor de recursos (testado em desktop) e outros ambientes Linux além de KDE Plasma Wayland. Vem nos pacotes das [Releases](https://github.com/loez/stream-deck-esp/releases) a partir da v1.6.0. Com o nosso app fechado, o aparelho volta à tela dele. Como usar e referências: [docs/D200.md](docs/D200.md).
 
@@ -55,14 +62,14 @@ A placa acha o app por mDNS (`_streamdeck._tcp`), baixa as imagens dos botões e
 
 ## Hardware suportado
 - **LCDWiki ES3C28P** (Fikra "Preta"): ESP32-S3, tela 2,8" 320×240 ILI9341 + toque FT6336G, 16 MB de flash, 8 MB de PSRAM — a placa de referência, testada. Grade padrão 4×2.
-- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — a "placa grande": grade de até 8×6 (48 botões). Imagem, toque, Wi-Fi, pareamento, cabo USB e a tela grande: testada ([notas e armadilhas](docs/hardware/JC1060P470.md)). A Release **não** traz binário dela: compile com `pio run -e jc1060p470 -t upload` (cuidado: grava bootloader e tabela de partições; faça antes o backup da flash). Só uma placa fica conectada por vez; cada tamanho de tela usa o seu [perfil](docs/PERFIS.md).
+- **Guition JC1060P470C**: ESP32-P4 (módulo JC-ESP32P4-M3), tela 7" 1024×600 MIPI-DSI (JD9165) + toque GT911, 16 MB de flash, 32 MB de PSRAM, Wi-Fi pelo ESP32-C6 da placa — a "placa grande": grade de até 8×6 (48 botões). Imagem, toque, Wi-Fi, pareamento, cabo USB e a tela grande: testada ([notas e armadilhas](docs/hardware/JC1060P470.md)). A partir da v1.12.0 a Release traz o firmware dela ([como gravar](docs/FIRMWARE.md)); também dá para compilar com `pio run -e jc1060p470 -t upload`. Cuidado nos dois casos: grava bootloader e tabela de partições; faça antes o backup da flash e **não grave** se a placa tiver um lançador ou outro sistema de várias aplicações. Só uma placa fica conectada por vez; cada tamanho de tela usa o seu [perfil](docs/PERFIS.md).
 - **MiraBox N4 Pro** (experimental, opcional): deck USB comercial com 10 teclas, faixa touch e 4 knobs, usado direto pelo servidor, sem o programa oficial. Testado só no macOS ([detalhes e referências](docs/N4PRO.md)). Sem vínculo com a MiraBox.
 - **Ulanzi D200H / D200** (experimental, opcional): deck USB comercial com 13 teclas e uma janela larga, usado direto pelo servidor. D200H testado no macOS; D200 testado no Linux (Manjaro / KDE Plasma Wayland) por um colaborador ([detalhes e referências](docs/D200.md)). Sem vínculo com a Ulanzi.
 - **Outras placas:** o firmware é portável (um `src/board_<nome>.cpp` por placa). Precisa de ESP32-S3 ou ESP32-P4 com PSRAM e tela de toque. Veja [docs/ADAPTAR-PLACA.md](docs/ADAPTAR-PLACA.md).
 
 ## Começando
 1. **App:** baixe o pacote do seu sistema na página de Releases (macOS `.dmg`, Windows `.zip`, Linux `.tar.gz`; para o app sem assinatura veja [docs/INSTALAR.md](docs/INSTALAR.md)). Ou rode do código: `cd node && npm ci && npm start` e abra <http://localhost:8765>.
-2. **Firmware:** na ES3C28P, grave o binário pronto da Release com o `esptool` ([docs/FIRMWARE.md](docs/FIRMWARE.md)) ou compile você mesmo: `pip install platformio` e, com a placa ligada por USB, `pio run -t upload`. Na JC1060P470C use `pio run -e jc1060p470 -t upload`. (Faça antes o backup do firmware de fábrica: [ES3C28P](docs/hardware/ES3C28P.md), [JC1060P470C](docs/hardware/JC1060P470.md).)
+2. **Firmware:** grave o binário pronto da Release da sua placa com o `esptool` ([docs/FIRMWARE.md](docs/FIRMWARE.md)) ou compile você mesmo: `pip install platformio` e, com a placa ligada por USB, `pio run -t upload` (ES3C28P) ou `pio run -e jc1060p470 -t upload` (JC1060P470C). (Faça antes o backup do firmware de fábrica: [ES3C28P](docs/hardware/ES3C28P.md), [JC1060P470C](docs/hardware/JC1060P470.md).)
 3. **Wi-Fi:** no primeiro boot a placa abre o próprio portal Wi-Fi para escolher a rede. Enquanto não conecta ao app, ela mostra o logo do projeto e "Procurando o computador…".
 4. **Parear:** no app, clique em **Parear placa** e a placa recebe a chave de acesso. Pronto: configure os botões na página.
 

@@ -82,6 +82,8 @@ Onde não há como:
 - `lock`, `unlock`, `suspend` e `resume` vêm do **app de desktop**: com o servidor avulso (`npm start`) eles não existem. No Linux, o bloqueio depende do D-Bus (ver [PLATAFORMAS.md](PLATAFORMAS.md)).
 - `frontApp` usa a mesma detecção da troca de página por app. No Linux com Wayland ela precisa de `kdotool`, `hyprctl` ou `swaymsg`; no **GNOME Wayland não funciona** para apps Wayland nativos (no máximo aparecem os apps XWayland, e não há aviso quando o foco sai deles para um app nativo). `appLaunch`/`appExit` funcionam em qualquer ambiente Linux.
 
+**Situação dos testes:** os eventos passam nos testes automáticos (leituras simuladas de cada sistema e o servidor real). Ainda **não foram conferidos** com bloqueio e suspensão reais nem numa máquina Windows ou num Linux de mesa.
+
 ## 3. SDK da tela de configuração (`/deck-ui.js`)
 O app serve este script; a página do plugin só inclui. Ela recebe na URL `port`, `address`, `id`, `plugin`, `action`, `key`, `language` (em aparelhos com knobs, também `controller` e `device`; no objeto: `ui.controller`).
 ```html

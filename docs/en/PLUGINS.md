@@ -14,13 +14,14 @@ Plugins for Stream Deck ESP. [Português](../PLUGINS.md) · Want to build one? S
 | [Remote Player](../../plugins-proprios/tocador-remoto.deckplugin/README.en.md) | Controls the player and shows what is playing, for Spotify (not a Spotify product) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/tocador-remoto.deckplugin` | Real Spotify Premium account, macOS; plus automated tests | Yes: Spotify Premium and your own Client ID |
 | [Smart Home (Tuya)](SMART-HOME-PLUGIN.md) | Smart Life / Tuya Smart air conditioners, plugs and IR TVs (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/casa-inteligente-tuya.deckplugin` | **Not tested** with a real account or devices; automated tests with a fake server only | Yes: your own Tuya Cloud project |
 | [JMGO Projector (Android TV)](JMGO-PROJECTOR-PLUGIN.md) | Power, volume and mute over the local network (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/projetor-jmgo.deckplugin` | Real JMGO projector, macOS; plus automated tests | No (on-screen pairing code) |
-| [OBS Studio](../../plugins-proprios/obs.deckplugin/README.en.md) | Scenes, recording, streaming, audio and virtual camera over the OBS WebSocket (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/obs.deckplugin` | Automated tests only (fake OBS); **not tested with a real OBS** | No (OBS WebSocket server password) |
+| [OBS Studio](../../plugins-proprios/obs.deckplugin/README.en.md) | Scenes, recording, streaming, audio and virtual camera over the OBS WebSocket (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/obs.deckplugin` | Real OBS, macOS (31 December 2026), on the JC1060P470C, the N4 Pro and the D200H; plus automated tests. Windows and Linux: not tested | No (OBS WebSocket server password) |
 
 ## Before using ours
 - **Your keys are yours and stay on your computer.** No plugin ships a key, token or account of ours: you create your own app or project in the service. What is saved is left out of the app backup. **Disconnect** or delete the plugin to drop the access; also remove it on the service website.
 - **None is official** or reviewed by the brands named. Services change rules and limits without notice, and a plugin may stop working.
 - **Spotify:** needs Premium and your own Client ID (not the client secret). A "Personal" app covers you and up to five people, for personal use. The login expires after **180 days** (refreshing the token does not extend it); then you sign in again ([Spotify documentation](https://developer.spotify.com/documentation/web-api/concepts/refresh-tokens), read on 30 December 2026).
 - **Tuya:** the free plan has a call quota and forbids commercial use; once the quota is used up, the buttons stop until it returns ([details](SMART-HOME-PLUGIN.md)).
+- **OBS Studio:** other vendors' OBS plugins are not needed; keep the OBS WebSocket server on a port other than the app's (8765). Its default is 4455.
 - **JMGO projector:** uses the Android TV remote protocol, which has no official specification for third-party programs.
 
 ## From the community

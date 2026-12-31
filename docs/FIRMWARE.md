@@ -2,7 +2,7 @@
 
 *[English](en/FIRMWARE.md)*
 
-Cada Release traz o firmware da **ES3C28P** e, a partir da versão seguinte à 1.11.1, o da **JC1060P470C** (7"), compilado pelo CI do GitHub (reproduzível: o mesmo código da tag):
+Cada Release traz o firmware da **ES3C28P** e, a partir da 1.12.0, o da **JC1060P470C** (7"), compilado pelo CI do GitHub (reproduzível: o mesmo código da tag):
 
 | Arquivo | Para quê |
 |---|---|
