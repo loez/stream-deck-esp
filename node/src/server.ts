@@ -58,7 +58,7 @@ import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAc
 import { stateKey, stateRefresh } from './state.ts';
 import { exportBackup, parseBackup, stripCommands, saveSafetyCopy } from './backup.ts';
 import { recoveries, removeUpload } from './safe-file.ts';
-import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedSince } from './lock.ts';
+import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedSince, unlockedSince } from './lock.ts';
 import { getSaver, setSaver, addSaverImage, saverImagePath, saverFrame, composeSaver, cut, saverPreview, exportSaver, importSaver, modesFor, SAVER_MAX_IMAGES } from './screensaver.ts';
 import type { SaverKind, Rect } from './screensaver.ts';
 import { commandsAllowed, allowCommands } from './command.ts';
@@ -92,20 +92,28 @@ export function batteryInfo(mv: number): { mv: number; volts: number; percent: n
 }
 // Tela da placa: brilho (10..100%, passos de 10) e apagar (a placa acorda no toque e avisa com woke=1). O brilho persiste em display.json.
 const DISPLAY_FILE = path.join(DATA, 'display.json');
-const display = { pct: 100, off: false };
+const display = { pct: 100, off: false, sleepMin: 0 };   // sleepMin: apagar a tela da placa depois de N minutos sem toque (0 = nunca)
+const SLEEP_MAX = 240;
+let touchedAt = Date.now();   // último toque/arrasto/deslize na placa (ou pedido para acender): conta o apagar por inatividade
+const touched = (): void => { touchedAt = Date.now(); };
+/** Passou o tempo sem toque? Não vale para a tela de bloqueio (ela tem o próprio "apagar depois de"). Não é gravado: acende no toque. */
+const idleOff = (): boolean => display.sleepMin > 0 && Date.now() - Math.max(touchedAt, unlockedSince()) >= display.sleepMin * 60_000;
 let powerOffUntil = 0;   // desligar a placa: pedido de uso único (vale ~15 s e é entregue uma só vez em /api/deck; senão ela desligaria de novo ao religar)
-try { const d = JSON.parse(fs.readFileSync(DISPLAY_FILE, 'utf8')); if (Number.isInteger(d.pct) && d.pct >= 10 && d.pct <= 100) display.pct = d.pct; } catch { /* padrão */ }
+try { const d = JSON.parse(fs.readFileSync(DISPLAY_FILE, 'utf8')); if (Number.isInteger(d.pct) && d.pct >= 10 && d.pct <= 100) display.pct = d.pct; if (Number.isInteger(d.sleepMin) && d.sleepMin > 0 && d.sleepMin <= SLEEP_MAX) display.sleepMin = d.sleepMin; } catch { /* padrão */ }
 const displayBl = (): number => Math.round(display.pct * 2.55);
 export function displayOp(op: string, value?: number): boolean {
+  const idle = idleOff();
   if (op === 'up') { display.pct = Math.min(100, display.pct + 10); display.off = false; }
   else if (op === 'down') { display.pct = Math.max(10, display.pct - 10); display.off = false; }
   else if (op === 'set' && Number.isFinite(value)) { display.pct = Math.min(100, Math.max(10, Math.round(value! / 10) * 10)); display.off = false; }
   else if (op === 'off') display.off = true;
   else if (op === 'on') display.off = false;
-  else if (op === 'toggle') display.off = !display.off;
+  else if (op === 'toggle') display.off = idle ? false : !display.off;
+  else if (op === 'sleep' && Number.isInteger(value) && value! >= 0 && value! <= SLEEP_MAX) display.sleepMin = value!;
   else if (op === 'poweroff') { powerOffUntil = Date.now() + 15000; return true; }   // não grava em display.json
   else return false;
-  try { fs.writeFileSync(DISPLAY_FILE, JSON.stringify({ pct: display.pct })); } catch { /* sem disco: vale só até reiniciar */ }
+  touched();
+  try { fs.writeFileSync(DISPLAY_FILE, JSON.stringify({ pct: display.pct, ...(display.sleepMin ? { sleepMin: display.sleepMin } : {}) })); } catch { /* sem disco: vale só até reiniciar */ }
   return true;
 }
 const takePowerOff = (): { pwr?: true } => { if (Date.now() < powerOffUntil) { powerOffUntil = 0; return { pwr: true }; } return {}; };
@@ -368,31 +376,34 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (sc && profiles.onScreen(sc)) console.log(`[placa] tela ${sc.w}x${sc.h} (${sc.ppi} ppi): perfil "${profiles.active.name}", grade recalculada`);
           const via = req.headers['x-deck-via'] === 'usb' ? 'USB' : remote(req);   // pedido repetido pela ponte do cabo (usb.ts)
           if (board.ip !== via) console.log(`[placa] conectada: ${via}`);
+          if (now() - board.ts > 30) touched();   // a placa acabou de (re)conectar: o tempo sem uso começa agora
           board.ip = via; board.ts = now(); hooks.lanPeer = () => (now() - board.ts < 120 ? board.ip ?? undefined : undefined);
           board.saRev = url.searchParams.get('sa') ?? undefined; board.caps = new Set((url.searchParams.get('cap') ?? '').split(',').filter(Boolean)); board.fill = Number(url.searchParams.get('fill')) || 0; board.batMv = Number(url.searchParams.get('bmv')) || 0;   // fill: pixels/s que a placa aguenta animar
           if (lockScreen()) {   // computador bloqueado: a tela de bloqueio no lugar da página (um botão do tamanho da tela; firmware antigo: a imagem repartida pela grade)
             const sc2 = store.settings.screen, g2 = store.geom, tiled = board.caps.has('tiles');
             const rects: Rect[] = tiled ? [{ x: 0, y: 0, w: sc2.w, h: sc2.h }] : Array.from({ length: g2.count }, (_, k) => ({ x: 5 + (k % g2.cols) * (g2.w + 6), y: g2.top + Math.floor(k / g2.cols) * (g2.h + 6), w: g2.w, h: g2.h }));
             const lk = await lockImages(sc2, rects); boardShows = lk.bufs; staleTouch = 2;
+            if (url.searchParams.get('woke') === '1') touched();
             const common = { rev: store.cfg.rev, bl: lk.p.mode === 'screensaver' ? Math.round(lk.p.brightness * 2.55) : displayBl(), blu: displayBl(), ss: true, off: display.off || lk.dark, ...takePowerOff(), page: '', sa: saRev(), t: Math.floor(Date.now() / 1000) };
             return send(res, 200, tiled
               ? { ...common, cols: 2, rows: 2, w: sc2.w, h: sc2.h, bar: 8, font: 12, top: 0, tiles: true, buttons: [{ i: 0, x: 0, y: 0, w: sc2.w, h: sc2.h, bar: 8, label: '', fs: 12, img: lk.revs[0] }] }
               : { ...common, cols: g2.cols, rows: g2.rows, w: g2.w, h: g2.h, bar: g2.bar, font: g2.font, top: g2.top, buttons: rects.map((_, k) => ({ label: '', fs: 12, img: lk.revs[k] })) });
           }
           boardShows = null; if (staleTouch) staleTouch--;
-          if (url.searchParams.get('woke') === '1') display.off = false;   // acordou por toque
+          if (url.searchParams.get('woke') === '1') { display.off = false; touched(); }   // acordou por toque
+          const off = display.off || idleOff();
           const pg = store.getPage(store.cfg.current)!;
           const g = store.geom, boardIdx = Array.from({ length: g.count }, (_, k) => k);
           if (board.caps.has('tiles')) {   // firmware que desenha botões juntados: lista de botões com retângulo, faixa e texto de cada um (só os visíveis; células cobertas não aparecem)
             const tiles = store.boardTiles(pg.id), revs = DEFAULT_NAMES ? null : await Promise.all(tiles.map((t) => rawRev(store, t.pid, t.slot, true))), anims = board.caps.has('anim') ? animTiles(store, pg.id, tiles, await animUnders(store, tiles)) : [], lim = planLimits(anims, board.fill), animBy = new Map<number, { n: number; rev: number }>();
             await warmAnims(anims, lim);
             for (const at of anims) { try { const a = tileAnimReady(at, lim); if (a) animBy.set(at.i, { n: a.n, rev: animRev(at, lim) }); } catch (e) { console.log(`[anim] ${path.basename(at.key)}: ${e instanceof Error ? e.message : e}`); } }   // GIF com problema: o botão fica estático
-            return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
+            return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top, tiles: true,
               buttons: tiles.map((t, ti) => { const bt = store.getButton(t.pid, t.slot)!, tb = store.tileBox(t.c, t.r), f = boardLabel(store, t.pid, t.slot, tb); const sa = bt.action; return { i: t.i, x: t.x, y: t.y, w: t.w, h: t.h, bar: tb.bar, label: f.label, fs: f.fs, img: revs ? revs[ti] : store.revOf(t), ...((animBy.get(t.i)?.n ?? 0) > 1 ? { anim: animBy.get(t.i) } : {}),
                 ...(sa?.type === 'slider' && board.caps.has('slide') ? { sl: { o: sliderAxis(sa, t.c, t.r), v: levelOf(`${t.pid}:${t.slot}`), r: isAbsolute(sa) ? 0 : 1, c: sliderColor(sa as unknown as SliderAct) } } : {}) }; }) });
           }
           const lt = store.boardTiles(pg.id, false), lrevs = DEFAULT_NAMES ? null : await Promise.all(lt.map((t) => rawRev(store, t.pid, t.slot, false)));   // firmware sem botões juntados: a versão também é pelo conteúdo
-          return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off: display.off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top,   // grade, botão e faixa do nome: a placa monta a tela com isto
+          return send(res, 200, { rev: store.cfg.rev, bl: displayBl(), off, ...takePowerOff(), page: headerText(), sa: saRev(), t: Math.floor(Date.now() / 1000), cols: g.cols, rows: g.rows, w: g.w, h: g.h, bar: g.bar, font: g.font, top: g.top,   // grade, botão e faixa do nome: a placa monta a tela com isto
             buttons: boardIdx.map((k) => { const ti = lt.findIndex((x) => x.i === k), t = lt[ti]!, f = boardLabel(store, t.pid, t.slot, g); return { label: f.label, fs: f.fs, img: lrevs ? lrevs[ti] : store.revOf(t) }; }) });
         }
         if (p.startsWith('/api/anim/') && p.endsWith('.bin')) {   // placa: quadros do GIF do botão i (u16 n, u16 reservado, n x u16 atraso, n quadros RGB565)
@@ -488,7 +499,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -536,6 +547,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, err: 'computador bloqueado' });
+          touched();
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles')), v = Number(url.searchParams.get('v')), ph = Number(url.searchParams.get('p') ?? 1);
           const act = src ? store.getButton(src.pid, src.slot)?.action : null;
           if (bi === null || !src || act?.type !== 'slider' || !Number.isFinite(v) || ![0, 1, 2].includes(ph)) return send(res, 404, { erro: '?' });
@@ -547,6 +559,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
+          touched();
           const [ok, msg] = await ACTIONS.page!({ type: 'page', op: p.endsWith('next') ? 'next' : 'prev' }, { store, btn: [store.cfg.current, 0] });
           return send(res, ok ? 200 : 500, { ok, msg, quiet: true });
         }
@@ -554,6 +567,7 @@ export function createServer(espStore: Store, host: PluginHost | null = null, es
           if (!boardOk(req, res)) return;
           if (swallowTouch()) return send(res, 200, { ok: true, quiet: true });
           if (boardBlocked()) return send(res, 423, { ok: false, msg: 'computador bloqueado', toast: tr('computador bloqueado') });
+          touched();
           const bi = intOf(p.slice(11)), src = bi === null ? null : store.boardSource(bi, board.caps.has('tiles'));
           if (bi === null || !src) return send(res, 404, { erro: '?' });
           const r = await press(store, src.pid, src.slot, { hold: url.searchParams.get('long') === '1', index: bi, board: true });   // ?long=1: botão segurado (ação alternativa)

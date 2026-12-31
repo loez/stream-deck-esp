@@ -49,5 +49,8 @@ Sobre qualquer fundo (do botão ou da página) não há cartão nem tarja: a ima
 
 Continuam opacos: capa de álbum, fotos opacas enviadas como ícone, imagens de plugin com fundo próprio e os avisos passageiros. O preenchimento do controle deslizante na placa ESP é desenhado pelo firmware. No modo autônomo, relógio, clima e bateria são desenhados pela própria placa e não mostram o fundo.
 
+## Apagar a tela por inatividade (placas ESP)
+Em **Configurações > Placa e tela**, **Apagar a tela após** apaga a tela da placa depois de 1 a 60 minutos sem toque (padrão: **nunca**). Qualquer toque acende, e esse primeiro toque não aciona botão. Contam como uso o toque, o arrastar de um controle e o deslizar entre páginas; um toque em área vazia com a tela já acesa não chega ao computador e não conta. Vale para as placas ESP pelo Wi-Fi ou pelo cabo, sem gravar firmware. O N4 Pro e o D200 têm o ajuste próprio deles. Com o computador bloqueado vale o que foi escolhido em **Ao bloquear o computador**; ao desbloquear, a contagem recomeça. Sem o computador (modo autônomo) este ajuste não se aplica.
+
 ## Testes
 `npm run test:blocks` (barra fixa, blocos, modelos, perfis, mixer, leitura do `pactl`).

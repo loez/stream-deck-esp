@@ -428,14 +428,17 @@ function drawGridBar() {
     ${cfg.dock ? `<button id="g_dock_edit">${t('Editar barra fixa')}</button>` : ''}
     <label class="chk" style="margin:0"><input type="checkbox" id="g_status" ${st.status ? 'checked' : ''}> ${t('faixa de status no topo da placa (Mac conectado, nome da página)')}</label>
     <label>${t('Brilho da tela')} <input type="range" id="g_bl" min="10" max="100" step="10" value="100" style="width:130px;padding:0"> <span id="g_blv">100%</span></label>
+    <label>${t('Apagar a tela após')} <select id="g_sleep"></select></label>
     <button id="g_off" title="${t('Apaga a tela da placa; qualquer toque acende de novo')}">${t('Apagar tela')}</button>
     <button id="g_pwr" title="${t('Desliga a placa (deep sleep); para ligar de novo, aperte o botão RESET dela')}">${t('Desligar placa')}</button>
     <small>${t('Botão de {w}x{h} px, título em até {n}.', { w: st.geom.w, h: st.geom.h, n: plural(st.geom.lines, '1 linha', '{n} linhas') })} ${t('Botões fora da grade ficam guardados.')}</small>`;
   $('g_lang').onchange = async () => { const r = await api('/api/settings', j('PUT', { lang: $('g_lang').value })); if (r.erro) return alert(r.erro); location.reload(); };
-  const blShow = (d) => { if (!d || !$('g_bl')) return; $('g_bl').value = d.pct; $('g_blv').textContent = d.off ? t('apagada') : d.pct + '%'; };
+  const blShow = (d) => { if (!d || !$('g_bl')) return; $('g_bl').value = d.pct; $('g_blv').textContent = d.off || d.idle ? t('apagada') : d.pct + '%';
+    const sl = $('g_sleep'); if (sl && document.activeElement !== sl) sl.innerHTML = [...new Set([0, 1, 5, 10, 30, 60, d.sleepMin || 0])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${m === (d.sleepMin || 0) ? 'selected' : ''}>${m ? t('{n} min sem uso', { n: m }) : t('nunca')}</option>`).join(''); };
   api('/api/status').then(r => blShow(r.display)).catch(() => {});
   $('g_bl').oninput = () => { $('g_blv').textContent = $('g_bl').value + '%'; };
   $('g_bl').onchange = async () => blShow(await api('/api/display', j('POST', { op: 'set', value: +$('g_bl').value })));
+  $('g_sleep').onchange = async () => { const r = await api('/api/display', j('POST', { op: 'sleep', value: +$('g_sleep').value })); if (r.erro) return toast(r.erro); $('g_sleep').blur(); blShow(r); };
   $('g_off').onclick = async () => blShow(await api('/api/display', j('POST', { op: 'off' })));
   $('g_pwr').onclick = async () => { if (!confirm(t('Desligar a placa?\n\nPara ligar de novo, aperte o botão RESET dela.'))) return; await api('/api/display', j('POST', { op: 'poweroff' })); };
   $('g_dock').onchange = async () => {
