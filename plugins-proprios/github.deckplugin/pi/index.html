@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitHub</title>
+<style>
+  body { margin: 0; padding: 10px; background: #16171b; color: #e5e7eb; font: 13px/1.4 system-ui, sans-serif; }
+  label { display: block; margin: 8px 0 3px; color: #9ca3af; font-size: 12px; }
+  input, select { box-sizing: border-box; width: 100%; padding: 6px 8px; background: #202127; color: #f9fafb; border: 1px solid #3a3b44; border-radius: 6px; font: inherit; }
+  button { margin: 8px 6px 0 0; padding: 6px 12px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
+  button.second { background: #3a3b44; }
+  h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; color: #9ca3af; border-bottom: 1px solid #2e2f37; padding-bottom: 3px; }
+  small { display: block; color: #8b8f98; margin-top: 3px; }
+  .msg { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #1e293b; }
+  .msg.error { background: #451a1a; color: #fca5a5; } .msg.ok { background: #143522; color: #86efac; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="status" class="msg"></div>
+
+<div id="listBox" hidden>
+  <label for="list" data-pt="Lista que esta tecla percorre" data-en="List this key browses"></label>
+  <select id="list">
+    <option value="reviews" data-pt="PRs para revisar" data-en="PRs to review"></option>
+    <option value="mine" data-pt="Meus PRs" data-en="My PRs"></option>
+    <option value="notifications" data-pt="Notificações" data-en="Notifications"></option>
+    <option value="workflow">Workflow</option>
+  </select>
+</div>
+<div id="repoBox" hidden>
+  <label for="repo" data-pt="Repositório (dono/nome)" data-en="Repository (owner/name)"></label>
+  <input id="repo" spellcheck="false" autocomplete="off">
+  <label for="workflow" data-pt="Arquivo do workflow (vazio = qualquer um)" data-en="Workflow file (empty = any)"></label>
+  <input id="workflow" spellcheck="false" autocomplete="off" placeholder="ci.yml">
+  <label for="branch" data-pt="Ramo (vazio = todos)" data-en="Branch (empty = all)"></label>
+  <input id="branch" spellcheck="false" autocomplete="off" placeholder="main">
+</div>
+<label for="title" data-pt="Nome na tecla (opcional)" data-en="Name on the key (optional)"></label>
+<input id="title">
+<button type="button" id="refresh" class="second" data-pt="Atualizar agora" data-en="Refresh now"></button>
+
+<h2 data-pt="Login (vale para todos os botões)" data-en="Login (all buttons)"></h2>
+<small data-pt="Se o GitHub CLI estiver logado neste computador (gh auth login), não precisa preencher nada." data-en="If GitHub CLI is logged in on this computer (gh auth login), leave this empty."></small>
+<form id="auth" autocomplete="off">
+  <label for="token" data-pt="Token de acesso pessoal (opcional)" data-en="Personal access token (optional)"></label>
+  <input id="token" type="password" autocomplete="new-password">
+  <button data-pt="Salvar token" data-en="Save token"></button>
+  <button type="button" id="forget" class="second" data-pt="Esquecer o token" data-en="Forget the token"></button>
+</form>
+<small data-pt="O token fica só neste computador, na pasta do plugin, e não vai para o backup. Um token fine-grained só de leitura serve para PRs e workflows; as notificações exigem um token clássico (veja o README)." data-en="The token stays on this computer only, in the plugin folder, and is not part of backups. A read-only fine-grained token works for PRs and workflows; notifications need a classic token (see the README)."></small>
+
+<script src="/deck-ui.js"></script>
+<script>
+  const ui = new DeckUI();
+  const EN = String(ui.language).startsWith('en');
+  const T = (pt, en) => (EN ? en : pt);
+  const $ = (id) => document.getElementById(id);
+  const short = String(ui.action || '').split('.').pop();
+  document.documentElement.lang = EN ? 'en' : 'pt-BR';
+  for (const el of document.querySelectorAll('[data-pt]')) el.textContent = el.getAttribute(EN ? 'data-en' : 'data-pt');
+
+  const FIELDS = ['list', 'repo', 'workflow', 'branch', 'title'];
+  let settings = {};
+  const show = () => {
+    $('listBox').hidden = short !== 'next';
+    $('repoBox').hidden = !(short === 'workflow' || (short === 'next' && $('list').value === 'workflow'));
+  };
+  ui.onSettings((s) => { settings = { ...s }; for (const f of FIELDS) $(f).value = settings[f] || (f === 'list' ? 'reviews' : ''); show(); });
+  ui.onMessage((m) => {
+    if (m.type !== 'state') return;
+    const s = m.state, el = $('status');
+    const who = s.account === 'token' ? T('Usando o token salvo.', 'Using the saved token.') : s.account === 'gh' ? T('Usando o login do gh.', 'Using the gh login.') : '';
+    el.textContent = s.error ? s.error : !s.repoOk ? T('Informe o repositório no formato dono/nome.', 'Enter the repository as owner/name.') : s.loaded ? who : T('Carregando...', 'Loading...');
+    el.className = 'msg ' + (s.error ? 'error' : s.loaded ? 'ok' : '');
+    $('token').placeholder = s.hasToken ? T('salvo (digite outro para trocar)', 'saved (type another to replace)') : '';
+  });
+  for (const f of FIELDS) $(f).onchange = () => { settings = { ...settings, [f]: $(f).value.trim() }; ui.save(settings); show(); setTimeout(() => ui.send({ type: 'hello' }), 800); };
+  $('refresh').onclick = () => ui.send({ type: 'refresh' });
+  $('auth').onsubmit = (e) => { e.preventDefault(); const token = $('token').value.trim(); if (token) ui.send({ type: 'token', token }); $('token').value = ''; };
+  $('forget').onclick = () => ui.send({ type: 'token', token: '' });
+  ui.ready.then(() => { show(); ui.send({ type: 'hello' }); });
+</script>
+</body>
+</html>
