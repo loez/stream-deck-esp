@@ -35,6 +35,8 @@ Battery %, input and output watts, remaining time, AC, USB, 12 V, X-Boost, devic
 2. After connecting, open **Devices**, type the **serial number** (in the app, under device information), a name and the **model**.
 3. To leave, **Disconnect and delete data**.
 
+**Official mode keys** (AccessKey and SecretKey) are stored in clear text in `config.json` (0600): whoever can read your files can use them.
+
 **The password** is stored encrypted (AES-256-GCM, random IV) in `config.json` (0600) and decrypted only to log in again when the server refuses the credentials (at most once every 10 minutes). The random key lives in the system keyring: macOS Keychain (`security`), Secret Service on Linux (`secret-tool`) or DPAPI on Windows. **Without a keyring the key goes to `cofre.pem` (0600) in the same folder: weak protection.** In every case this protects against casual reading and file copying, **not** against programs running as your user.
 
 Use **Disconnect** before deleting the plugin, so the key also leaves the system keyring.

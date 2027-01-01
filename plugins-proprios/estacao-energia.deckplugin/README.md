@@ -35,6 +35,8 @@ Erro "chaves recusadas": chave errada ou de outra região. "Aparelho não atendi
 2. Depois de conectar, abra **Aparelhos**, digite o **número de série** (no aplicativo, nas informações do aparelho), um nome e o **modelo**.
 3. Para sair, **Desconectar e apagar os dados**.
 
+**As chaves do modo oficial** (AccessKey e SecretKey) ficam em texto puro no `config.json` (0600): quem conseguir ler os seus arquivos consegue usá-las.
+
 **A senha** é guardada cifrada (AES-256-GCM, IV aleatório) em `config.json` (0600) e decifrada só para fazer login de novo quando o servidor recusa as credenciais (no máximo uma vez a cada 10 min). A chave aleatória fica no cofre do sistema: Chaves do macOS (`security`), Secret Service no Linux (`secret-tool`) ou DPAPI no Windows. **Sem cofre, a chave vai para `cofre.pem` (0600) na mesma pasta: proteção fraca.** Em todos os casos isso protege contra leitura casual e cópia do arquivo, **não** contra programas rodando com o seu usuário.
 
 Use **Desconectar** antes de apagar o plugin, para a chave também sair do cofre do sistema.

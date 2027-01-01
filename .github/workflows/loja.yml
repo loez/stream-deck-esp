@@ -15,9 +15,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: node } }
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: node/package-lock.json }
       - run: npm ci --no-audit --no-fund
@@ -31,7 +35,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-        with: { ref: main }   # sempre o estado atual: repetir uma execução antiga não republica conteúdo velho
+        with: { ref: '${{ needs.testes.outputs.sha }}' }   # exatamente o commit testado (a main do momento da execução, nunca um estado antigo)
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - name: Ler o que já está publicado
