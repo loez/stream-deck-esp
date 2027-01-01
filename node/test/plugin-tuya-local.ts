@@ -170,7 +170,9 @@ for (const [version, unknown] of [['3.3', false], ['3.4', true]] as const) { // 
   const { b, log, cfg } = unit({ version: unknown ? '' : version });
   sim.mute = !unknown;
   const running = b.command('a', 'cz', on(false));
-  await sleep(unknown ? 1 : 300);
+  // na 3.4 desliga assim que a conexão abre (negociação em curso); esperar um tempo fixo às vezes deixava o comando terminar antes
+  if (unknown) while (!sim.open()) await new Promise((r) => setImmediate(r));
+  else await sleep(300);
   cfg.connection = 'cloud'; b.reset(); sim.mute = false;
   const via = await running;
   await sleep(200);
