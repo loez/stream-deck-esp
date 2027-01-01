@@ -1,6 +1,8 @@
 // O que cada aparelho mostra com a tela do computador bloqueada: apagar (padrão dos aparelhos USB), manter (padrão das placas ESP, o comportamento de sempre)
 // ou screensaver (porta-retrato): as imagens do usuário em rodízio, relógio/data e o aviso "Bloqueado". Sem imagem, um desenho próprio (fundo, cadeado e relógio).
 // A cena é montada aqui inteira e recortada para cada tela; nada dela vem das páginas, então não aparece nome, rótulo, notificação nem uso do computador.
+// O repouso do computador tem ajustes próprios (`sleep*`), independentes dos do bloqueio: apagar (padrão) e, só nas placas ESP, manter a tela ou um screensaver
+// de imagem parada (sem o computador ninguém redesenha: sem rodízio, relógio ou data). N4 e D200 não seguram imagem sem o computador: sempre apagam.
 // Ajustes e imagens ficam em DATA/screensaver (por aparelho; na placa ESP, por tamanho de tela).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,16 +20,18 @@ import './render.ts';   // registra a fonte MontserratDeck
 
 export type SaverMode = 'keep' | 'off' | 'screensaver';
 /** interval: segundos por imagem; brightness: % enquanto bloqueado; offMin: apaga depois de N minutos bloqueado (0 = nunca). */
-export type SaverPrefs = { mode: SaverMode; images: string[]; interval: number; clock: boolean; date: boolean; brightness: number; offMin: number };
+export type SaverPrefs = { mode: SaverMode; sleep: SaverMode; sleepImage: string; sleepBrightness: number; images: string[]; interval: number; clock: boolean; date: boolean; brightness: number; offMin: number };
 export const SAVER_MAX_IMAGES = 12;
 export const SAVER_FILE = /^ss_\d+_\d+\.jpg$/;
 const KEY = /^(n4|d200|esp:\d{3,4}x\d{3,4})$/;
-const RANGE = { interval: [15, 3600], brightness: [10, 100], offMin: [0, 720] } as const;
+const RANGE = { interval: [15, 3600], brightness: [10, 100], sleepBrightness: [10, 100], offMin: [0, 720] } as const;
 
 const dir = path.join(DATA, 'screensaver'), imgDir = path.join(dir, 'img'), prefsFile = path.join(dir, 'prefs.json');
 /** A placa ESP tem o modo "manter" (o que ela sempre fez); os aparelhos USB já apagavam. */
 export const modesFor = (key: string): SaverMode[] => (key.startsWith('esp') ? ['keep', 'off', 'screensaver'] : ['off', 'screensaver']);
-export const defaultsFor = (key: string): SaverPrefs => ({ mode: modesFor(key)[0]!, images: [], interval: 60, clock: true, date: true, brightness: 40, offMin: 0 });
+/** O que dá para fazer no repouso. N4 e D200 sem o keepalive do computador voltam à tela deles (ou apagam): só apagar. */
+export const sleepsFor = (key: string): SaverMode[] => (key.startsWith('esp') ? ['off', 'keep', 'screensaver'] : ['off']);
+export const defaultsFor = (key: string): SaverPrefs => ({ mode: modesFor(key)[0]!, sleep: 'off', sleepImage: '', sleepBrightness: 40, images: [], interval: 60, clock: true, date: true, brightness: 40, offMin: 0 });
 
 let all: Record<string, unknown> | null = null, revision = 0;
 const load = (): Record<string, unknown> => {
@@ -40,8 +44,10 @@ const load = (): Record<string, unknown> => {
 function clean(key: string, v: any, base: SaverPrefs): SaverPrefs {
   const out = { ...base };
   if (modesFor(key).includes(v?.mode)) out.mode = v.mode;
+  if (sleepsFor(key).includes(v?.sleep)) out.sleep = v.sleep;
   if (Array.isArray(v?.images)) out.images = [...new Set<string>(v.images.filter((f: unknown) => typeof f === 'string' && SAVER_FILE.test(f) && fs.existsSync(path.join(imgDir, f))))].slice(0, SAVER_MAX_IMAGES);
-  for (const k of ['interval', 'brightness', 'offMin'] as const) if (Number.isInteger(v?.[k]) && v[k] >= RANGE[k][0] && v[k] <= RANGE[k][1]) out[k] = v[k];
+  if (v?.sleepImage === '' || (typeof v?.sleepImage === 'string' && SAVER_FILE.test(v.sleepImage) && fs.existsSync(path.join(imgDir, v.sleepImage)))) out.sleepImage = v.sleepImage;
+  for (const k of ['interval', 'brightness', 'sleepBrightness', 'offMin'] as const) if (Number.isInteger(v?.[k]) && v[k] >= RANGE[k][0] && v[k] <= RANGE[k][1]) out[k] = v[k];
   for (const k of ['clock', 'date'] as const) if (typeof v?.[k] === 'boolean') out[k] = v[k];
   return out;
 }
@@ -58,12 +64,14 @@ export function setSaver(key: string, patch: unknown): SaverPrefs | null {
   if (!KEY.test(key) || !patch || typeof patch !== 'object') return null;
   const p = patch as Record<string, unknown>, before = getSaver(key), next = clean(key, p, before);
   for (const [k, v] of Object.entries(p)) if (!(k in next) || (k === 'images' ? !Array.isArray(v) || v.length !== next.images.length || v.some((f, i) => f !== next.images[i] || !before.images.includes(f as string)) : (next as any)[k] !== v)) return null;
-  store(key, next); drop(before.images);
+  if (next.sleepImage && next.sleepImage !== before.sleepImage) return null;   // só a que foi enviada para o repouso (ou nenhuma)
+  store(key, next); drop(filesOf(before));
   return next;
 }
+const filesOf = (p: SaverPrefs): string[] => [...p.images, ...(p.sleepImage ? [p.sleepImage] : [])];
 /** Apaga os arquivos citados que nenhum aparelho usa mais. */
 function drop(files: string[]): void {
-  const used = new Set(Object.keys(load()).flatMap((k) => getSaver(k).images));
+  const used = new Set(Object.keys(load()).flatMap((k) => filesOf(getSaver(k))));
   for (const f of files) if (!used.has(f)) { fs.rmSync(path.join(imgDir, f), { force: true }); decoded.delete(f); }
 }
 function writeImage(jpg: Buffer): string {
@@ -72,11 +80,12 @@ function writeImage(jpg: Buffer): string {
   return name;
 }
 /** Mesmas regras do fundo: até 25 MB, lado até 8192; GIF vira o 1º quadro. Lança Error com a razão. */
-export async function addSaverImage(key: string, data: Buffer): Promise<string> {
-  if (!KEY.test(key)) throw new Error('pedido inválido');
+export async function addSaverImage(key: string, data: Buffer, forSleep = false): Promise<string> {
+  if (!KEY.test(key) || (forSleep && !sleepsFor(key).includes('screensaver'))) throw new Error('pedido inválido');
   if (data.length > BG_MAX_BYTES) throw new Error('arquivo de fundo grande demais (máximo 25 MB)');
   if (isGif(data)) { const bad = gifProblem(data, GIF_MAX_BYTES); if (bad) throw new Error(gifProblemText(bad)); }
   const jpg = await stillJpeg(data), p = getSaver(key);
+  if (forSleep) { const name = writeImage(jpg); store(key, { ...p, sleepImage: name }); drop(filesOf(p)); return name; }   // uma só: a nova substitui
   if (p.images.length >= SAVER_MAX_IMAGES) throw new Error(`máximo de ${SAVER_MAX_IMAGES} imagens`);
   const name = writeImage(jpg); store(key, { ...p, images: [...p.images, name] });
   return name;
@@ -87,7 +96,7 @@ export const saverImagePath = (name: string): string | null => (SAVER_FILE.test(
 export function exportSaver(key: string): { prefs: SaverPrefs; files: Record<string, string> } | null {
   if (!hasSaver(key)) return null;
   const prefs = getSaver(key), files: Record<string, string> = {};
-  for (const f of prefs.images) { try { files[f] = fs.readFileSync(path.join(imgDir, f)).toString('base64'); } catch { /* sumiu: fica sem ela */ } }
+  for (const f of filesOf(prefs)) { try { files[f] = fs.readFileSync(path.join(imgDir, f)).toString('base64'); } catch { /* sumiu: fica sem ela */ } }
   return { prefs, files };
 }
 /** Restaura o que veio num backup (as imagens passam pelas mesmas conferências de um envio). false = o backup não traz screensaver válido. */
@@ -95,13 +104,15 @@ export async function importSaver(key: string, data: unknown): Promise<boolean> 
   const d = data as { prefs?: any; files?: Record<string, unknown> } | null;
   if (!KEY.test(key) || !d?.prefs || typeof d.prefs !== 'object') return false;
   const images: string[] = [];
-  for (const f of Array.isArray(d.prefs.images) ? d.prefs.images.slice(0, SAVER_MAX_IMAGES) : []) {
-    const b64 = typeof f === 'string' && SAVER_FILE.test(f) ? d.files?.[f] : undefined; if (typeof b64 !== 'string') continue;
-    try { images.push(writeImage(await stillJpeg(Buffer.from(b64, 'base64')))); } catch { /* imagem inválida: não entra */ }
-  }
+  const restore = async (f: unknown): Promise<string> => {
+    const b64 = typeof f === 'string' && SAVER_FILE.test(f) ? d.files?.[f] : undefined; if (typeof b64 !== 'string') return '';
+    try { return writeImage(await stillJpeg(Buffer.from(b64, 'base64'))); } catch { return ''; }   // imagem inválida: não entra
+  };
+  for (const f of Array.isArray(d.prefs.images) ? d.prefs.images.slice(0, SAVER_MAX_IMAGES) : []) { const name = await restore(f); if (name) images.push(name); }
+  const sleepImage = sleepsFor(key).includes('screensaver') ? await restore(d.prefs.sleepImage) : '';
   const before = getSaver(key), mode = modesFor(key).includes(d.prefs.mode) ? d.prefs.mode : d.prefs.mode === 'keep' ? 'off' : before.mode;
-  store(key, { ...clean(key, { ...d.prefs, images: undefined, mode }, defaultsFor(key)), images });
-  drop(before.images);
+  store(key, { ...clean(key, { ...d.prefs, images: undefined, sleepImage: undefined, mode }, defaultsFor(key)), images, sleepImage });
+  drop(filesOf(before));
   return true;
 }
 
@@ -182,16 +193,23 @@ const shade = (o: SKRSContext2D, r: Rect, radius = 0) => { o.fillStyle = 'rgba(6
 export type ComposeOpts = {
   noClock?: boolean;   // o computador está indo dormir: a hora ficaria parada na tela
   dark?: boolean;      // modo "apagar" na placa ESP: só o aviso sobre preto (é o que aparece se alguém tocar e a tela acordar)
+  sleep?: boolean;     // cena do repouso (só ESP): imagem parada, sem relógio nem "Bloqueado"; com `dark`, preto
 };
 /** A cena inteira do aparelho (ESP: a tela; N4 e D200: a tela virtual que as teclas recortam). */
 export async function composeSaver(kind: SaverKind, W: number, H: number, prefs: SaverPrefs, f: SaverFrame, opts: ComposeOpts = {}): Promise<Canvas> {
   const cv = createCanvas(W, H), o = cv.getContext('2d');
-  if (opts.dark) { o.fillStyle = '#000'; o.fillRect(0, 0, W, H); badge(o, W / 2, H / 2, Math.round(H * 0.14), W * 0.8); return cv; }
-  const img = f.image >= 0 ? await picture(prefs.images[f.image]!) : null;
+  if (opts.dark) { o.fillStyle = '#000'; o.fillRect(0, 0, W, H); if (!opts.sleep) badge(o, W / 2, H / 2, Math.round(H * 0.14), W * 0.8); return cv; }
+  const name = opts.sleep ? prefs.sleepImage : f.image >= 0 ? prefs.images[f.image]! : '';
+  const img = name ? await picture(name) : null;
   if (img) {   // cobre a tela, um pouco ampliada: a folga deixa a imagem andar
     const s = Math.max(W / img.width, H / img.height) * 1.04, w = img.width * s, h = img.height * s, [dx, dy] = drift(f.step, Math.min(W, H) * 0.012);
     o.drawImage(img, (W - w) / 2 + dx, (H - h) / 2 + dy, w, h);
-  } else defaultArt(o, W, H, f.step);
+  } else defaultArt(o, W, H, opts.sleep ? 0 : f.step);
+  if (opts.sleep) {
+    if (img) { const s = Math.max(W / img.width, H / img.height); o.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s); }   // parada e centrada
+    else write(o, tr('Em repouso'), W / 2, H / 2, fitPx(tr('Em repouso'), Math.round(H * 0.11), W * 0.8), '#d5dae6');
+    return cv;
+  }
 
   const c = clockParts(new Date(f.at));
   const text = { time: prefs.clock && !opts.noClock ? c.hm : '', date: prefs.date && !opts.noClock ? c.date : '' };
@@ -234,10 +252,10 @@ export function cut(src: Canvas, r: Rect): Canvas {
 }
 
 /** Prévia da página: o que se vê no aparelho (N4 e D200 só pelas janelas das teclas). */
-export async function saverPreview(kind: SaverKind, W: number, H: number, prefs: SaverPrefs, image: number, now = Date.now()): Promise<Buffer> {
+export async function saverPreview(kind: SaverKind, W: number, H: number, prefs: SaverPrefs, image: number, forSleep = false, now = Date.now()): Promise<Buffer> {
   const f = { ...saverFrame(prefs, now, now), image: prefs.images.length ? Math.max(0, Math.min(prefs.images.length - 1, image | 0)) : -1 };
   const view = kind === 'n4' ? N4_VIEW : kind === 'd200' ? D200_VIEW : { w: W, h: H };
-  const scene = await composeSaver(kind, view.w, view.h, prefs, f);
+  const scene = await composeSaver(kind, view.w, view.h, prefs, f, { sleep: forSleep && kind === 'esp' });
   if (kind === 'esp') return scene.toBuffer('image/png');
   const rects = kind === 'd200' ? Array.from({ length: 14 }, (_, i) => d200Rect(i)) : [...Array.from({ length: 10 }, (_, i) => n4SaverRect({ kind: 'key', i })), ...Array.from({ length: 4 }, (_, i) => n4SaverRect({ kind: 'zone', i }))];
   const m = 24, cv = createCanvas(view.w + 2 * m, view.h + 2 * m), o = cv.getContext('2d');

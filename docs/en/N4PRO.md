@@ -50,7 +50,7 @@ In **Settings > Device and screen > Background**: pick **This page** or **All pa
 On ESP boards the same block accepts an image, shown inside the buttons (a GIF shows its first frame). No firmware flashing is needed; gaps and the status bar stay dark.
 
 ## Responsiveness and messages
-When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off and reconnects once it is awake and unlocked (not when running the server directly). On lock you can replace turning off with a [screensaver](PLATFORMS.md#while-the-computer-is-locked-turn-off-or-screensaver). On Linux, screen locking relies on `dbus-monitor` and the session `ScreenSaver` D-Bus interface.
+When the computer goes to sleep or the screen is locked, the desktop app turns the N4 off and reconnects once it is awake and unlocked (not when running the server directly). On sleep the N4 always turns off: it cannot hold a picture without the computer, so there is no sleep screensaver (see [sleep](PLATFORMS.md#when-the-computer-sleeps)). On lock you can replace turning off with a [screensaver](PLATFORMS.md#while-the-computer-is-locked-turn-off-or-screensaver). On Linux, screen locking relies on `dbus-monitor` and the session `ScreenSaver` D-Bus interface.
 
 A key with no hold action fires as soon as it is pressed; with one, it fires on release. The screens only show a message when an action fails; turning a volume or brightness knob shows the level.
 

@@ -62,8 +62,8 @@ import { ACTIONS, MULTI_MODES, NO_HOLD, PAGE_OPS, ValueError, cleanAction, runAc
 import { stateKey, stateRefresh } from './state.ts';
 import { exportBackup, parseBackup, stripCommands, saveSafetyCopy } from './backup.ts';
 import { recoveries, removeUpload } from './safe-file.ts';
-import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedSince, unlockedSince } from './lock.ts';
-import { getSaver, setSaver, addSaverImage, saverImagePath, saverFrame, composeSaver, cut, saverPreview, exportSaver, importSaver, modesFor, SAVER_MAX_IMAGES } from './screensaver.ts';
+import { boardBlocked, ignoreWhenLocked, setIgnoreWhenLocked, lockEvents, isLocked, isSleeping, lockedBeforeSleep, lockedSince, unlockedSince } from './lock.ts';
+import { getSaver, setSaver, addSaverImage, saverImagePath, saverFrame, composeSaver, cut, saverPreview, exportSaver, importSaver, modesFor, sleepsFor, SAVER_MAX_IMAGES } from './screensaver.ts';
 import type { SaverKind, Rect } from './screensaver.ts';
 import { commandsAllowed, allowCommands } from './command.ts';
 import { watchUpdates, updateState, requestUpdate } from './update.ts';
@@ -340,21 +340,31 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
   const saRev = (): string => { const key = espProfiles.reg.active + '|' + espStore.cfg.rev + '|' + JSON.stringify(getStandalone()) + '|' + espStore.geom.cols + 'x' + espStore.geom.rows; if (!saMemo || saMemo.key !== key) saMemo = { key, rev: buildProfile(espStore)?.rev ?? '0' }; return saMemo.rev; };
   /** Firmware sem a capacidade "saimg" não baixa o perfil autônomo se alguma imagem passa de 64 KB: a página pede para atualizar. */
   const oldFirmware = (): boolean => board.ts > 0 && now() - board.ts < 120 && !board.caps.has('saimg') && !!buildProfile(espStore)?.tiles.some((t) => !t.wd && t.w * t.h * 2 > 65536);
-  /** Tela bloqueada com a placa em "apagar" ou "screensaver": ela recebe uma tela própria no lugar da página (sem nomes nem imagens dos botões). */
-  const lockScreen = (): boolean => isLocked() && getSaver(saverKey(workspaces.get('esp'))).mode !== 'keep';
+  const espSaver = () => getSaver(saverKey(workspaces.get('esp')));
+  /** Que tela própria a placa recebe no lugar da página (sem nomes nem imagens dos botões): a do repouso, a do bloqueio ou nenhuma. Em repouso só vale o
+   *  ajuste do repouso; "manter" fica com o que estava quando o computador dormiu. */
+  const boardScreen = (): 'sleep' | 'lock' | null => {
+    const p = espSaver();
+    if (isSleeping()) { if (p.sleep !== 'keep') return 'sleep'; if (!lockedBeforeSleep()) return null; }
+    return isLocked() && p.mode !== 'keep' ? 'lock' : null;
+  };
   let boardShows: Buffer[] | null = null, staleTouch = 0;   // o que a placa recebeu no lugar da página; consultas normais que faltam para os toques voltarem a valer
   let lockMemo: { key: string; bufs: Buffer[]; revs: number[] } | null = null;
-  const lockImages = async (sc: { w: number; h: number }, rects: Rect[]) => {
-    const p = getSaver(`esp:${sc.w}x${sc.h}`), f = saverFrame(p, lockedSince(), Date.now()), dark = p.mode === 'off' || f.expired, noClock = isSleeping();
-    const key = `${dark ? 'dark' : f.key}:${noClock}:${getStandalone().clock.h24}:${sc.w}x${sc.h}:${JSON.stringify(rects)}`;
+  const lockImages = async (sc: { w: number; h: number }, rects: Rect[], which: 'sleep' | 'lock') => {
+    const p = getSaver(`esp:${sc.w}x${sc.h}`), f = saverFrame(p, lockedSince(), Date.now()), sleep = which === 'sleep', noClock = isSleeping();
+    const dark = sleep ? p.sleep === 'off' : p.mode === 'off' || f.expired;
+    const what = sleep ? `sleep:${dark ? '' : `${p.sleepImage}:${getLang()}`}` : `${dark ? 'dark' : f.key}:${noClock}:${getStandalone().clock.h24}`;
+    const key = `${what}:${sc.w}x${sc.h}:${JSON.stringify(rects)}`;
     if (lockMemo?.key !== key) {
-      const scene = await composeSaver('esp', sc.w, sc.h, p, f, { dark, noClock }), bufs = rects.map((r) => toRgb565(cut(scene, r)));
+      const scene = await composeSaver('esp', sc.w, sc.h, p, f, { dark, noClock, sleep }), bufs = rects.map((r) => toRgb565(cut(scene, r)));
       lockMemo = { key, bufs, revs: bufs.map((b) => (crypto.createHash('sha1').update(b).digest().readUInt32BE(0) & 0x7fffffff) || 1) };
     }
-    return { ...lockMemo, dark, p };
+    const light = sleep ? (dark ? null : p.sleepBrightness) : p.mode === 'screensaver' ? p.brightness : null;
+    // "ss" faz o firmware apagar quando perde o computador (sem modo autônomo): a imagem do repouso vai sem ele, para continuar na tela
+    return { ...lockMemo, dark, light, ss: !sleep || dark || (board.saRev || '0') !== '0' };
   };
   /** Toque na tela de bloqueio (ou logo depois de desbloquear, com a placa ainda nela): não faz nada e não mostra erro. */
-  const swallowTouch = (): boolean => lockScreen() || boardShows !== null || staleTouch > 0;
+  const swallowTouch = (): boolean => boardScreen() !== null || (isLocked() && espSaver().mode !== 'keep') || boardShows !== null || staleTouch > 0;
   /** Chamadas da placa exigem o token no cabeçalho X-Deck (sem ele: 401; uma placa ainda não pareada aparece como "aguardando pareamento"). */
   const boardOk = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
     if (safeEq(String(req.headers['x-deck'] || ''), token)) {
@@ -417,12 +427,13 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
           if (now() - board.ts > 30) touched();   // a placa acabou de (re)conectar: o tempo sem uso começa agora
           board.ip = via; board.ts = now(); hooks.lanPeer = () => (now() - board.ts < 120 ? board.ip ?? undefined : undefined);
           board.saRev = url.searchParams.get('sa') ?? undefined; board.caps = new Set((url.searchParams.get('cap') ?? '').split(',').filter(Boolean)); board.fill = Number(url.searchParams.get('fill')) || 0; board.batMv = Number(url.searchParams.get('bmv')) || 0;   // fill: pixels/s que a placa aguenta animar
-          if (lockScreen()) {   // computador bloqueado: a tela de bloqueio no lugar da página (um botão do tamanho da tela; firmware antigo: a imagem repartida pela grade)
+          const screen = boardScreen();
+          if (screen) {   // computador bloqueado ou em repouso: a tela de bloqueio no lugar da página (um botão do tamanho da tela; firmware antigo: a imagem repartida pela grade)
             const sc2 = store.settings.screen, g2 = store.geom, tiled = board.caps.has('tiles');
             const rects: Rect[] = tiled ? [{ x: 0, y: 0, w: sc2.w, h: sc2.h }] : Array.from({ length: g2.count }, (_, k) => ({ x: 5 + (k % g2.cols) * (g2.w + 6), y: g2.top + Math.floor(k / g2.cols) * (g2.h + 6), w: g2.w, h: g2.h }));
-            const lk = await lockImages(sc2, rects); boardShows = lk.bufs; staleTouch = 2;
+            const lk = await lockImages(sc2, rects, screen); boardShows = lk.bufs; staleTouch = 2;
             if (url.searchParams.get('woke') === '1') touched();
-            const common = { rev: store.cfg.rev, bl: lk.p.mode === 'screensaver' ? Math.round(lk.p.brightness * 2.55) : displayBl(), blu: displayBl(), ss: true, off: display.off || lk.dark, ...takePowerOff(), page: '', sa: saRev(), t: Math.floor(Date.now() / 1000) };
+            const common = { rev: store.cfg.rev, bl: lk.light === null ? displayBl() : Math.round(lk.light * 2.55), blu: displayBl(), ss: lk.ss, off: display.off || lk.dark, ...takePowerOff(), page: '', sa: saRev(), t: Math.floor(Date.now() / 1000) };
             return send(res, 200, tiled
               ? { ...common, cols: 2, rows: 2, w: sc2.w, h: sc2.h, bar: 8, font: 12, top: 0, tiles: true, buttons: [{ i: 0, x: 0, y: 0, w: sc2.w, h: sc2.h, bar: 8, label: '', fs: 12, img: lk.revs[0] }] }
               : { ...common, cols: g2.cols, rows: g2.rows, w: g2.w, h: g2.h, bar: g2.bar, font: g2.font, top: g2.top, buttons: rects.map((_, k) => ({ label: '', fs: 12, img: lk.revs[k] })) });
@@ -551,8 +562,8 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         }
         if (p === '/api/commands') return send(res, 200, { allow: commandsAllowed() });   // permissão de "Executar comando" (só deste computador)
         if (p === '/api/lock-policy') return send(res, 200, { available: lockEvents(), ignore: ignoreWhenLocked() });
-        if (p === '/api/screensaver') return send(res, 200, { available: lockEvents(), modes: modesFor(saverKey(ws)), max: SAVER_MAX_IMAGES, ...getSaver(saverKey(ws)) });
-        if (p === '/api/screensaver/preview.png') { const sc = store.settings.screen; return send(res, 200, await saverPreview(saverKind(ws), sc.w, sc.h, getSaver(saverKey(ws)), Number(url.searchParams.get('i')) || 0), 'image/png'); }
+        if (p === '/api/screensaver') return send(res, 200, { available: lockEvents(), modes: modesFor(saverKey(ws)), sleeps: sleepsFor(saverKey(ws)), max: SAVER_MAX_IMAGES, ...getSaver(saverKey(ws)) });
+        if (p === '/api/screensaver/preview.png') { const sc = store.settings.screen; return send(res, 200, await saverPreview(saverKind(ws), sc.w, sc.h, getSaver(saverKey(ws)), Number(url.searchParams.get('i')) || 0, url.searchParams.get('for') === 'sleep'), 'image/png'); }
         if (p.startsWith('/api/screensaver/image/')) { const f = saverImagePath(p.slice(23)); return f ? send(res, 200, fs.readFileSync(f), 'image/jpeg') : send(res, 404, { erro: '?' }); }
         if (p === '/api/icones') return send(res, 200, iconIndex());   // pacote local de ícones: índice de busca/categorias (nada vem da internet)
         if (p.startsWith('/api/icone/') && p.endsWith('.svg')) {   // /api/icone/l/house.svg?c=ffffff&w=2 (l = Lucide, s = logo de marca)
@@ -631,7 +642,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
           if (typeof d?.ignore !== 'boolean') return send(res, 400, { erro: 'pedido inválido' });
           setIgnoreWhenLocked(d.ignore); return send(res, 200, { ok: true, ignore: ignoreWhenLocked() });
         }
-        if (p === '/api/screensaver') {   // o que este aparelho mostra com o computador bloqueado
+        if (p === '/api/screensaver') {   // o que este aparelho mostra com o computador bloqueado ou em repouso
           if (!needType(req, res, /^application\/json/i)) return;
           let d: any; try { d = await readJson(req, 4000); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
           const next = setSaver(saverKey(ws), d);
@@ -640,7 +651,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         if (p === '/api/screensaver/image') {   // corpo = a imagem (mesmas conferências do fundo)
           if (!needType(req, res, /^application\/octet-stream/i)) return;
           let body: Buffer; try { body = await readBody(req, BG_MAX_BYTES + 1); } catch { return send(res, 400, { erro: 'arquivo de fundo grande demais (máximo 25 MB)' }); }
-          try { return send(res, 200, { ok: true, name: await addSaverImage(saverKey(ws), body) }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
+          try { return send(res, 200, { ok: true, name: await addSaverImage(saverKey(ws), body, url.searchParams.get('for') === 'sleep') }); } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : 'imagem de fundo inválida' }); }
         }
         if (p === '/api/update') {   // verificar, instalar (só pelo clique) e ligar/desligar a verificação: repassado ao app
           if (!needType(req, res, /^application\/json/i)) return;
