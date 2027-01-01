@@ -8,6 +8,7 @@
 //     onAdd: (b) => b.set({ text: 'Toques\n0' }),
 //     onPress: (b) => { b.state.n = (b.state.n || 0) + 1; b.set({ text: `Toques\n${b.state.n}` }); b.toast('ok'); },
 //   });
+// Configuração global mudada (ex.: pela tela): plugin.onGlobalSettings((g) => {}). Ícone pronto do plugin.json: b.set({ state: 1 }).
 // Eventos do computador (opcionais): declare em "events" no plugin.json e use plugin.on('lock' | 'unlock' | 'suspend' | 'resume' | 'frontApp' | 'appLaunch' | 'appExit', (app) => {}).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,10 +21,10 @@ export class Button {
     this.plugin = plugin; this.id = m.id; this.action = m.action; this.key = m.key; this.controller = m.controller || 'Keypad';   // 'Encoder' = knob
     this.settings = m.settings || {}; this.state = {}; this.active = true; this._v = { text: undefined, image: undefined };
   }
-  /** Muda o que o botão mostra. { image: 'data:image/png;base64,...' | Buffer(PNG), imageFile: 'resources/x.png', gif: base64|Buffer, gifFile: 'resources/x.gif', text: 'Título\n42' | null } — o que você não passa continua como estava. */
+  /** Muda o que o botão mostra. { state: n } (ícone states[n] da ação no plugin.json) | { image: 'data:image/png;base64,...' | Buffer(PNG), imageFile: 'resources/x.png', gif: base64|Buffer, gifFile: 'resources/x.gif', text: 'Título\n42' | null } — o que você não passa continua como estava. */
   set(v = {}) {
     if ('text' in v) this._v.text = v.text;
-    if ('image' in v || 'imageFile' in v || 'gif' in v || 'gifFile' in v) this._v.image = v;
+    if ('image' in v || 'imageFile' in v || 'gif' in v || 'gifFile' in v || 'state' in v) this._v.image = v;
     this._send();
   }
   _send() {
@@ -32,7 +33,7 @@ export class Button {
     else if (i.gifFile) img.gifFile = i.gifFile;
     else if (i.imageFile) img.file = i.imageFile;
     else if (i.image) img.data = Buffer.isBuffer(i.image) ? 'data:image/png;base64,' + i.image.toString('base64') : i.image;
-    else img.state = 0;   // sem ícone seu: o do plugin.json
+    else img.state = Number(i.state) || 0;   // sem ícone seu: o do plugin.json (states[n]; o padrão é o [0])
     this.plugin._raw({ type: 'button.set', id: this.id, image: img, ...(this._v.text != null ? { text: String(this._v.text) } : {}) });
   }
   /** Aviso curto (aparece como resultado do toque). */
@@ -55,6 +56,7 @@ export class Plugin {
     this.buttons = new Map();      // id -> Button
     this._actions = new Map();     // nome da ação (curto ou completo) -> tratadores
     this._global = [];             // promessas pendentes de getGlobal
+    this._globalFns = [];          // tratadores de onGlobalSettings
     this._events = new Map();      // evento do computador -> tratadores
     this._watch = null;            // apps pedidos com watchApps (null = os do plugin.json)
     this.onClose = () => process.exit(0);   // o app caiu/fechou a conexão: o plugin sai junto
@@ -69,12 +71,14 @@ export class Plugin {
   /** Evento do computador, só para o que o plugin.json declarar em "events". 'frontApp', 'appLaunch' e 'appExit' recebem { id, name } do app; os outros não recebem nada. */
   on(event, handler) { this._events.set(event, [...(this._events.get(event) ?? []), handler]); return this; }
   /** Troca a lista de apps de appLaunch/appExit (substitui o "apps" do plugin.json; até 32). */
-  watchApps(apps) { this._watch = [...apps]; this._raw({ type: 'apps.watch', apps: this._watch }); }
+  watchApps(apps) { this._watch = [...apps]; if (this.ws.readyState === 1) this._raw({ type: 'apps.watch', apps: this._watch }); }   // antes de conectar, vai junto com o registro
   /** Botões ativos (opcionalmente só de uma ação). */
   list(name) { return [...this.buttons.values()].filter((b) => !name || b.action === name || shortOf(b.action) === name); }
   /** Configuração global do plugin (persiste). */
   getGlobal() { return new Promise((res) => { this._global.push(res); this._raw({ type: 'global.get' }); }); }
   setGlobal(settings) { this._raw({ type: 'global.set', settings }); }
+  /** Chama fn(configuração) quando o host manda a configuração global: a tela gravou (ui.setGlobal), você gravou (setGlobal) ou pediu (getGlobal). Não chame setGlobal aqui dentro sem conferir se mudou (entraria em laço). */
+  onGlobalSettings(fn) { this._globalFns.push(fn); return this; }
   /** Abre um endereço http/https no navegador do usuário. */
   openUrl(url, params) { this._raw({ type: 'open', url, ...(params ? { params } : {}) }); }
   /** Aperta um atalho de teclado no computador (ex.: 'cmd+shift+4'; "cmd" vira Ctrl fora do Mac). */
@@ -84,15 +88,19 @@ export class Plugin {
 
   /** Envia uma mensagem do protocolo como está (uso avançado). */
   send(o) { this._raw(o); }
-  _raw(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  _raw(o) {   // antes de a conexão abrir, a mensagem espera o registro (senão um getGlobal() no início nunca responderia)
+    const s = JSON.stringify(o);
+    if (this.ws.readyState === 1) this.ws.send(s); else if (this.ws.readyState === 0) this.ready.then(() => this.ws.send(s));
+  }
   _onMessage(m) {
     if (this.onRaw) { try { this.onRaw(m); } catch (e) { this.log(`onRaw: ${e?.stack || e}`, 'error'); } }
-    if (m.type === 'global.settings') { const r = this._global.shift(); if (r) r(m.settings || {}); return; }
+    if (m.type === 'global.settings') {
+      const g = m.settings || {}, r = this._global.shift(); if (r) r(g);
+      for (const fn of this._globalFns) this._safe('onGlobalSettings', () => fn(g));
+      return;
+    }
     if (m.type === 'event') {
-      for (const fn of this._events.get(m.event) ?? []) {
-        const fail = (e) => this.log(`${m.event}: ${e?.stack || e}`, 'error');
-        try { const r = fn(m.app); if (r && typeof r.catch === 'function') r.catch(fail); } catch (e) { fail(e); }
-      }
+      for (const fn of this._events.get(m.event) ?? []) this._safe(m.event, () => fn(m.app));
       return;
     }
     if (m.type === 'button.add') { const b = new Button(this, m); this.buttons.set(b.id, b); this._call(b, 'onAdd'); return; }
@@ -110,7 +118,11 @@ export class Plugin {
   }
   _call(b, fn, ...args) {
     const h = this._actions.get(b.action) ?? this._actions.get(shortOf(b.action)); if (!h || typeof h[fn] !== 'function') return;
-    try { const r = h[fn](b, ...args); if (r && typeof r.catch === 'function') r.catch((e) => this.log(`${fn}: ${e?.stack || e}`, 'error')); }
-    catch (e) { this.log(`${fn}: ${e?.stack || e}`, 'error'); }
+    this._safe(fn, () => h[fn](b, ...args));
+  }
+  /** Roda um tratador seu: o erro (síncrono ou de async) vai para o log e não derruba o serviço. */
+  _safe(what, run) {
+    const fail = (e) => this.log(`${what}: ${e?.stack || e}`, 'error');
+    try { const r = run(); if (r && typeof r.catch === 'function') r.catch(fail); } catch (e) { fail(e); }
   }
 }

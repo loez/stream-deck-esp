@@ -13,14 +13,26 @@ function pngSolido(r, g, b) {
 }
 const CORES = { vermelho: [220, 50, 50], verde: [40, 170, 90], azul: [50, 110, 220] };
 
+let passo = 1, bloqueado = false;   // passo: configuração GLOBAL (vale para todos os botões); bloqueado: evento do computador
+
 function desenhar(b) {   // ícone (PNG em Buffer) + texto que o app desenha por cima (só aparece se o usuário marcar "mostrar texto do plugin")
   const cor = CORES[b.settings.cor] || CORES.azul;
-  b.set({ image: pngSolido(...cor), text: `${b.settings.titulo || 'Toques'}\n${b.state.toques || 0}` });
+  const titulo = bloqueado ? (EN ? 'Locked' : 'Bloqueado') : b.settings.titulo || (EN ? 'Taps' : 'Toques');
+  b.set({ image: pngSolido(...cor), text: `${titulo}\n${b.state.toques || 0}` });
 }
 
 const plugin = new Plugin();   // endereço/porta: argumentos do processo; id: plugin.json
+const EN = plugin.language === 'en';
+const somar = (b, n) => { b.state.toques = Math.max(0, (b.state.toques || 0) + n); desenhar(b); };
+const usar = (g) => { passo = Number(g.passo) || 1; };
+
 plugin.action('contador', {
-  onAdd: desenhar,                                                               // botão atribuído (ou página carregada)
-  onPress: (b) => { b.state.toques = (b.state.toques || 0) + 1; desenhar(b); b.toast(`Toques: ${b.state.toques}`); },
-  onSettings: desenhar,                                                          // a configuração mudou (tela de configuração salvou)
+  onAdd: desenhar,                                                               // botão atribuído (ou o serviço acabou de subir)
+  onPress: (b) => { somar(b, passo); b.toast(`${EN ? 'Taps' : 'Toques'}: ${b.state.toques}`); },   // tecla (e aperto do knob)
+  onRotate: (b, ticks) => somar(b, ticks * passo),                               // knob: ticks > 0 = horário
+  onSettings: desenhar,                                                          // a configuração do botão mudou (tela de configuração)
+  onActive: (b, ativo) => { if (ativo) desenhar(b); },                           // a página voltou para o aparelho
 });
+plugin.onGlobalSettings(usar);                                                   // a tela gravou a configuração global
+plugin.getGlobal().then(usar);
+for (const [evento, valor] of [['lock', true], ['unlock', false]]) plugin.on(evento, () => { bloqueado = valor; plugin.list().forEach(desenhar); });   // pedidos em "events" no plugin.json

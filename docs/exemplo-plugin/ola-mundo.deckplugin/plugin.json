@@ -1,16 +1,19 @@
 {
   "id": "com.exemplo.olamundo",
   "name": "Olá Mundo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Você",
-  "description": "Plugin de exemplo: um contador que mostra um ícone colorido e o número de toques.",
+  "description": "Plugin de exemplo: um contador com ícone colorido, que funciona na tecla e no knob.",
   "main": "plugin/app.js",
+  "events": ["lock", "unlock"],
   "actions": [
     {
       "id": "com.exemplo.olamundo.contador",
       "name": "Contador",
-      "tooltip": "Conta quantas vezes o botão foi tocado",
+      "tooltip": "Conta os toques; no knob, girar soma ou subtrai",
+      "controllers": ["Keypad", "Encoder"],
       "ui": "pi/index.html"
     }
-  ]
+  ],
+  "locales": { "en": { "Olá Mundo": "Hello World", "Contador": "Counter", "Conta os toques; no knob, girar soma ou subtrai": "Counts taps; on a knob, turning adds or subtracts", "Plugin de exemplo: um contador com ícone colorido, que funciona na tecla e no knob.": "Example plugin: a counter with a colored icon, for keys and knobs." } }
 }

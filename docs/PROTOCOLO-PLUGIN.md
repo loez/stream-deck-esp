@@ -24,10 +24,10 @@ const plugin = new Plugin();            // endereço/porta: argumentos do proces
 plugin.action('contador', {             // nome curto (o que vem depois do último ponto do id da ação) ou o id completo
   onAdd:      (b) => {},                // botão apareceu (b.settings = configuração salva)
   onRemove:   (b) => {},
-  onPress:    (b) => {},                // toque; onDown/onUp = pressionar/soltar
+  onPress:    (b) => {},                // toque; onDown/onUp = pressionar/soltar (quando chegam: CRIAR-PLUGIN.md, 6.1)
   onRotate:   (b, ticks, apertado) => {}, // knob girado (ticks > 0 = horário); b.controller === 'Encoder'
   onSettings: (b, settings) => {},      // a configuração do botão mudou
-  onActive:   (b, ativo) => {},         // a página do botão entrou/saiu da placa (pause trabalho caro quando false)
+  onActive:   (b, ativo) => {},         // o botão ficou visível ou saiu da tela (pause trabalho caro quando false)
   onMessage:  (b, payload) => {},       // mensagem da tela de configuração
 });
 ```
@@ -36,11 +36,13 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 | Objeto | Membro | O que faz |
 |---|---|---|
 | `Button` | `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | `state` é área livre sua (não persiste) |
-| | `set({ image, imageFile, gif, gifFile, text })` | muda ícone/texto; o que você não passa continua como estava |
+| | `set({ image, imageFile, gif, gifFile, state, text })` | muda ícone/texto; o que você não passa continua como estava |
 | | `toast(msg)` · `alert()` | aviso curto · marca o botão como falho (seção 2.2) |
 | | `save(settings)` | grava a configuração do botão (persiste; chama `onSettings` aqui e na tela) |
 | | `sendToUI(payload)` | manda uma mensagem à tela de configuração aberta deste botão |
-| `Plugin` | `list([ação])` | botões ativos (opcionalmente só de uma ação) |
+| `Plugin` | `list([ação])` | todos os botões atribuídos, visíveis ou não (`b.active`) |
+| | `on(evento, fn)` · `watchApps(apps)` | eventos do computador (seção 2.1) |
+| | `onGlobalSettings(fn)` | a configuração global mudou ou foi lida |
 | | `getGlobal()` → Promise · `setGlobal(obj)` | configuração global do plugin |
 | | `openUrl(url[, params])` · `hotkey('cmd+shift+4')` | abrir endereço http/https · atalho (`cmd` vira Ctrl fora do Mac) |
 | | `language` · `log(msg, nível)` · `ready` · `onClose` | idioma do app (`'pt-BR'` ou `'en'`, vem em `argv[4]`) · log do plugin · promessa da conexão · o padrão é sair junto com o host |
@@ -108,7 +110,7 @@ O app serve este script; a página do plugin só inclui. Ela recebe na URL `port
   ui.onMessage((payload) => { /* mensagem do serviço (b.sendToUI) */ });
   ui.save({ cor: 'azul' });       // grava a configuração do botão
   ui.send({ type: 'teste' });     // manda ao serviço (onMessage do botão)
-  // ui.getGlobal() -> Promise · ui.setGlobal(obj) · ui.ready · ui.id / ui.language
+  // ui.getGlobal() -> Promise · ui.setGlobal(obj) · ui.onGlobalSettings(fn) · ui.ready · ui.id / ui.language / ui.controller / ui.device
 </script>
 ```
 A tela só consegue agir no **próprio** botão (o host ignora o `id` que ela mandar em mensagens).
@@ -136,12 +138,12 @@ Num knob: apertar = `button.down`, soltar = `button.up`, com `button.press` ante
 |---|---|
 | `button.add {id, action, key, settings}` | `onAdd` |
 | `button.remove {id, action, key}` | `onRemove` |
-| `button.down` · `button.press {settings}` · `button.up` (a cada toque, nessa ordem) | `onDown` · `onPress` · `onUp` |
+| `button.down` · `button.press {settings}` · `button.up` (nessa ordem; o momento de cada um varia com o aparelho: CRIAR-PLUGIN.md, 6.1) | `onDown` · `onPress` · `onUp` |
 | `button.rotate {ticks, pressed}` (knob) | `onRotate` |
 | `button.active {active}` | `onActive` |
 | `button.settings {settings}` (alguém salvou) | `onSettings` |
 | `message {payload}` (da tela) | `onMessage` |
-| `global.settings {settings}` | resolve `getGlobal()` |
+| `global.settings {settings}` (resposta a `global.get`, e a cada `global.set`, do serviço ou de uma tela) | resolve `getGlobal()` e chama `onGlobalSettings` |
 | `event {event, app?}` (só para quem declarou; seção 2.1) | `on(evento, …)` |
 
 | Serviço → host | Vem de |
@@ -193,9 +195,9 @@ node sdk/adaptar-plugin.mjs "<pasta-do-plugin>" --atualizar   # só troca deck-s
 ```
 
 ## 8. Testes
-- `cd node && npm run test:sdk` — o SDK contra um host falso e a camada `ulanzi-compat` (25 verificações).
-- `npm run test:deck` — o host real com o protocolo v2: plugin escrito com o SDK, tela simulada, configuração do botão e global, segurança (id forjado, Origin, segunda conexão, id de outro botão), importação e remoção (37 verificações).
+- `cd node && npm run test:sdk` — o SDK contra um host falso e a camada `ulanzi-compat` (37 verificações, incluindo a tela e o plugin de exemplo).
+- `npm run test:deck` — o host real com o protocolo v2: plugin escrito com o SDK, tela simulada, configuração do botão e global, segurança (id forjado, Origin, segunda conexão, id de outro botão), importação e remoção (39 verificações).
 - `npm run test:plugins` — o host real com um plugin falso na língua legada do Ulanzi (98 verificações).
 - `npm run test:pi-theme` — tema das telas de configuração: cópias iguais à fonte e onde o app o inclui.
 - `npm run test:plugin-events` — eventos do computador: nada é consultado sem interessado, leitura de cada sistema e o servidor real com plugins que declaram ou não.
-Exemplos: `docs/exemplo-plugin/ola-mundo.deckplugin` (contador com tela de configuração) e `plugins-proprios/bateria-esp.deckplugin` (plugin real).
+Exemplos: `docs/exemplo-plugin/ola-mundo.deckplugin` (contador na tecla e no knob, com tela de configuração) e `plugins-proprios/bateria-esp.deckplugin` (plugin real).

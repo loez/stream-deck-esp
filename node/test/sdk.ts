@@ -19,10 +19,18 @@ plugin.action('btn', {
   onPress: async (b) => { b.state.n = (b.state.n || 0) + 1; b.set({ image: 'data:image/png;base64,AAAA', text: 'n=' + b.state.n }); b.toast('toque ' + b.state.n); const g = await plugin.getGlobal(); b.save({ n: b.state.n, g: g.x }); },
   onSettings: (b, s) => b.set({ text: 'cfg ' + JSON.stringify(s) }),
   onActive: (b, a) => plugin.log('active ' + a),
-  onMessage: (b, p) => { if (p.type === 'gif') b.set({ gif: Buffer.from('GIF89a') }); else if (p.type === 'gifFile') b.set({ gifFile: 'r/a.gif' }); else if (p.type === 'file') b.set({ imageFile: 'r/a.png' }); else if (p.type === 'png') b.set({ image: Buffer.from('PNG') }); else if (p.type === 'boom') throw new Error('x'); else if (p.type === 'misc') { plugin.openUrl('https://x.example', { a: '1' }); plugin.hotkey('cmd+k'); b.alert(); } else b.sendToUI({ type: 'eco', p }); },
+  onMessage: (b, p) => { if (p.type === 'gif') b.set({ gif: Buffer.from('GIF89a') }); else if (p.type === 'gifFile') b.set({ gifFile: 'r/a.gif' }); else if (p.type === 'file') b.set({ imageFile: 'r/a.png' }); else if (p.type === 'png') b.set({ image: Buffer.from('PNG') }); else if (p.type === 'boom') throw new Error('x'); else if (p.type === 'state') b.set({ state: 2 }); else if (p.type === 'misc') { plugin.openUrl('https://x.example', { a: '1' }); plugin.hotkey('cmd+k'); b.alert(); } else b.sendToUI({ type: 'eco', p }); },
   onDown: (b) => plugin.log('down'), onUp: (b) => plugin.log('up'),
   onRemove: (b) => plugin.log('removido ' + b.id),
+  onRotate: (b, ticks, apertado) => plugin.log('giro ' + ticks + ' ' + apertado + ' ' + b.controller),
 });
+plugin.onGlobalSettings((g) => plugin.log('global ' + JSON.stringify(g)));
+`);
+fs.writeFileSync(path.join(TMP, 'cedo.mjs'), `
+import { Plugin } from './deck-plugin.mjs';
+const plugin = new Plugin();
+plugin.setGlobal({ cedo: 1 }); plugin.log('antes de conectar');           // sem esperar plugin.ready
+plugin.getGlobal().then((g) => plugin.log('resposta ' + g.v));
 `);
 fs.writeFileSync(path.join(TMP, 'compat.mjs'), `
 import UlanziApi from './ulanzi-compat.mjs';
@@ -94,6 +102,64 @@ check(!!(await waitFor((m) => m.type === 'open' && m.url === 'https://x.example'
 got.length = 0; host({ type: 'message', ...B, payload: { type: 'boom' } });
 const lg = await waitFor((m) => m.type === 'log' && m.level === 'error');
 check(!!lg && /x/.test(lg.message) && child.exitCode === null, 'erro dentro do tratador vai para o log e não derruba o plugin', JSON.stringify(lg));
+
+console.log('\n== knob, estado do plugin.json, configuração global');
+got.length = 0; host({ type: 'button.rotate', ...B, controller: 'Encoder', ticks: -3, pressed: true });
+check(!!(await waitFor((m) => m.type === 'log' && m.message === 'giro -3 true Keypad')), 'button.rotate -> onRotate(b, ticks, apertado)');
+got.length = 0; host({ type: 'message', ...B, payload: { type: 'state' } });
+const st = await waitFor((m) => m.type === 'button.set');
+check(st?.image.state === 2, 'set({state}) -> button.set com o ícone states[n]', JSON.stringify(st));
+got.length = 0; host({ type: 'global.settings', settings: { passo: 4 } });
+check(!!(await waitFor((m) => m.type === 'log' && m.message === 'global {"passo":4}')), 'global.settings sem getGlobal pendente -> onGlobalSettings');
+
+console.log('\n== mensagens antes de a conexão abrir');
+{
+  const first = sock; got.length = 0;
+  const c3 = spawn(process.execPath, ['cedo.mjs', '127.0.0.1', String(port)], { cwd: TMP, stdio: ['ignore', 'inherit', 'inherit'] });
+  await waitFor((m) => m.type === 'global.get');
+  check(got.map((m) => m.type).join() === 'hello,global.set,log,global.get', 'esperam o registro e saem na ordem', got.map((m) => m.type).join());
+  host({ type: 'global.settings', settings: { v: 'ok' } });
+  check(!!(await waitFor((m) => m.type === 'log' && m.message === 'resposta ok')), 'getGlobal() chamado no início responde');
+  c3.kill(); sock = first;
+}
+
+console.log('\n== plugin de exemplo da documentação');
+{
+  const first = sock; got.length = 0;
+  const dir = path.join(ROOT, '..', 'docs', 'exemplo-plugin', 'ola-mundo.deckplugin');
+  const ex = spawn(process.execPath, ['plugin/app.js', '127.0.0.1', String(port), 'pt-BR'], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'] });
+  const E = { id: 'cccccccc-0000-0000-0000-000000000003', action: 'com.exemplo.olamundo.contador', key: '0_3', controller: 'Encoder' };
+  const texto = async (t: string) => !!(await waitFor((m) => m.type === 'button.set' && m.text === t));
+  await waitFor((m) => m.type === 'global.get');
+  host({ type: 'global.settings', settings: {} });
+  host({ type: 'button.add', ...E, settings: {} });
+  check(await texto('Toques\n0'), 'add desenha o contador');
+  host({ type: 'global.settings', settings: { passo: 5 } });
+  host({ type: 'button.rotate', ...E, ticks: 2, pressed: false });
+  check(await texto('Toques\n10'), 'giro do knob soma ticks x passo global');
+  host({ type: 'event', event: 'lock' });
+  check(await texto('Bloqueado\n10'), 'evento lock redesenha');
+  host({ type: 'event', event: 'unlock' }); host({ type: 'button.press', ...E, settings: {} });
+  check(await texto('Toques\n15'), 'toque soma o passo');
+  ex.kill(); sock = first; got.length = 0;   // o hello do exemplo não pode valer como o da próxima seção
+}
+
+console.log('\n== tela de configuração (node/web/deck-ui.js)');
+{
+  const first = sock; got.length = 0;
+  const window: any = {};
+  new Function('window', 'location', fs.readFileSync(path.join(ROOT, 'web', 'deck-ui.js'), 'utf8'))(window, { search: `?port=${port}&id=${B.id}&controller=Encoder&device=N4Pro` });
+  const ui = new window.DeckUI(), seen: any[] = [];
+  ui.onGlobalSettings((g: any) => seen.push(g));
+  const early = ui.getGlobal();   // antes de a conexão abrir
+  await waitFor((m) => m.type === 'global.get');
+  check(ui.controller === 'Encoder' && ui.device === 'N4Pro' && got.map((m) => m.type).join() === 'hello,global.get', 'controller, device e getGlobal() antes de conectar (depois do registro)', got.map((m) => m.type).join());
+  host({ type: 'global.settings', settings: { a: 1 } });
+  check((await early).a === 1, 'getGlobal() da tela responde');
+  host({ type: 'global.settings', settings: { a: 2 } }); await sleep(200);
+  check(seen.length === 2 && seen[1].a === 2, 'ui.onGlobalSettings recebe as mudanças', JSON.stringify(seen));
+  ui.ws.close(); sock = first; got.length = 0;
+}
 
 console.log('\n== ulanzi-compat (UlanziApi e UlanziBridge sobre o SDK v2)');
 {

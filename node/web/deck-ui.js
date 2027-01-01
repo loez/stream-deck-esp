@@ -5,6 +5,7 @@
 //   ui.onMessage((payload) => { /* mensagem do serviço do plugin (b.sendToUI) */ });
 //   ui.save({ cor: 'azul' });          // grava a configuração do botão
 //   ui.send({ type: 'teste' });        // manda uma mensagem ao serviço do plugin (onMessage do botão)
+//   ui.onGlobalSettings((g) => { /* a configuração global mudou */ });   ui.controller · ui.device ('N4Pro' em aparelhos com knobs; senão null)
 //   DeckUI.formValue(form) · DeckUI.setFormValue(valores, form) · DeckUI.debounce(fn, ms) · DeckUI.query('nome')
 // Protocolo: docs/PROTOCOLO-PLUGIN.md. A página recebe na URL: port, address, id (do botão), plugin, action, key, language (em aparelhos com knobs, também controller e device).
 (function () {
@@ -13,19 +14,25 @@
       const q = new URLSearchParams(location.search);
       this.id = q.get('id'); this.plugin = q.get('plugin'); this.action = q.get('action'); this.key = q.get('key'); this.language = q.get('language') || 'pt_BR';   // 'pt_BR' | 'en' (idioma do app)
       this.controller = q.get('controller') || 'Keypad';   // 'Keypad' (tecla ou faixa) | 'Encoder' (knob)
-      this.settings = {}; this._set = []; this._msg = []; this._glob = [];
+      this.device = q.get('device');   // 'N4Pro' em aparelhos com knobs; null nos demais
+      this.settings = {}; this._set = []; this._msg = []; this._glob = []; this._gfn = []; this._queue = [];
       this._loadedFlag = false;
       this.ready = new Promise((res) => { this._res = res; });
       this.ws = new WebSocket(`ws://${q.get('address') || '127.0.0.1'}:${q.get('port')}`);
-      this.ws.onopen = () => this._send({ type: 'hello', protocol: 2, role: 'ui', id: this.id });
+      this.ws.onopen = () => { this._send({ type: 'hello', protocol: 2, role: 'ui', id: this.id }); this._queue.splice(0).forEach((s) => this.ws.send(s)); };
       this.ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
         if (m.type === 'button.settings') { this.settings = m.settings || {}; this._loadedFlag = true; this._res(this.settings); this._set.forEach((f) => f(this.settings)); }
         else if (m.type === 'message') this._msg.forEach((f) => f(m.payload));
-        else if (m.type === 'global.settings') { const r = this._glob.shift(); if (r) r(m.settings || {}); }
+        else if (m.type === 'global.settings') { const g = m.settings || {}, r = this._glob.shift(); if (r) r(g); this._gfn.forEach((f) => f(g)); }
       };
     }
-    _send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+    _send(o) {   // antes de a conexão abrir, a mensagem espera o registro
+      const s = JSON.stringify(o);
+      if (this.ws.readyState === 1) this.ws.send(s); else if (this.ws.readyState === 0) this._queue.push(s);
+    }
+    /** Chama fn(configuração global) quando ela mudar (o serviço ou uma tela gravou) e nas respostas de getGlobal. */
+    onGlobalSettings(fn) { this._gfn.push(fn); return this; }
     /** Chama fn com a configuração do botão agora (se já chegou) e sempre que ela mudar. */
     onSettings(fn) { this._set.push(fn); if (this._loaded()) fn(this.settings); return this; }
     _loaded() { return this._loadedFlag; }

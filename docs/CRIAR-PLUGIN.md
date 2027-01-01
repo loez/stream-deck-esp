@@ -105,7 +105,7 @@ plugin.action('contador', {                // nome curto (depois do último pont
   onDown:     (b) => {}, onUp: (b) => {},    // pressionar / soltar (a cada toque: down, press, up)
   onRotate:   (b, ticks, apertado) => {},    // knob girado (ticks > 0 = horário); ação com controllers "Encoder"
   onSettings: (b, settings) => {},           // a configuração do botão mudou (aqui ou na tela)
-  onActive:   (b, ativo) => {},              // a página do botão entrou/saiu da placa: pause trabalho caro quando false
+  onActive:   (b, ativo) => {},              // o botão ficou visível (página no aparelho) ou saiu: pause trabalho caro quando false
   onMessage:  (b, payload) => {},            // mensagem da tela de configuração
 });
 ```
@@ -114,8 +114,8 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 **`Button`** (um botão que usa uma ação sua)
 | Membro | O que faz |
 |---|---|
-| `id`, `action`, `key`, `settings`, `state`, `active` | identidade (`key` = `coluna_linha`), configuração salva, **`state` = área livre sua (não persiste)**, página ativa na placa |
-| `set({ image, imageFile, gif, gifFile, text })` | muda ícone/texto; o que você não passa continua como estava |
+| `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | identidade (`key` = `coluna_linha`), `'Keypad'` ou `'Encoder'` (knob), configuração salva, **`state` = área livre sua (não persiste)**, botão visível no aparelho agora |
+| `set({ image, imageFile, gif, gifFile, state, text })` | muda ícone/texto; o que você não passa continua como estava |
 | `toast(msg)` | aviso curto que some sozinho, no aparelho e na página ([onde aparece](PROTOCOLO-PLUGIN.md)) |
 | `alert()` | marca o botão como falho: aviso vermelho no aparelho e na página |
 | `save(settings)` | grava a configuração **deste botão** (persiste; chama `onSettings` aqui e na tela) |
@@ -125,13 +125,33 @@ Tratadores podem ser `async`; erro dentro deles vai para o log do plugin e **nã
 | Membro | O que faz |
 |---|---|
 | `action(nome, tratadores)` | registra uma ação |
-| `list([ação])` | botões ativos (opcionalmente só de uma ação): para atualizar vários de uma vez |
+| `list([ação])` | **todos** os botões atribuídos, também os de páginas fora da tela (filtre por `b.active`): para atualizar vários de uma vez |
 | `getGlobal()` → `Promise` · `setGlobal(obj)` | configuração **global** do plugin (persiste) |
+| `onGlobalSettings(fn)` | `fn(global)` quando a tela grava (`ui.setGlobal`), quando você grava e nas respostas de `getGlobal`. Se chamar `setGlobal` dentro dele, só quando o valor mudar (senão entra em laço) |
+| `on(evento, fn)` · `watchApps([...])` | eventos do computador (abaixo) |
 | `openUrl(url[, params])` | abre um endereço http/https no navegador do usuário |
 | `hotkey('cmd+shift+4')` | aperta um atalho no computador (`cmd` vira Ctrl fora do Mac) |
 | `language` | `'pt-BR'` ou `'en'` (idioma do app, fixo enquanto o plugin roda) |
 | `log(msg, nível)` | escreve no log do plugin (`info`, `warn`, `error`) |
 | `ready` · `onClose` · `send(msg)` | promessa da conexão · o que fazer ao perder o app · mensagem crua do protocolo (uso avançado) |
+
+Pode chamar `getGlobal`, `log` etc. logo no início: o que for enviado antes de a conexão abrir espera o registro.
+
+### 6.1 Quando cada toque chega (tecla, segurar, knob)
+| Onde | Quando `onDown`, `onPress` e `onUp` chegam |
+|---|---|
+| N4 Pro e D200H, tecla sem ação de "segurar" nem carrossel | `down` ao apertar; `press` e `up` **ao soltar** |
+| Tecla com ação de "segurar" ou carrossel | toque curto: os três juntos, ao soltar; segurando (600 ms), o plugin não recebe nada (roda a ação de segurar) |
+| Placa ESP32 e botão "testar" da página | os três juntos |
+| Knob (N4 Pro) | `down` e `up` na hora; `press` antes do `up` só se a ação também lista `Keypad` e o knob não foi girado apertado |
+
+- **Knob:** `onRotate(b, ticks, apertado)`: `ticks` pode ser maior que 1 num giro rápido (negativo = anti-horário); `apertado` = girando com o knob apertado. O deslize e a faixa de toque são `Keypad` (chegam como toque).
+- **Segurar dentro do plugin** (apertar para falar, ação diferente no toque longo): meça o tempo entre `onDown` e `onUp`. Só funciona nas linhas em que eles chegam separados; tenha um caminho por toque simples para os outros casos.
+```js
+onDown: (b) => { b.state.desde = Date.now(); },
+onUp:   (b) => { if (Date.now() - b.state.desde >= 800) apagar(b); },
+```
+- **Visível e oculto:** o plugin recebe `button.add` de todos os botões; `onActive(b, false)` avisa os que não estão na tela (outra página, outro item do carrossel). Redesenhe quando voltar a `true`.
 
 **Eventos do computador (opcionais).** Declare no `plugin.json` o que quer e registre com `plugin.on`:
 ```json
@@ -148,16 +168,18 @@ Eventos: `lock`, `unlock`, `suspend`, `resume`, `frontApp`, `appLaunch`, `appExi
 - `image`: data URI (PNG/JPG/GIF/SVG) ou `Buffer` PNG. **`imageFile`**: caminho dentro da pasta do plugin (`'resources/x.png'`).
 - `gif` (base64 ou `Buffer`) / **`gifFile`**: **anima** o botão.
 - `text` (com `\n`): desenhado **pelo app** por cima do ícone, **só se o usuário marcou "mostrar na placa o texto que o plugin envia"** no botão (por padrão o nome do botão é o dele). `null` limpa.
-- Sem ícone seu: vale o `states[0].image` da ação (ou o `icon`). Para usar outro estado do manifesto mande a mensagem crua: `plugin.send({ type: 'button.set', id: b.id, image: { state: 1 } })`.
+- Sem ícone seu: vale o `states[0].image` da ação (ou o `icon`). Para usar outro estado do manifesto: `b.set({ state: 1 })`.
 
 Regras e dicas:
 - O ícone padrão é quadrado (144x144); o app o ajusta ao botão **mantendo a proporção**, sem cortar nem distorcer (imagem parada ou GIF). Uma imagem larga preenche janelas largas (D200, faixa do N4, botão juntado) e, numa tecla quadrada, fica centrada na área livre. Desenhe com margens: a faixa do nome cobre a parte de baixo quando o botão tem título (ou a de cima, se o usuário escolher o título "Em cima"; o texto enviado pelo plugin segue a mesma escolha).
 - Reenviar o **mesmo** ícone não custa nada (o app compara), mas não mande `set` em alta frequência: cada ícone novo reenvia a imagem à placa. Atualize no máximo uma vez por segundo.
+- Se o usuário escolher uma **imagem própria** para o botão, ela vale no lugar do ícone do plugin.
+- **Faixa do knob (N4 Pro):** o título é o nome da ação (ou o que o usuário escreveu), o ícone fica à esquerda e até **2 linhas** do `text` aparecem embaixo, mesmo sem a opção "mostrar texto do plugin".
 - **GIF:** no máximo **8 botões animados por página** e ~3 MB de quadros por página (a placa tem pouca RAM; o app reduz quadros se passar); arquivo até 10 MB, 2048×2048 pixels, 600 quadros e 100 milhões de pixels somando os quadros (acima disso o botão fica com o 1º quadro). Prefira poucos quadros e ícone pequeno.
 - Para gerar ícones sem biblioteca, SVG em data URI resolve (veja `plugins-proprios/bateria-esp.deckplugin`, e o PNG de cor sólida do exemplo).
 
 ## 8. Tela de configuração (`ui`)
-Se a ação tem `ui`, o app abre esse HTML num iframe da página de configuração, ao selecionar o botão. Inclua `<script src="/deck-ui.js"></script>`; a página recebe na URL `port`, `address`, `id` (do botão), `plugin`, `action`, `key`, `language`.
+Se a ação tem `ui`, o app abre esse HTML num iframe da página de configuração, ao selecionar o botão. Inclua `<script src="/deck-ui.js"></script>`; a página recebe na URL `port`, `address`, `id` (do botão), `plugin`, `action`, `key`, `language` (em aparelhos com knobs, também `controller` e `device`).
 ```html
 <script src="/deck-ui.js"></script>
 <form id="f"><input name="cor"><button>Salvar</button></form>
@@ -167,13 +189,18 @@ Se a ação tem `ui`, o app abre esse HTML num iframe da página de configuraç�
   document.getElementById('f').onsubmit = (e) => { e.preventDefault(); ui.save(DeckUI.formValue('#f')); };
   ui.onMessage((payload) => { /* mensagem do serviço (b.sendToUI) */ });
   ui.send({ type: 'teste' });                                          // vai para o onMessage do botão
-  // ui.getGlobal() -> Promise · ui.setGlobal(obj) · ui.ready · ui.id · ui.language ('pt_BR' | 'en')
+  // ui.getGlobal() -> Promise · ui.setGlobal(obj) · ui.onGlobalSettings((g) => {})
+  // ui.ready · ui.id · ui.language ('pt_BR' | 'en') · ui.controller ('Keypad' | 'Encoder') · ui.device
 </script>
 ```
 Utilitários: `DeckUI.formValue(form)`, `DeckUI.setFormValue(valores, form)`, `DeckUI.debounce(fn, ms)` (salvar enquanto digita), `DeckUI.query('nome')`.
 - A tela só age no **próprio** botão (o app ignora o `id` que ela mandar). Ela **não** recebe o próprio eco de `save` (senão o formulário voltaria atrás enquanto se digita).
 - Só os arquivos **do plugin** são servidos (nunca `config.json`, `devices.json`, `channels.json`, `buttons.json`, `*.pem`, `package*.json`).
 - O app já aplica o seu tema escuro à tela, e o quadro acompanha a altura do conteúdo. Para levar o próprio tema, marque `<html data-deck-kit>` ([detalhes](PROTOCOLO-PLUGIN.md#31-tema-e-altura-da-tela-data-deck-kit)). Separe o que vale para este botão do que vale para todos. Para falar com o serviço (listar aparelhos, testar uma chave) use `ui.send` e responda com `b.sendToUI`.
+
+- **Componentes do tema** (sem CSS seu): `.card` com `<h2>`, `.status` com `data-kind="ok|warn|error|busy"`, `.actions` (linha de botões), `.row` (colunas), `button.primary` / `.danger` / `.link`, `label.check`, `details.card`.
+- **Opcional:** `node/web/pi-kit.js` (copiado para `pi/kit.js`, como nos plugins do projeto) dá `DeckKit()`: textos em `data-pt`/`data-en`, aviso "Salvo", linha de estado, botão que pede confirmação e repetição do pedido ao serviço enquanto ele liga.
+- `ui.onGlobalSettings` e `ui.device` são novos: num app antigo não existem (teste antes de usar se o plugin for distribuído).
 
 ## 9. Configurações e segredos
 | O quê | Onde fica | API |
@@ -182,6 +209,7 @@ Utilitários: `DeckUI.formValue(form)`, `DeckUI.setFormValue(valores, form)`, `D
 | Configuração **global** do plugin (conta, preferências) | arquivo do app, por plugin (apagado quando você apaga o plugin) | `getGlobal()`, `setGlobal()` |
 | **Segredos** (tokens, chaves, certificados) | `config.json` ou `*.pem` **na pasta do plugin** (0600, nunca servidos) | `fs` do Node |
 Estado de execução (contadores, cache) fica na memória do serviço (`b.state`); ele é refeito a cada início.
+A configuração de um botão precisa ser um **objeto** de até 50.000 caracteres em JSON (maior que isso não é gravada). O serviço fica sabendo das mudanças por `onSettings` (do botão) e `plugin.onGlobalSettings` (global).
 
 **Carrossel:** um botão pode ter vários itens de plugin ([carrossel](CARROSSEL.md)). Cada item é um contexto próprio (`actionid`): todos recebem `add`, só o visível fica `active`, e a posição (`key`) é a mesma para todos. Guarde estado por contexto, nunca por posição, e pare de redesenhar com frequência quando inativo.
 
@@ -202,6 +230,8 @@ Seu serviço pode consultar e controlar o app por HTTP em `http://127.0.0.1:${pr
 | `POST /api/test/<página>/<slot>` | "tocar" um botão (executa a ação dele) |
 | `GET /api/preview/<página>/<slot>.png` | imagem atual de um botão |
 | `GET /api/usb` | estado da conexão da placa por cabo ([`PROTOCOLO-USB.md`](PROTOCOLO-USB.md)) |
+| `POST /api/pick` `{kind: 'file'\|'folder'}` | abre o seletor nativo de arquivo ou pasta e devolve `{path}` (para a tela de configuração: escolher um som, um programa...) |
+Existe também a API com token `/api/v1`, para scripts e assistentes ([`API.md`](API.md)); um plugin não precisa dela.
 O `plugins-proprios/bateria-esp.deckplugin` é o exemplo real: lê `/api/status` e chama `/api/display`. Evite laços apertados; 2 a 5 segundos bastam.
 
 ## 12. Instalar e distribuir
@@ -211,6 +241,7 @@ Em **Configurações > Plugins de Terceiros**:
 - **Importar de outra pasta ou .zip:** `Escolher pasta…`, `Escolher .zip…` ou cole o caminho completo. **Procurar plugins no Ulanzi Studio** copia os já instalados lá (só macOS/Windows).
 - **Atualizar:** instalar de novo um plugin com o **mesmo `id`** (por URL ou .zip) **atualiza no lugar**: botões e configurações locais (`config.json`, certificados, `buttons.json`) ficam e o serviço reinicia. Se o plugin instalado guarda segredos o app pede confirmação quando a atualização vem de outra origem (outro repositório) e **sempre** que ela vem de um `.zip`. Importar por pasta com um id já existente é recusado ("já existe"): use a pasta vinculada (seção 13), URL ou .zip.
 - **Apagar:** botão **Apagar** do plugin: para o serviço, remove a pasta e as configurações globais e **limpa todo botão que usa uma ação dele** (em todas as páginas e subpastas; um botão juntado mantém o tamanho). Não dá para desfazer.
+- **Atualizar o app não atualiza o plugin instalado** (nem os do projeto): instale o plugin de novo para receber a versão nova.
 - O app **valida o manifesto**, **copia** para a pasta de plugins (macOS: `~/Library/Application Support/Stream Deck ESP/plugins/`; nos outros sistemas, `plugins/` dentro dos dados do app, ou `DECK_PLUGINS_DIR`), ignora `.git`/`__MACOSX` e atalhos (symlinks) que apontem para fora, deixa `config.json`/`*.pem` em 0600 e **nunca executa nada** na instalação.
 - A instalação por URL/.zip pede confirmação (**plugins rodam com as permissões do app**).
 
@@ -234,7 +265,7 @@ O servidor embute `ws` e `@napi-rs/canvas`, mas isso **não vale para o plugin**
 - **Instância isolada** (não toca nos seus dados): `DECK_DATA=$(mktemp -d) DECK_PORT=8821 DECK_PLUGIN_PORT=3927 DECK_NOMDNS=1 DECK_DRYRUN=1 DECK_PLUGINS_DIR=$DECK_DATA/plugins DECK_ULANZI_DIR=$DECK_DATA/nada node src/main.ts`.
 - **Sem a placa:** atribua com `POST /api/button/<página>/<slot>/plugin` `{"plugin":"<id>","action":"<id da ação>"}`, toque com `POST /api/test/<página>/<slot>` (devolve o `toast`) e veja o ícone em `GET /api/preview/<página>/<slot>.png`.
 - **Testes automatizados** (use como modelo): `cd node && npm run test:sdk` (SDK contra um host falso), `npm run test:deck` (host real + protocolo v2: tela simulada, configuração, segurança), `npm run test:plugins` (língua legada do Ulanzi), `npm run test:install` (instalação por URL/.zip e hot-reload).
-- Erros comuns: `EHOSTUNREACH` imediato no macOS = permissão de **Rede Local** negada ao app (Ajustes > Privacidade e Segurança > Rede Local; o app avisa na tela de Plugins); "com falha" = o serviço caiu 5 vezes em 60 s (veja o log); botão cinza/`...` = o plugin ainda não mandou ícone.
+- Erros comuns: `EHOSTUNREACH` imediato no macOS = permissão de **Rede Local** negada ao app (Ajustes > Privacidade e Segurança > Rede Local; o app avisa na tela de Plugins); "com falha" = o serviço caiu 5 vezes em 60 s (veja o log); botão cinza/`...` = o plugin ainda não mandou ícone; `fetch failed` só com servidor distante = o Node dá 250 ms por endereço para conectar (o app já ajusta o dele, o processo do plugin não): `net.setDefaultAutoSelectFamilyAttemptTimeout(2500)`.
 
 ## 16. Plugins do Ulanzi Studio (legado)
 Pastas `*.ulanziPlugin` (com `manifest.json` e o SDK da Ulanzi dentro) continuam sendo importadas e rodam aqui, falando a língua antiga que o host traduz (`node/src/plugin-protocol.ts`). Só plugins cujo serviço é JavaScript (Type `JavaScript`, `CodePath` `.js`); o que roda no navegador deles (HTML, ex.: OpenWeather) **não** é suportado.
@@ -282,10 +313,14 @@ plugin.action('luz', { onMessage: async (b, p) => { if (p.type === 'listar') b.s
 // tela
 ui.onMessage((m) => { if (m.type === 'aparelhos') preencherSelect(m.lista); }); ui.send({ type: 'listar' });
 ```
-**Configuração global** (uma conta para todos os botões do plugin): `await plugin.getGlobal()` no início e `plugin.setGlobal({ token })` na tela de login (`ui.setGlobal`).
+**Configuração global** (uma conta para todos os botões do plugin): a tela grava com `ui.setGlobal` e o serviço lê no início e acompanha as mudanças:
+```js
+let conta = await plugin.getGlobal();
+plugin.onGlobalSettings((g) => { conta = g; plugin.list().forEach(desenhar); });
+```
 
 ## 19. Referência rápida
 - Mensagens do protocolo, tabelas Host ↔ serviço ↔ tela: [`PROTOCOLO-PLUGIN.md`](PROTOCOLO-PLUGIN.md).
-- Exemplos: `docs/exemplo-plugin/ola-mundo.deckplugin` (contador com tela de configuração, sem dependências) e `plugins-proprios/bateria-esp.deckplugin` (plugin real: bateria, brilho e tela da placa).
+- Exemplos: `docs/exemplo-plugin/ola-mundo.deckplugin` (contador na tecla e no knob, configuração do botão e global, eventos do computador, idioma e tema; sem dependências) e `plugins-proprios/bateria-esp.deckplugin` (plugin real: bateria, brilho e tela da placa).
 - Código do host: `node/src/plugins.ts`, `node/src/plugin-protocol.ts`, `node/src/plugin-install.ts`. SDKs: `sdk/deck-plugin.mjs` (serviço), `node/web/deck-ui.js` (tela).
 - Controles deslizantes nativos: [`CONTROLES-DESLIZANTES.md`](CONTROLES-DESLIZANTES.md). Conexão da placa por cabo: [`PROTOCOLO-USB.md`](PROTOCOLO-USB.md). Plataformas: [`PLATAFORMAS.md`](PLATAFORMAS.md). Idiomas: [`TRADUCAO.md`](TRADUCAO.md).
