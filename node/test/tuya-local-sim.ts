@@ -72,10 +72,12 @@ export async function startSim(o: SimOptions) {
     const k = Buffer.from(sim.key);
     let buf: Buffer = Buffer.alloc(0), session: Buffer | null = null, mine: Buffer = Buffer.alloc(0), theirs: Buffer = Buffer.alloc(0), seq = 100;
     const use = () => session ?? k;
-    const write = async (data: Buffer) => {
+    // um quadro por vez: o aparelho de verdade não mistura os pedaços de duas respostas (no Windows a pausa de 1 ms dura ~15 ms e o heartbeat caía no meio)
+    let sending: Promise<void> = Promise.resolve();
+    const write = (data: Buffer) => (sending = sending.then(async () => {
       if (!sim.split) return void sock.write(data);
       for (let i = 0; i < data.length; i += 7) { if (sock.destroyed) return; sock.write(data.subarray(i, i + 7)); await new Promise((r) => setTimeout(r, 1)); }
-    };
+    }));
     const frame = (cmd: number, body: Buffer, retcode = 0) => (o.version === '3.5' ? frame66(seq++, cmd, body, use(), retcode) : frame55(seq++, cmd, body, o.version === '3.4' ? use() : undefined, retcode));
     /** Conteúdo como o aparelho monta: na 3.x com cabeçalho "3.x" nos STATUS; na 3.4 tudo cifrado. */
     const content = (object: object | null, header: boolean) => {
