@@ -75,7 +75,7 @@ Logo abaixo, em **Ao colocar o computador em repouso**, há ajustes próprios, i
 | Manter a tela como está | fica o que estava na tela quando o computador dormiu | não existe |
 | Screensaver (imagem parada) | uma imagem sua (ou o aviso "Em repouso"), com brilho próprio; sem rodízio, relógio ou data | não existe |
 
-Enquanto o computador dorme vale este ajuste, seja qual for o do bloqueio; ao acordar ainda bloqueado, volta o do bloqueio. Vale para o repouso do computador inteiro: **apagar só o monitor não conta**. Quem atualiza, ou importa um backup antigo, fica com "Apagar a tela".
+Enquanto o computador dorme vale este ajuste, seja qual for o do bloqueio; ao acordar ainda bloqueado, volta o do bloqueio. Vale para o repouso do computador inteiro: **apagar só o monitor não conta**. Quem atualiza, ou importa um backup antigo, fica com "Apagar a tela". **Exceção:** na placa ESP com o modo autônomo ligado, enquanto ninguém escolher uma opção de repouso, vale "Continuar com o modo autônomo": como antes, a placa passa para ele e mostra o relógio.
 
 **Limites.** Dormindo, o computador não redesenha nada, por isso a imagem é parada. Na placa ESP é ela que consulta o computador: se ele dormir antes de ela receber o aviso ou a imagem, fica o que estava (ou ela apaga pela regra da conexão que cai, abaixo). Com o modo autônomo ligado, "manter" e "screensaver" duram só alguns segundos: a placa passa para o modo autônomo. O N4 Pro e o D200 não seguram imagem sem o computador acordado (voltam à tela deles ou apagam). O repouso na placa ESP **não foi conferido** em aparelho.
 

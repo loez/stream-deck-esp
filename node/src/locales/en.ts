@@ -1010,6 +1010,7 @@ export const EN: Record<string, string> = {
   "Ao bloquear o computador": "When the computer is locked",
   "Ao colocar o computador em repouso": "When the computer goes to sleep",
   "Screensaver (imagem parada)": "Screensaver (still picture)",
+  "Continuar com o modo autônomo (padrão)": "Keep standalone mode as before (default)",
   "Em repouso": "Sleeping",
   "A placa fica com o que estava na tela quando o computador dormiu.": "The board keeps what was on screen when the computer went to sleep.",
   "Sem o computador nada é redesenhado: fica uma imagem só, sem rodízio nem relógio. Se o computador dormir antes de a placa receber a imagem, ela pode não aparecer.": "Without the computer nothing is redrawn: a single picture stays, with no rotation or clock. If the computer falls asleep before the board receives the picture, it may not show.",

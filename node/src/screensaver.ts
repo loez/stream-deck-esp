@@ -20,7 +20,7 @@ import './render.ts';   // registra a fonte MontserratDeck
 
 export type SaverMode = 'keep' | 'off' | 'screensaver';
 /** interval: segundos por imagem; brightness: % enquanto bloqueado; offMin: apaga depois de N minutos bloqueado (0 = nunca). */
-export type SaverPrefs = { mode: SaverMode; sleep: SaverMode; sleepImage: string; sleepBrightness: number; images: string[]; interval: number; clock: boolean; date: boolean; brightness: number; offMin: number };
+export type SaverPrefs = { mode: SaverMode; sleep: SaverMode; sleepChosen: boolean; sleepImage: string; sleepBrightness: number; images: string[]; interval: number; clock: boolean; date: boolean; brightness: number; offMin: number };
 export const SAVER_MAX_IMAGES = 12;
 export const SAVER_FILE = /^ss_\d+_\d+\.jpg$/;
 const KEY = /^(n4|d200|esp:\d{3,4}x\d{3,4})$/;
@@ -31,7 +31,7 @@ const dir = path.join(DATA, 'screensaver'), imgDir = path.join(dir, 'img'), pref
 export const modesFor = (key: string): SaverMode[] => (key.startsWith('esp') ? ['keep', 'off', 'screensaver'] : ['off', 'screensaver']);
 /** O que dá para fazer no repouso. N4 e D200 sem o keepalive do computador voltam à tela deles (ou apagam): só apagar. */
 export const sleepsFor = (key: string): SaverMode[] => (key.startsWith('esp') ? ['off', 'keep', 'screensaver'] : ['off']);
-export const defaultsFor = (key: string): SaverPrefs => ({ mode: modesFor(key)[0]!, sleep: 'off', sleepImage: '', sleepBrightness: 40, images: [], interval: 60, clock: true, date: true, brightness: 40, offMin: 0 });
+export const defaultsFor = (key: string): SaverPrefs => ({ mode: modesFor(key)[0]!, sleep: 'off', sleepChosen: false, sleepImage: '', sleepBrightness: 40, images: [], interval: 60, clock: true, date: true, brightness: 40, offMin: 0 });
 
 let all: Record<string, unknown> | null = null, revision = 0;
 const load = (): Record<string, unknown> => {
@@ -44,7 +44,8 @@ const load = (): Record<string, unknown> => {
 function clean(key: string, v: any, base: SaverPrefs): SaverPrefs {
   const out = { ...base };
   if (modesFor(key).includes(v?.mode)) out.mode = v.mode;
-  if (sleepsFor(key).includes(v?.sleep)) out.sleep = v.sleep;
+  if (sleepsFor(key).includes(v?.sleep)) { out.sleep = v.sleep; out.sleepChosen = true; }
+  if (typeof v?.sleepChosen === 'boolean') out.sleepChosen = v.sleepChosen;   // false: ninguém escolheu o repouso (placa com modo autônomo continua como antes)
   if (Array.isArray(v?.images)) out.images = [...new Set<string>(v.images.filter((f: unknown) => typeof f === 'string' && SAVER_FILE.test(f) && fs.existsSync(path.join(imgDir, f))))].slice(0, SAVER_MAX_IMAGES);
   if (v?.sleepImage === '' || (typeof v?.sleepImage === 'string' && SAVER_FILE.test(v.sleepImage) && fs.existsSync(path.join(imgDir, v.sleepImage)))) out.sleepImage = v.sleepImage;
   for (const k of ['interval', 'brightness', 'sleepBrightness', 'offMin'] as const) if (Number.isInteger(v?.[k]) && v[k] >= RANGE[k][0] && v[k] <= RANGE[k][1]) out[k] = v[k];

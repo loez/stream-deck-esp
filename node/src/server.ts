@@ -347,7 +347,8 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
    *  ajuste do repouso; "manter" fica com o que estava quando o computador dormiu. */
   const boardScreen = (): 'sleep' | 'lock' | null => {
     const p = espSaver();
-    if (isSleeping()) { if (p.sleep !== 'keep') return 'sleep'; if (!lockedBeforeSleep()) return null; }
+    // modo autônomo e repouso nunca escolhido: como antes do ajuste existir (vale só a regra do bloqueio e a placa passa para o modo autônomo, com o relógio)
+    if (isSleeping() && (p.sleepChosen || saRev() === '0')) { if (p.sleep !== 'keep') return 'sleep'; if (!lockedBeforeSleep()) return null; }
     return isLocked() && p.mode !== 'keep' ? 'lock' : null;
   };
   let boardShows: Buffer[] | null = null, staleTouch = 0;   // o que a placa recebeu no lugar da página; consultas normais que faltam para os toques voltarem a valer
@@ -568,7 +569,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         }
         if (p === '/api/commands') return send(res, 200, { allow: commandsAllowed() });   // permissão de "Executar comando" (só deste computador)
         if (p === '/api/lock-policy') return send(res, 200, { available: lockEvents(), ignore: ignoreWhenLocked() });
-        if (p === '/api/screensaver') return send(res, 200, { available: lockEvents(), modes: modesFor(saverKey(ws)), sleeps: sleepsFor(saverKey(ws)), max: SAVER_MAX_IMAGES, ...getSaver(saverKey(ws)) });
+        if (p === '/api/screensaver') return send(res, 200, { available: lockEvents(), modes: modesFor(saverKey(ws)), sleeps: sleepsFor(saverKey(ws)), standalone: saverKind(ws) === 'esp' && saRev() !== '0', max: SAVER_MAX_IMAGES, ...getSaver(saverKey(ws)) });
         if (p === '/api/screensaver/preview.png') { const sc = store.settings.screen; return send(res, 200, await saverPreview(saverKind(ws), sc.w, sc.h, getSaver(saverKey(ws)), Number(url.searchParams.get('i')) || 0, url.searchParams.get('for') === 'sleep'), 'image/png'); }
         if (p.startsWith('/api/screensaver/image/')) { const f = saverImagePath(p.slice(23)); return f ? send(res, 200, fs.readFileSync(f), 'image/jpeg') : send(res, 404, { erro: '?' }); }
         if (p === '/api/icones') return send(res, 200, iconIndex());   // pacote local de ícones: índice de busca/categorias (nada vem da internet)

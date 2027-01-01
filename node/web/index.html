@@ -1217,7 +1217,7 @@ async function drawSaverBox() {
     <img id="ss_prev" src="${shot()}" alt="${t('Prévia do screensaver')}" style="display:block;max-width:100%;width:420px;border-radius:8px;margin-top:10px">`}
     <div class="msg" id="ss_msg"></div>
     <h3 style="margin-top:18px">${t('Ao colocar o computador em repouso')}</h3>
-    <select id="ss_sleep" style="max-width:320px">${opt(r.sleeps, r.sleep, (v) => t(sleepNames[v]) + (r.sleeps.length > 1 && v === r.sleeps[0] ? ' ' + t('(padrão)') : ''))}</select>
+    <select id="ss_sleep" style="max-width:320px">${r.standalone ? `<option value="" ${r.sleepChosen ? '' : 'selected'}>${t('Continuar com o modo autônomo (padrão)')}</option>` : ''}${opt(r.sleeps, r.standalone && !r.sleepChosen ? '' : r.sleep, (v) => t(sleepNames[v]) + (!r.standalone && r.sleeps.length > 1 && v === r.sleeps[0] ? ' ' + t('(padrão)') : ''))}</select>
     <div class="note">${r.sleeps.length > 1
       ? [sleepNotes[r.sleep] && t(sleepNotes[r.sleep]), r.sleep !== 'off' && t('Com o modo autônomo ligado, poucos segundos depois a placa passa para ele.')].filter(Boolean).join(' ')
       : t('Neste aparelho não há screensaver nem imagem no repouso: sem o computador acordado ele não segura a tela, que apaga.')} ${t('Vale quando o computador inteiro entra em repouso; apagar só o monitor não conta.')}</div>
@@ -1228,7 +1228,7 @@ async function drawSaverBox() {
     <div class="msg" id="sl_msg"></div>`;
   const save = async (patch) => { const x = await api('/api/screensaver', j('POST', patch)); if (x.erro) toast(x.erro); await drawSaverBox(); drawLockBox(); };
   $('ss_mode').onchange = () => save({ mode: $('ss_mode').value });
-  $('ss_sleep').onchange = () => save({ sleep: $('ss_sleep').value });
+  $('ss_sleep').onchange = () => save($('ss_sleep').value ? { sleep: $('ss_sleep').value } : { sleepChosen: false });
   if (r.sleep === 'screensaver') {
     if ($('sl_rm')) $('sl_rm').onclick = () => save({ sleepImage: '' });
     $('sl_add').onclick = () => $('sl_file').click();

@@ -75,7 +75,7 @@ Just below, under **When the computer goes to sleep**, there are separate settin
 | Keep the screen as it is | what was on screen when the computer went to sleep stays | not available |
 | Screensaver (still picture) | one picture of yours (or a "Sleeping" notice), with its own brightness; no rotation, clock or date | not available |
 
-While the computer sleeps this setting applies, whatever the lock one is; waking up still locked brings the lock one back. This is about the whole computer going to sleep: **turning off only the monitor does not count**. If you update, or import an old backup, you get "Turn the screen off".
+While the computer sleeps this setting applies, whatever the lock one is; waking up still locked brings the lock one back. This is about the whole computer going to sleep: **turning off only the monitor does not count**. If you update, or import an old backup, you get "Turn the screen off". **Exception:** on an ESP board with standalone mode on, until you pick a sleep option, "Keep standalone mode as before" applies: as before, the board switches to it and shows the clock.
 
 **Limits.** A sleeping computer redraws nothing, so the picture is still. The ESP board is the one that polls the computer: if the computer falls asleep before the board receives the instruction or the picture, what was there stays (or the board turns off under the dropped-connection rule below). With standalone mode on, "keep" and "screensaver" last only a few seconds: the board switches to standalone mode. The N4 Pro and the D200 cannot hold a picture without an awake computer (they go back to their own screen or turn off). Sleep on the ESP board has **not been checked** on a device.
 

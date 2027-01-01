@@ -191,6 +191,19 @@ try {
   await power('resume');
   await req('POST', '/api/screensaver', { sleep: 'off' });
 
+  // placa com modo autônomo e repouso nunca escolhido: como antes (a placa recebe a página e passa para o modo autônomo, com o relógio)
+  await req('POST', '/api/standalone', { enabled: true, page: (await req('GET', '/api/config')).json.current });
+  await req('POST', '/api/screensaver', { sleepChosen: false });
+  await power('suspend');
+  const alone = await poll();
+  check(alone.sa !== '0' && alone.off === false, 'modo autônomo sem escolha de repouso: não apaga ao dormir');
+  await power('resume');
+  await req('POST', '/api/screensaver', { sleep: 'off' });
+  await power('suspend');
+  check((await poll()).off === true, 'modo autônomo com "apagar" escolhido: apaga');
+  await power('resume');
+  await req('POST', '/api/standalone', { enabled: false });
+
   const old = await poll('');
   check(old.buttons.length === old.cols * old.rows && old.ss === true && !old.tiles, 'firmware antigo: a imagem repartida pela grade');
   check((await req('GET', `/api/img/${old.buttons.length - 1}.raw`, undefined, board)).raw.length === old.w * old.h * 2, 'cada pedaço no tamanho do botão');
