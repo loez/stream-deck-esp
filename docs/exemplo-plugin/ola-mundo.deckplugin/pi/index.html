@@ -1,13 +1,23 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Olá Mundo</title>
-<style>body{font:13px system-ui;background:#1b1b20;color:#eee;margin:0;padding:12px}label{display:block;margin:10px 0 4px}input,select{width:100%;padding:6px;background:#2a2a31;color:#eee;border:1px solid #444;border-radius:6px;box-sizing:border-box}button{margin-top:12px;padding:7px 14px}</style></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Olá Mundo</title></head>
 <body>
-<label>Título</label><input id="titulo" placeholder="Toques">
-<label>Cor do ícone</label><select id="cor"><option value="azul">Azul</option><option value="verde">Verde</option><option value="vermelho">Vermelho</option></select>
-<button id="salvar">Salvar</button> <span id="ok"></span>
+<!-- Sem CSS próprio: o app aplica o tema dele (/pi-theme.css). Classes úteis: card, status, actions, row, button.primary/danger/link, label.check. -->
+<div class="card">
+  <h2 data-en="This button">Este botão</h2>
+  <label for="titulo" data-en="Title">Título</label><input id="titulo">
+  <label for="cor" data-en="Icon color">Cor do ícone</label>
+  <select id="cor"><option value="azul" data-en="Blue">Azul</option><option value="verde" data-en="Green">Verde</option><option value="vermelho" data-en="Red">Vermelho</option></select>
+</div>
+<div class="card">
+  <h2 data-en="All counters">Todos os contadores</h2>
+  <label for="passo" data-en="Step per tap or knob click">Passo por toque ou por clique do knob</label><input id="passo" type="number" min="1" value="1">
+</div>
 <script src="/deck-ui.js"></script>   <!-- SDK da tela de configuração: servido pelo app -->
 <script>
 const ui = new DeckUI();                                   // lê port/address/id da URL e conecta
+if (String(ui.language).startsWith('en')) for (const el of document.querySelectorAll('[data-en]')) el.textContent = el.dataset.en;
 ui.onSettings((s) => { titulo.value = s.titulo || ''; cor.value = s.cor || 'azul'; });   // configuração atual do botão (e sempre que mudar)
-salvar.onclick = () => { ui.save({ titulo: titulo.value, cor: cor.value }); ok.textContent = 'Salvo ✓'; setTimeout(() => ok.textContent = '', 1500); };
+titulo.onchange = cor.onchange = () => ui.save({ titulo: titulo.value, cor: cor.value });
+ui.getGlobal().then((g) => { passo.value = g.passo || 1; });                            // configuração global do plugin
+passo.onchange = () => ui.setGlobal({ passo: Number(passo.value) || 1 });
 </script></body></html>
