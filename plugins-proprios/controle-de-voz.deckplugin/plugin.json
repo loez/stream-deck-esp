@@ -3,6 +3,7 @@
   "name": "Controle de Voz (Discord)",
   "version": "1.0.2",
   "minApp": "1.13.0",
+  "status": "stable",
   "systems": ["darwin", "win32", "linux"],
   "needs": "Discord para computador e um Client ID seu.",
   "notice": "As permissões de voz são restritas pela Discord ao dono do aplicativo e aos testadores, e isso pode mudar.",

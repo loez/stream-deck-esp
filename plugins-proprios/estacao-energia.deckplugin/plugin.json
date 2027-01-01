@@ -3,6 +3,7 @@
   "name": "Estação de Energia",
   "version": "1.0.1",
   "minApp": "1.13.0",
+  "status": "stable",
   "systems": ["darwin", "win32", "linux"],
   "needs": "Chaves de desenvolvedor da EcoFlow, ou e-mail e senha do aplicativo (modo não oficial).",
   "notice": "O modo de e-mail e senha usa uma API não oficial: pode parar de funcionar, a conta pode ser bloqueada e pode contrariar os termos da EcoFlow.",

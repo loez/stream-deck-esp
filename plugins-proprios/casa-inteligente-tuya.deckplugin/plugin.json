@@ -3,10 +3,10 @@
   "name": "Casa Inteligente (Tuya)",
   "version": "2.3.1",
   "minApp": "1.13.0",
+  "status": "stable",
   "systems": ["darwin", "win32", "linux"],
-  "status": "experimental",
   "needs": "Um projeto seu na Tuya Cloud (conta Tuya / Smart Life).",
-  "notice": "Ainda não foi testado com conta nem aparelhos reais. O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.",
+  "notice": "O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.",
   "author": "Luiz Mello",
   "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud e, se ligado, pela rede local. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -260,7 +260,7 @@
   "locales": {
     "en": {
       "Um projeto seu na Tuya Cloud (conta Tuya / Smart Life).": "Your own Tuya Cloud project (Tuya / Smart Life account).",
-      "Ainda não foi testado com conta nem aparelhos reais. O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.": "Not yet tested with a real account or real devices. The free Tuya Cloud plan has a call quota and forbids commercial use.",
+      "O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.": "The free Tuya Cloud plan has a call quota and forbids commercial use.",
       "Ar: liga/desliga": "AC: on/off",
       "Liga ou desliga o ar-condicionado": "Turns the air conditioner on or off",
       "Ar: temperatura +1": "AC: temperature +1",

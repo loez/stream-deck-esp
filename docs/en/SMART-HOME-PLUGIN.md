@@ -4,7 +4,7 @@
 
 Controls the air conditioners, plugs and infrared (IR) TV/set-top boxes that are already in your **Smart Life** or **Tuya Smart** app, through **your own Tuya Cloud project** and, optionally, over the [local network](#local-control-network). It is a **compatible, unofficial** project: Tuya does not make, review or endorse it.
 
-> **Testing status: NOT TESTED with a real account or devices.** This version was tested only with automated tests, a **fake** Tuya Cloud and a **fake** device for local control. It has not yet been run with a real account or real devices. The steps below were checked against the documentation available on 2026-12-30, but were not clicked through in the console; menu names may have changed.
+> **Testing status:** tested with Wi-Fi air conditioner and Wi-Fi plug over the local network, with a real account and devices (macOS and MiraBox N4 Pro, 2027-01-01). Infrared, Windows and Linux: not tested. The rest only in automated tests with a **fake** cloud and device. The steps below were checked against the documentation available on 2026-12-30; Tuya console menu names may have changed.
 
 ## Before you start: terms and limits
 
@@ -106,7 +106,7 @@ Keys use one image per state (on/off, mode, fan speed, temperature from 16 to 30
 
 ## Local control (network)
 
-Since version 2.3.0, Wi-Fi air conditioners (`kt`) and Wi-Fi plugs/switches (`cz`, `pc`, `kg`, `tdq`) can be controlled directly over your home network. **Off by default and never tested on a real device**: only against a fake one, written from the behaviour documented in [tinytuya](https://github.com/jasonacox/tinytuya). If you already used the plugin there is nothing to set up again: buttons, settings and keys keep working.
+Since version 2.3.0, Wi-Fi air conditioners (`kt`) and Wi-Fi plugs/switches (`cz`, `pc`, `kg`, `tdq`) can be controlled directly over your home network. **Off by default.** Tested on a real Wi-Fi air conditioner and plug; other types only against a fake device, written from the behaviour documented in [tinytuya](https://github.com/jasonacox/tinytuya). If you already used the plugin there is nothing to set up again: buttons, settings and keys keep working.
 
 **Turning it on:** in the settings of an AC or plug button, under **Local control (network)**, choose **On**. The Tuya Cloud account is still required: the device list, each *local key* and the command map come from it.
 

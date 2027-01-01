@@ -4,7 +4,7 @@
 
 Controla ar-condicionado, tomadas e TV/decodificador por infravermelho (IR) que já estão no seu app **Smart Life** ou **Tuya Smart**, pela **Tuya Cloud do seu próprio projeto** e, opcionalmente, pela [rede local](#controle-local-rede). É um projeto **compatível, não oficial**: a Tuya não o faz, revisa nem endossa.
 
-> **Situação dos testes: NÃO TESTADO com conta nem aparelhos reais.** Esta versão foi testada apenas com testes automáticos, uma Tuya Cloud **falsa** e um aparelho **falso** para o controle local. Ainda não foi executada com conta nem aparelhos reais. O passo a passo abaixo foi conferido na documentação disponível em 30/12/2026, mas não foi refeito clicando no painel; os nomes de menu podem ter mudado.
+> **Situação dos testes:** testado com ar Wi-Fi e tomada Wi-Fi pela rede local, com conta e aparelhos reais (macOS e MiraBox N4 Pro, 01/01/2027). Infravermelho, Windows e Linux: não testado. O restante só em testes automáticos, com nuvem e aparelho **falsos**. O passo a passo abaixo foi conferido na documentação disponível em 30/12/2026; os nomes de menus do painel da Tuya podem ter mudado.
 
 ## Antes de começar: termos e limites
 
@@ -106,7 +106,7 @@ As teclas usam imagens por estado (liga/desliga, modo, velocidade, temperatura d
 
 ## Controle local (rede)
 
-Desde a versão 2.3.0, o ar Wi-Fi (`kt`) e as tomadas/interruptores Wi-Fi (`cz`, `pc`, `kg`, `tdq`) podem ser controlados direto pela rede da sua casa. **Desligado por padrão e nunca testado em aparelho real**: só contra um aparelho falso, escrito a partir do comportamento documentado no [tinytuya](https://github.com/jasonacox/tinytuya). Quem já usava o plugin não precisa reconfigurar nada: botões, ajustes e chaves continuam valendo.
+Desde a versão 2.3.0, o ar Wi-Fi (`kt`) e as tomadas/interruptores Wi-Fi (`cz`, `pc`, `kg`, `tdq`) podem ser controlados direto pela rede da sua casa. **Desligado por padrão.** Testado em ar e tomada Wi-Fi reais; os demais tipos só contra um aparelho falso, escrito a partir do comportamento documentado no [tinytuya](https://github.com/jasonacox/tinytuya). Quem já usava o plugin não precisa reconfigurar nada: botões, ajustes e chaves continuam valendo.
 
 **Como ligar:** na tela de um botão de ar ou tomada, em **Controle local (rede)**, escolha **Ligado**. A conta Tuya Cloud continua necessária: é dela que vêm a lista de aparelhos, a *local key* de cada um e o mapa de comandos.
 
