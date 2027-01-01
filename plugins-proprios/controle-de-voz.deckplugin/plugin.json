@@ -1,0 +1,199 @@
+{
+  "id": "io.github.loez.discord",
+  "name": "Controle de Voz",
+  "version": "1.0.0",
+  "author": "Luiz Mello",
+  "description": "para o app Discord. Projeto não oficial, sem vínculo com a Discord Inc.",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.discord.mute",
+      "name": "Microfone (mudo)",
+      "tooltip": "Silencia e reativa o seu microfone",
+      "icon": "resources/mic.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/mic.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.deafen",
+      "name": "Ensurdecer",
+      "tooltip": "Desliga e religa o som do canal de voz",
+      "icon": "resources/head.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/head.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.ptt",
+      "name": "Apertar para falar",
+      "tooltip": "Fala enquanto a tecla está apertada; um toque curto alterna",
+      "icon": "resources/ptt.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/ptt.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.mode",
+      "name": "Modo de entrada",
+      "tooltip": "Troca entre detecção de voz e apertar para falar",
+      "icon": "resources/mode.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/mode.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.join",
+      "name": "Entrar no canal de voz",
+      "tooltip": "Entra no canal escolhido (tocar de novo sai)",
+      "icon": "resources/join.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/join.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.leave",
+      "name": "Sair da chamada",
+      "tooltip": "Sai do canal de voz atual",
+      "icon": "resources/leave.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/leave.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.volume",
+      "name": "Volume de voz",
+      "tooltip": "Volume de entrada ou de saída; num knob, girar ajusta",
+      "icon": "resources/speaker.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/speaker.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.uservolume",
+      "name": "Volume de participante",
+      "tooltip": "Volume ou mudo de uma pessoa do canal",
+      "icon": "resources/user.svg",
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/user.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.video",
+      "name": "Câmera",
+      "tooltip": "Liga ou desliga a câmera",
+      "icon": "resources/camera.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/camera.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.discord.screen",
+      "name": "Compartilhar tela",
+      "tooltip": "Começa ou para o compartilhamento de tela",
+      "icon": "resources/screen.svg",
+      "controllers": [
+        "Keypad"
+      ],
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "default",
+          "image": "resources/screen.svg"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Controle de Voz": "Voice Control",
+      "para o app Discord. Projeto não oficial, sem vínculo com a Discord Inc.": "for the Discord app. Unofficial project, not affiliated with Discord Inc.",
+      "Microfone (mudo)": "Microphone (mute)",
+      "Silencia e reativa o seu microfone": "Mutes and unmutes your microphone",
+      "Ensurdecer": "Deafen",
+      "Desliga e religa o som do canal de voz": "Turns the voice channel audio off and on",
+      "Apertar para falar": "Push to talk",
+      "Fala enquanto a tecla está apertada; um toque curto alterna": "Talks while the key is held; a short tap toggles",
+      "Modo de entrada": "Input mode",
+      "Troca entre detecção de voz e apertar para falar": "Switches between voice activity and push to talk",
+      "Entrar no canal de voz": "Join voice channel",
+      "Entra no canal escolhido (tocar de novo sai)": "Joins the chosen channel (tap again to leave)",
+      "Sair da chamada": "Leave call",
+      "Sai do canal de voz atual": "Leaves the current voice channel",
+      "Volume de voz": "Voice volume",
+      "Volume de entrada ou de saída; num knob, girar ajusta": "Input or output volume; on a knob, turn to adjust",
+      "Volume de participante": "Participant volume",
+      "Volume ou mudo de uma pessoa do canal": "Volume or mute of one person in the channel",
+      "Câmera": "Camera",
+      "Liga ou desliga a câmera": "Turns the camera on or off",
+      "Compartilhar tela": "Share screen",
+      "Começa ou para o compartilhamento de tela": "Starts or stops screen sharing"
+    }
+  }
+}
