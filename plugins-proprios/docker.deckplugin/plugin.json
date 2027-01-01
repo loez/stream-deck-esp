@@ -1,7 +1,11 @@
 {
   "id": "io.github.loez.docker",
   "name": "Docker e portas",
-  "version": "1.1.0",
+  "version": "1.1.1",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "stable",
+  "needs": "Docker instalado (para as teclas de contêiner).",
   "author": "Luiz Mello",
   "description": "Contêineres e projetos Compose ao vivo, iniciar e parar o escolhido, e aviso de porta local fora do ar. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -59,6 +63,7 @@
   ],
   "locales": {
     "en": {
+      "Docker instalado (para as teclas de contêiner).": "Docker installed (for the container keys).",
       "Docker e portas": "Docker and ports",
       "Contêineres e projetos Compose ao vivo, iniciar e parar o escolhido, e aviso de porta local fora do ar. Projeto não oficial.": "Live containers and Compose projects, start and stop the chosen one, and a warning when a local port goes down. Unofficial project.",
       "Docker: contêiner": "Docker: container",

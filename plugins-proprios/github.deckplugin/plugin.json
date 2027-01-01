@@ -1,7 +1,11 @@
 {
   "id": "io.github.loez.github",
   "name": "GitHub",
-  "version": "1.1.0",
+  "version": "1.1.1",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "stable",
+  "needs": "Login do gh ou um token de acesso seu.",
   "author": "Luiz Mello",
   "description": "PRs para revisar, meus PRs, notificações e status de workflows do GitHub, só leitura. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -94,6 +98,7 @@
   ],
   "locales": {
     "en": {
+      "Login do gh ou um token de acesso seu.": "A gh login or your own access token.",
       "GitHub": "GitHub",
       "PRs para revisar, meus PRs, notificações e status de workflows do GitHub, só leitura. Projeto não oficial.": "GitHub review requests, my PRs, notifications and workflow status, read-only. Unofficial project.",
       "GitHub: revisões pedidas": "GitHub: review requests",

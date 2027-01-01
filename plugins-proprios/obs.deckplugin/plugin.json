@@ -1,7 +1,11 @@
 {
   "id": "io.github.loez.obs",
   "name": "OBS Studio",
-  "version": "1.1.0",
+  "version": "1.1.1",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "stable",
+  "needs": "OBS Studio 28 ou mais novo com o servidor WebSocket ligado.",
   "author": "Luiz Mello",
   "description": "Cenas, gravação, transmissão, áudio e câmera virtual do OBS pelo WebSocket dele. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -122,6 +126,7 @@
   ],
   "locales": {
     "en": {
+      "OBS Studio 28 ou mais novo com o servidor WebSocket ligado.": "OBS Studio 28 or newer with the WebSocket server on.",
       "OBS Studio": "OBS Studio",
       "Cenas, gravação, transmissão, áudio e câmera virtual do OBS pelo WebSocket dele. Projeto não oficial.": "OBS scenes, recording, streaming, audio and virtual camera over its WebSocket. Unofficial project.",
       "OBS: cena": "OBS: scene",
