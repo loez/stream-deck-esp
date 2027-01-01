@@ -5,7 +5,7 @@
 Stream Deck ESP plugin for the Discord app: microphone, deafen, push to talk, voice channels and volumes, over the app's own local IPC.
 **Unofficial project, not affiliated with Discord Inc.** Discord is a trademark of Discord Inc. The icons are our own.
 
-> **Not yet tested against the real Discord app.** It has only passed automated tests with a simulated Discord. The field names of the developer portal were not checked on the real portal either.
+> **Tested with the real Discord app** on macOS with the MiraBox N4 Pro (2027-01-01) and in automated tests with a simulated Discord. Camera, screen share, per-participant volume, Windows and Linux: not tested.
 
 ## What it does
 | Action | What it does |

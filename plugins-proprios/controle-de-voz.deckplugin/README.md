@@ -5,7 +5,7 @@
 Plugin do Stream Deck ESP para o app Discord: microfone, fones, apertar para falar, canais de voz e volumes, pelo IPC local do próprio app.
 **Projeto não oficial, sem vínculo com a Discord Inc.** Discord é marca da Discord Inc. Os ícones são próprios.
 
-> **Ainda não testado no app Discord real.** Só passou em testes automáticos com um Discord simulado. Os nomes dos campos do portal de desenvolvedor também não foram conferidos no portal real.
+> **Testado no app Discord real** em macOS com o MiraBox N4 Pro (01/01/2027) e em testes automáticos com um Discord simulado. Câmera, tela, volume por participante, Windows e Linux: não testado.
 
 ## O que faz
 | Ação | O que faz |

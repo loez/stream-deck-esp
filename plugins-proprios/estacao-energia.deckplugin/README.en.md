@@ -40,7 +40,7 @@ Battery %, input and output watts, remaining time, AC, USB, 12 V, X-Boost, devic
 Use **Disconnect** before deleting the plugin, so the key also leaves the system keyring.
 
 ## Models
-**None has been tested on real hardware.** Everything below was tested in a simulator only (fake server and broker).
+**Tested on real hardware (2027-01-01, macOS and MiraBox N4 Pro):** battery, output watts and AC output on a DELTA E980 (DELTA 2 profile). Other commands and models were tested in a simulator only (fake server and broker).
 
 | Model | Official keys | E-mail and password |
 |---|---|---|

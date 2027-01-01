@@ -40,7 +40,7 @@ Erro "chaves recusadas": chave errada ou de outra região. "Aparelho não atendi
 Use **Desconectar** antes de apagar o plugin, para a chave também sair do cofre do sistema.
 
 ## Modelos
-**Nenhum foi testado em aparelho real.** Tudo abaixo foi testado só em simulador (servidor e broker falsos).
+**Testado em aparelho real (01/01/2027, macOS e MiraBox N4 Pro):** bateria, watts de saída e saída AC numa DELTA E980 (perfil DELTA 2). Os demais comandos e modelos foram testados só em simulador (servidor e broker falsos).
 
 | Modelo | Chaves oficiais | E-mail e senha |
 |---|---|---|
