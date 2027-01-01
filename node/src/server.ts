@@ -518,7 +518,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
           return send(res, 200, f.ctype === 'text/html' ? themedFile(fs.readFileSync(f.file)) : fs.readFileSync(f.file), f.ctype);
         }
         if (p === '/pi-theme.css' || p === '/pi-legacy.css') return send(res, 200, fs.readFileSync(path.join(WEB, p.slice(1))), 'text/css');   // tema das telas de plugin
-        if (p === '/api/plugins') return send(res, 200, { enabled: !!host, plugins: host ? host.list() : [], dev: host ? host.devInfo() : { watch: false, links: {} } });
+        if (p === '/api/plugins') return send(res, 200, { enabled: !!host, rev: host?.rev ?? 0, plugins: host ? host.list() : [], dev: host ? host.devInfo() : { watch: false, links: {} } });
         if (p === '/api/plugins/available') return send(res, 200, host ? host.availableToImport() : []);
         if (p.startsWith('/api/button/') && p.endsWith('/plugin')) {   // atribuição atual e URL da tela de configuração do plugin
           const k = ids(p, '/api/button/', '/plugin'); if (!k) return send(res, 404, { erro: '?' });
@@ -541,17 +541,17 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         if (p === '/api/resources') return send(res, 200, await readResources());   // CPU/RAM/GPU do computador (plugin "Monitor de Recursos")
         if (p === '/api/status' && ws.id === 'n4') {
           const st = n4?.status() ?? N4_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pluginsRev: host?.rev ?? 0, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status' && ws.id === 'd200') {
           const st = d200?.status() ?? D200_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pluginsRev: host?.rev ?? 0, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pluginsRev: host?.rev ?? 0, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página

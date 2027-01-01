@@ -128,6 +128,8 @@ export class OriginChanged extends Error {
 export class PluginHost {
   readonly store: Store;
   plugins = new Map<string, Plugin>();
+  /** Muda quando o conjunto de plugins muda (instalar, atualizar, apagar, recarregar): a página relê a lista. Começa no relógio para um servidor reiniciado também contar. */
+  rev = Date.now();
   private wss?: WebSocketServer;
   private want = new Map<string, Assign>();
   private icons = new Map<string, Icon>();                       // por actionid
@@ -245,7 +247,7 @@ export class PluginHost {
 
   /** Lê os manifestos de PLUGINS_DIR. */
   scan(): void {
-    const old = this.plugins; this.plugins = new Map();
+    const old = this.plugins; this.plugins = new Map(); this.rev++;
     let dirs: string[] = [];
     try { dirs = fs.readdirSync(PLUGINS_DIR).filter((d) => PLUGIN_DIR_RE.test(d)).sort(); } catch { /* pasta ainda não existe */ }
     for (const dir of dirs) {
