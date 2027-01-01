@@ -66,10 +66,23 @@ Quem atualizar não vê diferença enquanto não mudar a opção.
 
 **Nada é executado.** Com "apagar" ou "screensaver", teclas, toques, knobs e controles deslizantes são ignorados, e nomes, ícones, avisos e medidores dos botões não são enviados ao aparelho.
 
+### No repouso do computador
+Logo abaixo, em **Ao colocar o computador em repouso**, há ajustes próprios, independentes dos do bloqueio:
+
+| Opção | Placas ESP | N4 Pro e D200 |
+|---|---|---|
+| Apagar a tela | **padrão** | sempre (única opção) |
+| Manter a tela como está | fica o que estava na tela quando o computador dormiu | não existe |
+| Screensaver (imagem parada) | uma imagem sua (ou o aviso "Em repouso"), com brilho próprio; sem rodízio, relógio ou data | não existe |
+
+Enquanto o computador dorme vale este ajuste, seja qual for o do bloqueio; ao acordar ainda bloqueado, volta o do bloqueio. Vale para o repouso do computador inteiro: **apagar só o monitor não conta**. Quem atualiza, ou importa um backup antigo, fica com "Apagar a tela".
+
+**Limites.** Dormindo, o computador não redesenha nada, por isso a imagem é parada. Na placa ESP é ela que consulta o computador: se ele dormir antes de ela receber o aviso ou a imagem, fica o que estava (ou ela apaga pela regra da conexão que cai, abaixo). Com o modo autônomo ligado, "manter" e "screensaver" duram só alguns segundos: a placa passa para o modo autônomo. O N4 Pro e o D200 não seguram imagem sem o computador acordado (voltam à tela deles ou apagam). O repouso na placa ESP **não foi conferido** em aparelho.
+
 **Quando o computador dorme, o programa fecha ou a conexão cai:**
 - N4 e D200: ao dormir a tela apaga, como antes; ao acordar ainda bloqueado, o screensaver volta. Com o programa fechado, o aparelho volta à tela do fabricante.
-- Placas ESP com o modo autônomo ligado: a placa assume como sempre (relógio e botões de casa inteligente executados por ela, **sem saber do bloqueio**).
-- Placas ESP sem o modo autônomo: com o firmware novo, a tela apaga poucos segundos depois de perder o computador (um toque acende). Com firmware antigo, a última imagem fica na tela; ao suspender, ela vai sem o relógio para não ficar uma hora parada.
+- Placas ESP com o modo autônomo ligado: a placa assume como sempre (relógio e botões de casa inteligente executados por ela, **sem saber do bloqueio**). Se ela já tinha recebido o comando de apagar, continua apagada até um toque.
+- Placas ESP sem o modo autônomo: com o firmware novo, a tela apaga poucos segundos depois de perder o computador (um toque acende). Com firmware antigo, a última imagem fica na tela; no repouso com "Manter a tela como está", a tela de bloqueio vai sem o relógio para não ficar uma hora parada.
 
 **Precisa do app de desktop** (macOS, Windows ou Linux; no Linux via `dbus-monitor`, testado por um contribuidor no KDE, demais ambientes não testados). Rodando só o servidor, o bloqueio não é detectado, as opções não aparecem e os toques continuam executando as ações: se alguém pode alcançar o aparelho enquanto você está fora, desconecte-o ou feche o programa.
 

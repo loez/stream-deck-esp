@@ -1169,12 +1169,15 @@ async function drawLockBox() {
   $('set_lock').innerHTML = r.available && keep ? `<label class="chk"><input type="checkbox" id="lock_ignore" ${r.ignore ? 'checked' : ''}> ${t('ignorar a placa com a tela do computador bloqueada')}</label><div class="note">${t('Ligado (padrão), os toques não fazem nada enquanto a tela está bloqueada, como no N4 Pro e no D200. Desligue se você usa a placa com o computador bloqueado.')}</div>` : '';
   if ($('lock_ignore')) $('lock_ignore').onchange = async () => { const x = await api('/api/lock-policy', j('POST', { ignore: $('lock_ignore').checked })); if (x.erro) toast(x.erro); drawLockBox(); };
 }
-// ---------- o que o aparelho mostra com o computador bloqueado (por aparelho; na placa ESP, por tamanho de tela)
+// ---------- o que o aparelho mostra com o computador bloqueado e o que faz no repouso (por aparelho; na placa ESP, por tamanho de tela)
 let saverShot = 0;
 async function drawSaverBox() {
   const box = $('set_saver'), r = await api('/api/screensaver').catch(() => null); if (!r || !box) return;
   if (!r.available) { box.innerHTML = ''; return; }
   const names = { keep: 'Manter a tela como está', off: 'Apagar a tela', screensaver: 'Screensaver (porta-retrato)' };
+  const sleepNames = { off: 'Apagar a tela', keep: 'Manter a tela como está', screensaver: 'Screensaver (imagem parada)' };
+  const sleepNotes = { off: '', keep: 'A placa fica com o que estava na tela quando o computador dormiu.', screensaver: 'Sem o computador nada é redesenhado: fica uma imagem só, sem rodízio nem relógio. Se o computador dormir antes de a placa receber a imagem, ela pode não aparecer.' };
+  const shotSleep = () => devUrl(`/api/screensaver/preview.png?for=sleep&v=${Date.now()}`);
   const opt = (list, cur, label) => list.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label(v)}</option>`).join('');
   const secs = [...new Set([15, 30, 60, 300, 900, 3600, r.interval])].sort((a, b) => a - b), offs = [...new Set([0, 5, 15, 30, 60, 240, r.offMin])].sort((a, b) => a - b);
   const shot = () => devUrl(`/api/screensaver/preview.png?i=${saverShot}&v=${Date.now()}`);
@@ -1191,9 +1194,31 @@ async function drawSaverBox() {
       <label>${t('Apagar depois de')} <select id="ss_off">${opt(offs, r.offMin, (v) => v ? t('{n} min', { n: v }) : t('nunca'))}</select></label>
     </div>
     <img id="ss_prev" src="${shot()}" alt="${t('Prévia do screensaver')}" style="display:block;max-width:100%;width:420px;border-radius:8px;margin-top:10px">`}
-    <div class="msg" id="ss_msg"></div>`;
+    <div class="msg" id="ss_msg"></div>
+    <h3 style="margin-top:18px">${t('Ao colocar o computador em repouso')}</h3>
+    <select id="ss_sleep" style="max-width:320px">${opt(r.sleeps, r.sleep, (v) => t(sleepNames[v]) + (r.sleeps.length > 1 && v === r.sleeps[0] ? ' ' + t('(padrão)') : ''))}</select>
+    <div class="note">${r.sleeps.length > 1
+      ? [sleepNotes[r.sleep] && t(sleepNotes[r.sleep]), r.sleep !== 'off' && t('Com o modo autônomo ligado, poucos segundos depois a placa passa para ele.')].filter(Boolean).join(' ')
+      : t('Neste aparelho não há screensaver nem imagem no repouso: sem o computador acordado ele não segura a tela, que apaga.')} ${t('Vale quando o computador inteiro entra em repouso; apagar só o monitor não conta.')}</div>
+    ${r.sleep !== 'screensaver' ? '' : `<div class="row" style="flex-wrap:wrap;gap:8px;margin:8px 0">${r.sleepImage ? `<span style="position:relative"><img src="${devUrl('/api/screensaver/image/' + r.sleepImage)}" style="width:64px;height:44px;object-fit:cover;border-radius:6px" alt=""><button type="button" class="danger" id="sl_rm" title="${t('Tirar esta imagem')}" style="position:absolute;top:-6px;right:-6px;padding:0 6px">×</button></span>` : ''}
+      <button type="button" id="sl_add">${r.sleepImage ? t('Trocar a imagem…') : t('Escolher imagem…')}</button><input type="file" id="sl_file" accept="image/*" hidden></div>
+    <div class="gridbar"><label class="n4range">${t('Brilho em repouso')} <input type="range" id="sl_bl" min="10" max="100" step="5" value="${r.sleepBrightness}"> <span id="sl_blv">${r.sleepBrightness}%</span></label></div>
+    <img id="sl_prev" src="${shotSleep()}" alt="${t('Prévia do repouso')}" style="display:block;max-width:100%;width:420px;border-radius:8px;margin-top:10px">`}
+    <div class="msg" id="sl_msg"></div>`;
   const save = async (patch) => { const x = await api('/api/screensaver', j('POST', patch)); if (x.erro) toast(x.erro); await drawSaverBox(); drawLockBox(); };
   $('ss_mode').onchange = () => save({ mode: $('ss_mode').value });
+  $('ss_sleep').onchange = () => save({ sleep: $('ss_sleep').value });
+  if (r.sleep === 'screensaver') {
+    if ($('sl_rm')) $('sl_rm').onclick = () => save({ sleepImage: '' });
+    $('sl_add').onclick = () => $('sl_file').click();
+    $('sl_file').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const x = await api('/api/screensaver/image?for=sleep', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }).catch(() => ({ erro: t('falha ao enviar') }));
+      await drawSaverBox(); if (x.erro) { $('sl_msg').className = 'msg bad'; $('sl_msg').textContent = x.erro; }
+    };
+    $('sl_bl').oninput = () => { $('sl_blv').textContent = $('sl_bl').value + '%'; };
+    $('sl_bl').onchange = () => save({ sleepBrightness: +$('sl_bl').value });
+  }
   if (r.mode !== 'screensaver') return;
   $('ss_int').onchange = () => save({ interval: +$('ss_int').value });
   $('ss_clock').onchange = () => save({ clock: $('ss_clock').checked });

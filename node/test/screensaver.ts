@@ -35,6 +35,17 @@ const bytes = (m: Map<unknown, { data: Uint8ClampedArray }>) => [...m.entries()]
 section('ajustes e imagens');
 check(saver.getSaver('n4').mode === 'off' && saver.getSaver('d200').mode === 'off' && saver.getSaver('esp:320x240').mode === 'keep', 'padrão = o comportamento de antes (USB apaga, placa mantém)');
 check(saver.setSaver('n4', { mode: 'keep' }) === null && saver.setSaver('n4', { brightness: 5 }) === null && saver.setSaver('n4', { nada: 1 }) === null && saver.setSaver('../x', { mode: 'off' }) === null, 'valores inválidos são recusados');
+check(['n4', 'd200', 'esp:320x240'].every((k) => saver.getSaver(k).sleep === 'off'), 'repouso: o padrão é apagar, nos três aparelhos');
+check(saver.setSaver('esp:800x480', { sleep: 'screensaver', sleepBrightness: 70 })?.sleep === 'screensaver' && saver.getSaver('esp:800x480').mode === 'keep' && saver.getSaver('esp:800x480').brightness === 40, 'repouso na placa: ajustes próprios, sem mexer nos do bloqueio');
+check(saver.setSaver('esp:800x480', { sleep: 'x' }) === null && saver.setSaver('esp:800x480', { sleepBrightness: 5 }) === null && saver.setSaver('esp:800x480', { sleepImage: 'ss_1_1.jpg' }) === null, 'valores de repouso inválidos são recusados');
+for (const id of ['n4', 'd200']) check(saver.setSaver(id, { sleep: 'keep' }) === null && saver.setSaver(id, { sleep: 'screensaver' }) === null && saver.setSaver(id, { sleep: 'off' })?.sleep === 'off', `repouso no ${id}: só apagar`);
+await saver.addSaverImage('n4', picture('#222'), true).then(() => check(false, 'N4 recusa imagem de repouso'), () => check(true, 'N4 recusa imagem de repouso'));
+{
+  const a = await saver.addSaverImage('esp:800x480', picture('#a2a'), true), b = await saver.addSaverImage('esp:800x480', picture('#2aa'), true);
+  check(!saver.saverImagePath(a) && saver.getSaver('esp:800x480').sleepImage === b && saver.getSaver('esp:800x480').images.length === 0, 'imagem do repouso: uma só, separada das do bloqueio');
+  check(saver.setSaver('esp:800x480', { sleepImage: '' })?.sleepImage === '' && !saver.saverImagePath(b), 'e pode ser tirada');
+}
+check(await saver.importSaver('esp:800x480', { prefs: { mode: 'off' }, files: {} }) && saver.getSaver('esp:800x480').sleep === 'off', 'backup sem o ajuste de repouso: apagar');
 check(saver.setSaver('n4', { images: ['ss_1_1.jpg'] }) === null, 'não aceita imagem que não foi enviada');
 await saver.addSaverImage('n4', Buffer.from('não é imagem')).then(() => check(false, 'lixo recusado'), () => check(true, 'arquivo que não é imagem é recusado'));
 const red = await saver.addSaverImage('n4', picture('#c22')), blue = await saver.addSaverImage('n4', picture('#22c'));
@@ -100,6 +111,22 @@ for (const id of ['n4', 'd200'] as const) {
   lock.setLocked(false); m.setSuspended('lock', false);
   check(await until(() => bytes(devices[1].images) === normal), 'e desbloqueia normal');
 
+  for (const mode of ['off', 'screensaver'] as const) {
+    saver.setSaver(id, { mode, brightness: 30 });
+    const last = () => devices[devices.length - 1];
+    lock.setSleeping(true); m.setSuspended('sleep', true);
+    check(await until(() => last().closed), `bloqueio ${mode}: repouso sem bloqueio apaga`);
+    const n = devices.length;
+    lock.setLocked(true); m.setSuspended('lock', true); await sleep(100);   // como no macOS: o bloqueio chega depois do suspend
+    check(devices.length === n && last().closed, `bloqueio ${mode}: o bloqueio durante o repouso não reacende`);
+    lock.setSleeping(false); m.setSuspended('sleep', false);
+    if (mode === 'screensaver') check(await until(() => devices.length === n + 1 && last().brightness === 30 && !last().closed && !last().asleep), `bloqueio ${mode}: acorda bloqueado, volta ao screensaver`);
+    else { await sleep(200); check(last().closed || last().asleep, `bloqueio ${mode}: acorda bloqueado, continua apagado`); }
+    lock.setLocked(false); m.setSuspended('lock', false);
+    check(await until(() => !last().closed && !last().asleep && bytes(last().images) === normal), `bloqueio ${mode}: desbloqueia normal`);
+  }
+  devices.splice(1, devices.length - 2);   // o que vem a seguir olha o aparelho atual em devices[1]
+
   saver.setSaver(id, { mode: 'off' });
   lock.setLocked(true); m.setSuspended('lock', true);
   check(await until(() => (id === 'n4' ? devices[1].closed : devices[1].asleep)), 'modo apagar: como antes');
@@ -154,10 +181,15 @@ try {
   await req('POST', '/api/lock-policy', { ignore: false });
   check((await req('POST', '/api/press/0', undefined, board)).json?.quiet === true, 'mesmo com "ignorar a placa" desligado, o screensaver não executa nada');
   await req('POST', '/api/lock-policy', { ignore: true });
+  await power('unlock-screen');
+  await req('POST', '/api/screensaver', { sleep: 'keep' });
+  await power('lock-screen');
+  d = await poll();
   await power('suspend');
   const asleep = await poll();
-  check(asleep.buttons[0].img !== d.buttons[0].img, 'suspendendo: a imagem vai sem o relógio');
+  check(asleep.buttons[0].img !== d.buttons[0].img, 'manter no repouso, já bloqueado: fica a tela do bloqueio, sem o relógio');
   await power('resume');
+  await req('POST', '/api/screensaver', { sleep: 'off' });
 
   const old = await poll('');
   check(old.buttons.length === old.cols * old.rows && old.ss === true && !old.tiles, 'firmware antigo: a imagem repartida pela grade');
@@ -176,13 +208,57 @@ try {
   const pressed = (await req('POST', '/api/press/0', undefined, board)).json;
   check(pressed?.ok === true && !pressed.quiet, 'e os toques voltam a agir');
 
+  section('repouso separado do bloqueio');
+  st = (await req('GET', '/api/screensaver')).json;
+  check(st.sleep === 'off' && st.sleeps?.join() === 'off,keep,screensaver', 'a página recebe o ajuste e as opções de repouso', JSON.stringify(st));
+  const raw = async () => (await req('GET', '/api/img/0.raw', undefined, board)).raw;
+  const isPage = (x: any) => JSON.stringify(x.buttons) === JSON.stringify(normal.buttons) && x.ss === undefined && x.off === false;
+  const isLockScreen = (x: any, mode: string) => x.ss === true && x.page === '' && x.off === (mode === 'off');
+  const quiet = async () => (await req('POST', '/api/press/0', undefined, board)).json?.quiet === true;
+  const up2 = await req('POST', '/api/screensaver/image?for=sleep', picture('#a62'), { 'Content-Type': 'application/octet-stream' });
+  st = (await req('GET', '/api/screensaver')).json;
+  check(up2.json?.ok === true && st.sleepImage === up2.json.name && st.images.length === 1, 'envia a imagem do repouso, separada');
+  check((await req('GET', '/api/screensaver/preview.png?for=sleep')).raw.subarray(1, 4).toString() === 'PNG', 'prévia do repouso');
+  for (const mode of ['keep', 'off', 'screensaver'] as const) {
+    for (const sleepMode of ['off', 'keep', 'screensaver'] as const) for (const lockedFirst of [false, true]) {
+      const name = `bloqueio ${mode}, repouso ${sleepMode}${lockedFirst ? ', já bloqueado' : ''}`;
+      await req('POST', '/api/screensaver', { mode, sleep: sleepMode, sleepBrightness: 70 });
+      if (lockedFirst) await power('lock-screen');
+      await power('suspend');
+      if (!lockedFirst) {   // antes de o aviso de bloqueio chegar
+        d = await poll();
+        check(sleepMode === 'keep' ? isPage(d) : d.off === (sleepMode === 'off') && d.page === '' && !JSON.stringify(d).includes('SEGREDO'), `${name}: suspend`, JSON.stringify(d));
+        await power('lock-screen');
+      }
+      d = await poll();
+      if (sleepMode === 'off') check(d.off === true && d.ss === true && (await raw()).every((b) => b === 0) && (await poll(undefined, '&woke=1')).off === true, `${name}: tela apagada`, JSON.stringify(d));
+      else if (sleepMode === 'screensaver') {
+        const first = await raw();
+        check(d.off === false && d.ss === false && d.bl === 179 && d.buttons.length === 1 && first.some((b) => b !== 0) && (await poll()).buttons[0].img === d.buttons[0].img, `${name}: imagem parada com o brilho do repouso, sem "ss" (o firmware não apaga)`, JSON.stringify(d));
+      } else check(lockedFirst && mode !== 'keep' ? isLockScreen(d, mode) : isPage(d), `${name}: fica o que estava`, JSON.stringify(d));
+      if (mode !== 'keep' || sleepMode !== 'keep') check(await quiet(), `${name}: toque não age`);
+      await power('resume');
+      d = await poll();
+      check(mode === 'keep' ? isPage(d) : isLockScreen(d, mode), `${name}: acorda bloqueado, vale o bloqueio`, JSON.stringify(d));
+      await power('unlock-screen');
+      check(isPage(await poll()), `${name}: desbloqueado, a página volta`);
+      await poll();
+    }
+  }
+  await req('POST', '/api/screensaver', { mode: 'keep', sleep: 'screensaver' });
+  await power('suspend');
+  check((await poll(undefined, '&sa=12345')).ss === true, 'placa com perfil autônomo: vai com "ss" (assume o modo autônomo no brilho normal)');
+  check((await poll(undefined, '&sa=')).ss === false && (await poll(undefined, '&sa=0')).ss === false, 'sem perfil autônomo (o firmware manda "sa" vazio): sem "ss"');
+  await power('resume'); await poll(); await poll();
+  await req('POST', '/api/screensaver', { mode: 'screensaver', sleep: 'screensaver' });
+
   section('backup');
   const bk = (await req('GET', '/api/backup')).json;
-  check(bk.screensaver?.prefs.mode === 'screensaver' && Object.keys(bk.screensaver.files).length === 1, 'o backup leva os ajustes e a imagem');
-  await req('POST', '/api/screensaver', { mode: 'keep', images: [] });
+  check(bk.screensaver?.prefs.mode === 'screensaver' && Object.keys(bk.screensaver.files).length === 2, 'o backup leva os ajustes e a imagem');
+  await req('POST', '/api/screensaver', { mode: 'keep', sleep: 'off', sleepImage: '', images: [] });
   check((await req('POST', '/api/backup', bk)).json?.ok === true, 'restaurar');
   st = (await req('GET', '/api/screensaver')).json;
-  check(st.mode === 'screensaver' && st.brightness === 20 && st.images.length === 1 && (await req('GET', `/api/screensaver/image/${st.images[0]}`)).status === 200, 'voltaram', JSON.stringify(st));
+  check(st.mode === 'screensaver' && st.sleep === 'screensaver' && st.sleepBrightness === 70 && (await req('GET', `/api/screensaver/image/${st.sleepImage}`)).status === 200 && st.brightness === 20 && st.images.length === 1 && (await req('GET', `/api/screensaver/image/${st.images[0]}`)).status === 200, 'voltaram', JSON.stringify(st));
   const plain = { ...bk }; delete plain.screensaver;
   await req('POST', '/api/backup', plain);
   check((await req('GET', '/api/screensaver')).json.images.length === 1, 'backup antigo (sem screensaver) não mexe nos ajustes');
