@@ -1,0 +1,319 @@
+{
+ "schema": 1,
+ "generated": "2027-01-01T14:58:42.157Z",
+ "commit": "48359e64a61c19d99cd7fd1e8e8b51d53d87510a",
+ "plugins": [
+  {
+   "id": "com.luiz.ulanzistudio.bateriaesp",
+   "dir": "bateria-esp.deckplugin",
+   "version": "1.1.1",
+   "name": "Bateria da Placa",
+   "description": "Bateria (%) da placa ESP32-S3 e controle da tela: brilho +/-, apagar (volta com o toque) e desligar a placa (volta com o RESET).",
+   "i18n": {
+    "en": {
+     "name": "Board Battery",
+     "description": "Battery level (%) of the ESP32-S3 board and screen control: brightness +/-, blank the screen (a touch wakes it) and power the board off (RESET turns it back on).",
+     "needs": "A connected ESP board."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxyZWN0IHg9IjE4IiB5PSI0NiIgd2lkdGg9IjEwMiIgaGVpZ2h0PSI1MiIgcng9IjkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2U1ZTdlYiIgc3Ryb2tlLXdpZHRoPSI2Ii8+PHJlY3QgeD0iMTIzIiB5PSI2MiIgd2lkdGg9IjkiIGhlaWdodD0iMjAiIHJ4PSIzIiBmaWxsPSIjZTVlN2ViIi8+PHJlY3QgeD0iMjYiIHk9IjU0IiB3aWR0aD0iNjYiIGhlaWdodD0iMzYiIHJ4PSI0IiBmaWxsPSIjMjJjNTVlIi8+PC9zdmc+Cg==",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Uma placa ESP conectada.",
+   "notice": "",
+   "zip": "bateria-esp.deckplugin-1.1.1.zip",
+   "sha256": "ca73b1e82f80a4e275fcfff302e90f975085bcb1f1282b7a9b4e25f8c14225fd",
+   "size": 21079,
+   "tree": "7dbc4a8eb2f011adaef0a07d1a8a23909755f02c"
+  },
+  {
+   "id": "com.smartlife.ulanzistudio.accontrol",
+   "dir": "casa-inteligente-tuya.deckplugin",
+   "version": "2.3.1",
+   "name": "Casa Inteligente (Tuya)",
+   "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud e, se ligado, pela rede local. Projeto não oficial.",
+   "i18n": {
+    "en": {
+     "name": "Smart Home (Tuya)",
+     "description": "Air conditioner, plugs and infrared TV for Tuya / Smart Life devices, through your own Tuya Cloud account and, if enabled, over the local network. Unofficial project.",
+     "needs": "Your own Tuya Cloud project (Tuya / Smart Life account).",
+     "notice": "The free Tuya Cloud plan has a call quota and forbids commercial use."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjYpIj48cGF0aCBkPSJNNTAgMzRoNDR2MTRhMjIgMjIgMCAwIDEtNDQgMHoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzRhZGU4MCIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48bGluZSB4MT0iNjAiIHkxPSIzNCIgeDI9IjYwIiB5Mj0iMTQiIHN0cm9rZT0iIzRhZGU4MCIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48bGluZSB4MT0iODQiIHkxPSIzNCIgeDI9Ijg0IiB5Mj0iMTQiIHN0cm9rZT0iIzRhZGU4MCIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48bGluZSB4MT0iNzIiIHkxPSI3MCIgeDI9IjcyIiB5Mj0iODAiIHN0cm9rZT0iIzRhZGU4MCIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L2c+PC9zdmc+Cg==",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Um projeto seu na Tuya Cloud (conta Tuya / Smart Life).",
+   "notice": "O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.",
+   "zip": "casa-inteligente-tuya.deckplugin-2.3.1.zip",
+   "sha256": "985f2230ffec375cf37d5ab337060cae35808bb8b4e6dd8402e9955c0562c5df",
+   "size": 462908,
+   "tree": "55e2c99245a6fb8fa7b71b68e5311916236c9317"
+  },
+  {
+   "id": "io.github.loez.claude-code-painel",
+   "dir": "claude-code-painel.deckplugin",
+   "version": "1.1.1",
+   "name": "Painel do Claude Code",
+   "description": "Uma tecla por sessão do Claude Code: trabalhando, esperando você, terminou ou ociosa. Só mostra. Projeto não oficial.",
+   "i18n": {
+    "en": {
+     "name": "Claude Code Panel",
+     "description": "One key per Claude Code session: busy, waiting for you, done or idle. Display only. Unofficial project.",
+     "needs": "Claude Code with the hooks installed from the button screen.",
+     "notice": "Installing the hooks changes ~/.claude/settings.json (only when you click, keeping a copy)."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxyZWN0IHg9IjI0IiB5PSIzNCIgd2lkdGg9Ijk2IiBoZWlnaHQ9Ijc2IiByeD0iMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2U1ZTdlYiIgc3Ryb2tlLXdpZHRoPSI5Ii8+PHBhdGggZD0iTTQ0IDU4bDE4IDE0LTE4IDE0TTc2IDkwaDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlNWU3ZWIiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Claude Code e os hooks instalados pela tela do botão.",
+   "notice": "Instalar os hooks altera o ~/.claude/settings.json (só quando você clica, guardando uma cópia).",
+   "zip": "claude-code-painel.deckplugin-1.1.1.zip",
+   "sha256": "6b27a9668c3866e18a5ae362bfccf578e7696ad71be3b5a2717a7f34711d0196",
+   "size": 74134,
+   "tree": "c3f934457664b29040c906f835eecb63cf400f91"
+  },
+  {
+   "id": "io.github.loez.discord",
+   "dir": "controle-de-voz.deckplugin",
+   "version": "1.0.2",
+   "name": "Controle de Voz (Discord)",
+   "description": "para o app Discord. Projeto não oficial, sem vínculo com a Discord Inc.",
+   "i18n": {
+    "en": {
+     "name": "Voice Control (Discord)",
+     "description": "for the Discord app. Unofficial project, not affiliated with Discord Inc.",
+     "needs": "The Discord desktop app and your own Client ID.",
+     "notice": "Discord restricts the voice permissions to the application owner and testers, and that may change."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxyZWN0IHg9IjQiIHk9IjQiIHdpZHRoPSIxMzYiIGhlaWdodD0iMTM2IiByeD0iMTUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJkZDRiZiIgc3Ryb2tlLXdpZHRoPSI4Ii8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAyMikiPjxyZWN0IHg9IjU4IiB5PSIxNCIgd2lkdGg9IjI4IiBoZWlnaHQ9IjUwIiByeD0iMTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJkZDRiZiIgc3Ryb2tlLXdpZHRoPSI4Ii8+PHBhdGggZD0iTTQ0IDQ2YTI4IDI4IDAgMCAwIDU2IDBNNzIgNzR2MTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzJkZDRiZiIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9zdmc+Cg==",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Discord para computador e um Client ID seu.",
+   "notice": "As permissões de voz são restritas pela Discord ao dono do aplicativo e aos testadores, e isso pode mudar.",
+   "zip": "controle-de-voz.deckplugin-1.0.2.zip",
+   "sha256": "ed4006fa997e2c926f4880b8f7ca1eaa73a091a4390518a4b64882ae57d2b482",
+   "size": 89685,
+   "tree": "34bdd12cd8a88f835dce367614e27182e64bb0ef"
+  },
+  {
+   "id": "io.github.loez.docker",
+   "dir": "docker.deckplugin",
+   "version": "1.1.1",
+   "name": "Docker e portas",
+   "description": "Contêineres e projetos Compose ao vivo, iniciar e parar o escolhido, e aviso de porta local fora do ar. Projeto não oficial.",
+   "i18n": {
+    "en": {
+     "name": "Docker and ports",
+     "description": "Live containers and Compose projects, start and stop the chosen one, and a warning when a local port goes down. Unofficial project.",
+     "needs": "Docker installed (for the container keys)."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMikiPjxyZWN0IHg9IjIyIiB5PSI0NCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjMwIiByeD0iNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNjBhNWZhIiBzdHJva2Utd2lkdGg9IjciLz48cmVjdCB4PSI3OCIgeT0iNDQiIHdpZHRoPSI0NCIgaGVpZ2h0PSIzMCIgcng9IjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzYwYTVmYSIgc3Ryb2tlLXdpZHRoPSI3Ii8+PHJlY3QgeD0iNTAiIHk9IjgiIHdpZHRoPSI0NCIgaGVpZ2h0PSIzMCIgcng9IjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzYwYTVmYSIgc3Ryb2tlLXdpZHRoPSI3Ii8+PC9nPjx0ZXh0IHg9IjcyIiB5PSIxMDMiIGZvbnQtc2l6ZT0iMjciIGZvbnQtZmFtaWx5PSJIZWx2ZXRpY2EsIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXdlaWdodD0iNzAwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjNjBhNWZhIj5ET0NLRVI8L3RleHQ+PC9zdmc+",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Docker instalado (para as teclas de contêiner).",
+   "notice": "",
+   "zip": "docker.deckplugin-1.1.1.zip",
+   "sha256": "67e4bbbf4cd653c02abc3cbc1a2b05072acce9827d4df24866fe9497a4b74cfd",
+   "size": 62032,
+   "tree": "d9f8131e7fc8345c40f88398ee671ba956d40e5e"
+  },
+  {
+   "id": "io.github.loez.ecoflow",
+   "dir": "estacao-energia.deckplugin",
+   "version": "1.0.1",
+   "name": "Estação de Energia",
+   "description": "compatível com EcoFlow, não oficial",
+   "i18n": {
+    "en": {
+     "name": "Power Station",
+     "description": "EcoFlow compatible, unofficial",
+     "needs": "EcoFlow developer keys, or the app e-mail and password (unofficial mode).",
+     "notice": "The e-mail and password mode uses an unofficial API: it may stop working, the account may be blocked and it may go against EcoFlow terms."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIyMCIgZmlsbD0iIzE3MWEyNiIvPjxwYXRoIGQ9Ik0zMCA0Nmg4NHY2NkgzMHpNNDggNDZWMzJoNDh2MTRNNzggNThMNjAgODJoMTZsLTEwIDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNmNGY1ZmIiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Chaves de desenvolvedor da EcoFlow, ou e-mail e senha do aplicativo (modo não oficial).",
+   "notice": "O modo de e-mail e senha usa uma API não oficial: pode parar de funcionar, a conta pode ser bloqueada e pode contrariar os termos da EcoFlow.",
+   "zip": "estacao-energia.deckplugin-1.0.1.zip",
+   "sha256": "c5bf5f9bfb8ff6e28db63b8d086026ce8b12f19568cba71c6df61bbb405e9e3e",
+   "size": 128460,
+   "tree": "6f4ebe316230e8cc695ba6a77b5f0cbf79a07013"
+  },
+  {
+   "id": "io.github.loez.github",
+   "dir": "github.deckplugin",
+   "version": "1.1.1",
+   "name": "GitHub",
+   "description": "PRs para revisar, meus PRs, notificações e status de workflows do GitHub, só leitura. Projeto não oficial.",
+   "i18n": {
+    "en": {
+     "name": "GitHub",
+     "description": "GitHub review requests, my PRs, notifications and workflow status, read-only. Unofficial project.",
+     "needs": "A gh login or your own access token."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzBmMTQxYyIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjQpIj48Y2lyY2xlIGN4PSI0OCIgY3k9IjIyIiByPSIxMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjNmNGY2IiBzdHJva2Utd2lkdGg9IjciLz48Y2lyY2xlIGN4PSI0OCIgY3k9Ijc0IiByPSIxMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjNmNGY2IiBzdHJva2Utd2lkdGg9IjciLz48Y2lyY2xlIGN4PSIxMDAiIGN5PSI3NCIgcj0iMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2YzZjRmNiIgc3Ryb2tlLXdpZHRoPSI3Ii8+PHBhdGggZD0iTTQ4IDM0djI4TTEwMCA2MlYzNnEwLTE0LTE0LTE0SDc2TTg2IDEwTDc0IDIybDEyIDEyIiBmaWxsPSJub25lIiBzdHJva2U9IiNmM2Y0ZjYiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9nPjwvc3ZnPgo=",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Login do gh ou um token de acesso seu.",
+   "notice": "",
+   "zip": "github.deckplugin-1.1.1.zip",
+   "sha256": "8ccb18e6db57cfd5ca09dd745defeafc7a7418c76767d28818e8d29ab9aba9a4",
+   "size": 66183,
+   "tree": "41d3b13f28405a52f61848203b4fd1c879a570c7"
+  },
+  {
+   "id": "io.github.loez.obs",
+   "dir": "obs.deckplugin",
+   "version": "1.1.1",
+   "name": "OBS Studio",
+   "description": "Cenas, gravação, transmissão, áudio e câmera virtual do OBS pelo WebSocket dele. Projeto não oficial.",
+   "i18n": {
+    "en": {
+     "name": "OBS Studio",
+     "description": "OBS scenes, recording, streaming, audio and virtual camera over its WebSocket. Unofficial project.",
+     "needs": "OBS Studio 28 or newer with the WebSocket server on."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjIpIj48Y2lyY2xlIGN4PSI3MiIgY3k9IjUwIiByPSIzNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjg3MTcxIiBzdHJva2Utd2lkdGg9IjgiLz48Y2lyY2xlIGN4PSI3MiIgY3k9IjUwIiByPSIxOCIgZmlsbD0iI2Y4NzE3MSIvPjwvZz48L3N2Zz4=",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "OBS Studio 28 ou mais novo com o servidor WebSocket ligado.",
+   "notice": "",
+   "zip": "obs.deckplugin-1.1.1.zip",
+   "sha256": "dbc365a181d6af11d97a9381070c4fc25e47163e2810086ca1adf17f6ee269ea",
+   "size": 53159,
+   "tree": "ca81db8518ec0670904aec8b7182243a96113a53"
+  },
+  {
+   "id": "io.github.loez.androidtv",
+   "dir": "projetor-jmgo.deckplugin",
+   "version": "1.2.1",
+   "name": "Projetor JMGO (Android TV)",
+   "description": "Liga/desliga, volume e mudo de projetor JMGO (Android TV) pela rede local. Projeto não oficial.",
+   "i18n": {
+    "en": {
+     "name": "JMGO Projector (Android TV)",
+     "description": "Power, volume and mute for a JMGO (Android TV) projector over the local network. Unofficial project.",
+     "needs": "A JMGO (Android TV) projector on the local network; paired with the on-screen code."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjYpIj48cmVjdCB4PSIyMCIgeT0iMjQiIHdpZHRoPSIxMDQiIGhlaWdodD0iNTAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGFkZTgwIiBzdHJva2Utd2lkdGg9IjgiLz48Y2lyY2xlIGN4PSI5MiIgY3k9IjQ5IiByPSIxNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGFkZTgwIiBzdHJva2Utd2lkdGg9IjciLz48cGF0aCBkPSJNMzYgNDRoMThNMzYgNThoMTBNMzggNzZ2OE0xMDYgNzZ2OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGFkZTgwIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvZz48L3N2Zz4K",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Projetor JMGO (Android TV) na rede local; pareamento pelo código na tela.",
+   "notice": "",
+   "zip": "projetor-jmgo.deckplugin-1.2.1.zip",
+   "sha256": "b9e3d38b0fd2a3edf94176e18e2bfd4a4d81284175b4e7feec685ff4859a9dd5",
+   "size": 70974,
+   "tree": "24dd29cf9b7c94eb9ec0de860c64cb31a9616561"
+  },
+  {
+   "id": "io.github.loez.soundboard",
+   "dir": "soundboard.deckplugin",
+   "version": "1.1.1",
+   "name": "Soundboard",
+   "description": "Teclas tocam os seus arquivos de som: tocar/parar, repetir, volume e parar tudo.",
+   "i18n": {
+    "en": {
+     "name": "Soundboard",
+     "description": "Keys play your own sound files: play/stop, repeat, volume and stop all.",
+     "needs": "Your own sound files."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiB2aWV3Qm94PSIwIDAgMTQ0IDE0NCI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIHJ4PSIxOCIgZmlsbD0iIzExMTgyNyIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAgMjIpIj48cGF0aCBkPSJNMzQgMzhoMTZsMjQtMjB2NjRMNTAgNjJIMzR6IiBmaWxsPSJub25lIiBzdHJva2U9IiM0YWRlODAiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTkwIDM0YTIyIDIyIDAgMCAxIDAgMzJNMTAyIDIwYTQyIDQyIDAgMCAxIDAgNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzRhZGU4MCIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9zdmc+Cg==",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Seus arquivos de som.",
+   "notice": "",
+   "zip": "soundboard.deckplugin-1.1.1.zip",
+   "sha256": "91793f9965b7903913be1886a3da31d6dc01e0a9ac74cc78b0931a22e07cab19",
+   "size": 55018,
+   "tree": "cacb02378b971fd65c0863c31615b5ecfb329074"
+  },
+  {
+   "id": "com.loez.deck.tocador",
+   "dir": "tocador-remoto.deckplugin",
+   "version": "1.1.2",
+   "name": "Tocador Remoto (Spotify)",
+   "description": "Controla o player e mostra o que está tocando. Para Spotify (exige Premium e um Client ID seu). Não é um produto da Spotify.",
+   "i18n": {
+    "en": {
+     "name": "Remote Player (Spotify)",
+     "description": "Controls the player and shows what is playing. For Spotify (requires Premium and your own Client ID). Not a Spotify product.",
+     "needs": "Spotify Premium and your own Client ID."
+    }
+   },
+   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iMTQ0IiBoZWlnaHQ9IjE0NCIgdmlld0JveD0iMCAwIDE0NCAxNDQiPjxyZWN0IHdpZHRoPSIxNDQiIGhlaWdodD0iMTQ0IiByeD0iMjAiIGZpbGw9IiMxNzFhMjYiLz48cGF0aCBkPSJNNTIgMzZsNTggMzYtNTggMzZ6IiBmaWxsPSIjZjRmNWZiIiBzdHJva2U9IiNmNGY1ZmIiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPgo=",
+   "minApp": "1.13.0",
+   "systems": [
+    "darwin",
+    "win32",
+    "linux"
+   ],
+   "status": "stable",
+   "needs": "Spotify Premium e um Client ID seu.",
+   "notice": "",
+   "zip": "tocador-remoto.deckplugin-1.1.2.zip",
+   "sha256": "5cd0dcff10513fe8676d0a75edc63637b6ecd6716f2d94a50b62f8804ee996b6",
+   "size": 107543,
+   "tree": "163879462daa75250191205ed663709852d6dae0"
+  }
+ ]
+}
