@@ -75,7 +75,10 @@ export class TuyaClient {
   }
 
   /** Aparelhos das contas do app vinculadas ao projeto. Três rotas, porque o que cada projeto libera varia. */
-  async devices() {
+  async devices() { return (await this.devicesWithKeys()).devices; }
+
+  /** Como `devices()`, e à parte as chaves locais ({ id: local_key }), que nunca podem ir para a tela nem para o log. */
+  async devicesWithKeys() {
     const listOf = (r) => (Array.isArray(r) ? r : r?.list || r?.devices || []);
     const raw = [];
     let lastError = null;
@@ -101,9 +104,16 @@ export class TuyaClient {
     }
     if (!raw.length && lastError) throw lastError;
     const seen = new Set();
-    return raw.filter((d) => d?.id && !seen.has(d.id) && seen.add(d.id))
+    const keys = {};
+    for (const d of raw) if (d?.id && typeof d.local_key === 'string' && Buffer.byteLength(d.local_key) === 16) keys[String(d.id)] = d.local_key;
+    const devices = raw.filter((d) => d?.id && !seen.has(d.id) && seen.add(d.id))
       .map((d) => ({ id: String(d.id), name: String(d.name || ''), category: String(d.category || ''), online: Boolean(d.online) }));
+    return { devices, keys };
   }
+
+  /** Códigos, tipos, limites e (quase sempre) o número de DP de cada função: usado só pelo controle local. */
+  specification(id) { return this.request('GET', `/v1.1/devices/${encodeURIComponent(id)}/specifications`); }
+  async properties(id) { return (await this.request('GET', `/v2.0/cloud/thing/${encodeURIComponent(id)}/shadow/properties`))?.properties || []; }
 
   status(id) { return this.request('GET', `/v1.0/devices/${encodeURIComponent(id)}/status`); }
   command(id, commands) { return this.request('POST', `/v1.0/devices/${encodeURIComponent(id)}/commands`, { commands }); }
