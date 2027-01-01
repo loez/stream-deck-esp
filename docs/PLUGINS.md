@@ -19,6 +19,7 @@ Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar 
 | [Soundboard](../plugins-proprios/soundboard.deckplugin/README.md) | Toca os seus arquivos de som: tocar/parar, repetir, volume e parar tudo | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/soundboard.deckplugin` | macOS, MiraBox N4 Pro (31/12/2026), e testes automáticos. D200H, ESP32, Windows e Linux: não testado | Não |
 | [GitHub](../plugins-proprios/github.deckplugin/README.md) | PRs para revisar, meus PRs, notificações e status de workflow (só leitura) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/github.deckplugin` | macOS, MiraBox N4 Pro (31/12/2026), e testes automáticos. D200H, ESP32, Windows e Linux: não testado | Login do `gh` ou token |
 | [Docker e portas](../plugins-proprios/docker.deckplugin/README.md) | Contêineres e projetos Compose ao vivo, iniciar/parar o escolhido e aviso de porta local fora do ar | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/docker.deckplugin` | macOS, MiraBox N4 Pro (31/12/2026), e testes automáticos. D200H, ESP32, Windows e Linux: não testado | Docker instalado (para as teclas de contêiner) |
+| [Controle de Voz](../plugins-proprios/controle-de-voz.deckplugin/README.md) | Microfone, fones, apertar para falar, canais e volumes de voz, para o app Discord (não oficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/controle-de-voz.deckplugin` | Só testes automáticos com um Discord simulado. **Não testado** no app real | Sim: Discord desktop e um Client ID seu |
 
 ## Antes de usar os nossos
 - **Já instalou algum?** Para receber as telas de configuração novas e os ícones atuais, atualize o plugin: instale de novo pelo mesmo endereço da tabela (atualiza no lugar; atualizar só o app não troca os arquivos do plugin).
@@ -27,6 +28,7 @@ Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar 
 - **Spotify:** exige Premium e um Client ID seu (não o *client secret*). O aplicativo "Personal" vale para você e até cinco pessoas, para uso pessoal. O login vence em **180 dias** (renovar o token não estende o prazo); depois é entrar de novo ([documentação da Spotify](https://developer.spotify.com/documentation/web-api/concepts/refresh-tokens), lida em 30/12/2026).
 - **Tuya:** o plano gratuito tem cota de chamadas e proíbe uso comercial; acabada a cota, os botões param até ela voltar ([detalhes](PLUGIN-CASA-INTELIGENTE.md#antes-de-começar-termos-e-limites)).
 - **OBS Studio:** não precisa dos plugins de OBS de outros fabricantes; deixe o servidor WebSocket do OBS numa porta diferente da usada pelo app (8765). O padrão dele é 4455.
+- **Controle de Voz (para o app Discord):** as permissões de voz são oficialmente restritas a parceiros da Discord (funcionam para o dono do aplicativo e os testadores, e isso pode mudar). Quando o plugin desconecta, o Discord desfaz as configurações de voz que ele mudou. Sem aplicativo, dá para usar o botão nativo de atalho de teclado.
 - **Projetor JMGO:** usa o protocolo do controle do Android TV, sem especificação oficial para programas de terceiros.
 
 ## Da comunidade
