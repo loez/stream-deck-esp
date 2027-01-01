@@ -20,6 +20,7 @@ Plugins for Stream Deck ESP. [Português](../PLUGINS.md) · Want to build one? S
 | [GitHub](../../plugins-proprios/github.deckplugin/README.en.md) | Review requests, my PRs, notifications and workflow status (read-only) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/github.deckplugin` | macOS, MiraBox N4 Pro (31 December 2026), plus automated tests. D200H, ESP32, Windows and Linux: not tested | `gh` login or a token |
 | [Docker and ports](../../plugins-proprios/docker.deckplugin/README.en.md) | Live containers and Compose projects, start/stop the chosen one, and an alert when a local port goes down | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/docker.deckplugin` | macOS, MiraBox N4 Pro (31 December 2026), plus automated tests. D200H, ESP32, Windows and Linux: not tested | Docker installed (for the container keys) |
 | [Voice Control](../../plugins-proprios/controle-de-voz.deckplugin/README.en.md) | Microphone, deafen, push to talk, voice channels and volumes, for the Discord app (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/controle-de-voz.deckplugin` | Automated tests with a simulated Discord only. **Not tested** with the real app | Yes: Discord desktop and your own Client ID |
+| [Power Station](../../plugins-proprios/estacao-energia.deckplugin/README.en.md) | Battery, watts, time and outputs of power stations through the cloud, EcoFlow compatible (unofficial) | `https://github.com/loez/stream-deck-esp/tree/main/plugins-proprios/estacao-energia.deckplugin` | Automated tests with a fake server and broker only. **Not tested** with a real device or account | Yes: EcoFlow developer keys, or the app's e-mail and password (unofficial mode) |
 
 ## Before using ours
 - **Already installed one?** To get the new settings screens and the current icons, update the plugin: install it again from the same address in the table (it updates in place; updating only the app does not replace the plugin's files).
@@ -29,6 +30,7 @@ Plugins for Stream Deck ESP. [Português](../PLUGINS.md) · Want to build one? S
 - **Tuya:** the free plan has a call quota and forbids commercial use; once the quota is used up, the buttons stop until it returns ([details](SMART-HOME-PLUGIN.md)).
 - **OBS Studio:** other vendors' OBS plugins are not needed; keep the OBS WebSocket server on a port other than the app's (8765). Its default is 4455.
 - **Voice Control (for the Discord app):** the voice permissions are officially restricted to Discord partners (they work for the application owner and testers, and that may change). When the plugin disconnects, Discord reverts the voice settings it changed. Without an application you can use the native keyboard shortcut button.
+- **Power Station:** turning an output off needs a second tap, but sequences, carousel and multi-actions also operate the device. The e-mail and password mode uses an unofficial API: it may stop working, the account may be blocked and it may go against EcoFlow's terms.
 - **JMGO projector:** uses the Android TV remote protocol, which has no official specification for third-party programs.
 
 ## From the community

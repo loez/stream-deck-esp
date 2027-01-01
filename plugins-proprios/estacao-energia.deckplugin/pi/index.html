@@ -1,0 +1,120 @@
+<!doctype html>
+<html data-deck-kit><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"></head>
+<body>
+<div id="msg" class="status" hidden></div>
+
+<div id="in" hidden>
+  <div class="card">
+    <h2 data-pt="Este botão" data-en="This button"></h2>
+    <label for="device" data-pt="Aparelho" data-en="Device"></label><select id="device"></select>
+    <small id="note" hidden></small>
+    <div id="portBox" hidden><label for="port" data-pt="Saída AC" data-en="AC output"></label><select id="port"></select></div>
+    <div id="valueBox" hidden><label for="value" data-pt="Valor aplicado ao tocar" data-en="Value applied on tap"></label><select id="value"></select>
+      <small data-pt="No knob do N4 Pro: gire para escolher e aperte para aplicar." data-en="On the N4 Pro knob: turn to choose, press to apply."></small></div>
+    <small id="offNote" data-pt="Desligar pede um segundo toque em até 3 s. Atenção: sequências, carrossel e ações múltiplas também acionam o aparelho (o app não avisa o plugin de onde veio o toque). Ligar vale no primeiro toque." data-en="Turning off needs a second tap within 3 s. Warning: sequences, carousel and multi-actions also operate the device (the app does not tell the plugin where the tap came from). Turning on works on the first tap."></small>
+  </div>
+  <details class="card"><summary data-pt="Aparelhos" data-en="Devices"></summary>
+    <label for="model" data-pt="Modelo do aparelho escolhido" data-en="Model of the selected device"></label><select id="model"></select>
+    <div id="addBox" hidden>
+      <label for="sn" data-pt="Número de série (no aplicativo, em informações do aparelho)" data-en="Serial number (in the app, under device information)"></label><input id="sn" autocomplete="off" spellcheck="false">
+      <label for="devName" data-pt="Nome" data-en="Name"></label><input id="devName" maxlength="40">
+      <label for="addModel" data-pt="Modelo" data-en="Model"></label><select id="addModel"></select>
+      <div class="actions"><button id="add" data-pt="Adicionar aparelho" data-en="Add device"></button><button id="remove" class="danger" data-pt="Remover o escolhido" data-en="Remove selected"></button></div>
+    </div>
+    <label for="interval" data-pt="Intervalo de consulta (segundos, mínimo 10)" data-en="Polling interval (seconds, minimum 10)"></label><input id="interval" type="number" min="10" max="3600">
+    <small id="vault" hidden></small>
+    <div class="actions"><button id="reload" data-pt="Atualizar lista" data-en="Reload list"></button><button id="logout" class="danger" data-pt="Desconectar e apagar os dados" data-en="Disconnect and delete data"></button></div>
+  </details>
+</div>
+
+<details id="setup" class="card" open><summary data-pt="Acesso à conta" data-en="Account access"></summary>
+  <label for="mode" data-pt="Como entrar" data-en="How to sign in"></label>
+  <select id="mode"><option value="public" data-pt="Chaves de desenvolvedor (oficial)" data-en="Developer keys (official)"></option><option value="private" data-pt="E-mail e senha do aplicativo (não oficial)" data-en="App e-mail and password (unofficial)"></option></select>
+  <div id="publicBox">
+    <ol><li><span data-pt="Entre em" data-en="Sign in at"></span> <a href="https://developer.ecoflow.com" target="_blank" rel="noopener">developer.ecoflow.com</a> <span data-pt="e peça o acesso de desenvolvedor (a aprovação pode demorar)." data-en="and apply for developer access (approval can take a while)."></span></li>
+      <li data-pt="Depois de aprovado, crie o par AccessKey / SecretKey em Security." data-en="Once approved, create the AccessKey / SecretKey pair under Security."></li>
+      <li data-pt="Cole as duas chaves abaixo. Os termos da EcoFlow preveem uso pessoal." data-en="Paste both keys below. EcoFlow's terms are for personal use."></li></ol>
+    <label for="accessKey">AccessKey</label><input id="accessKey" autocomplete="off" spellcheck="false">
+    <label for="secretKey">SecretKey</label><input id="secretKey" type="password" autocomplete="off">
+  </div>
+  <div id="privateBox" hidden>
+    <div class="status" data-kind="warn" data-pt="Modo NÃO oficial: usa a API do aplicativo. Pode parar de funcionar a qualquer momento, a conta pode ser bloqueada e isso pode contrariar os termos da EcoFlow. A senha é guardada criptografada neste computador (protege contra leitura casual e cópia do arquivo, não contra programas rodando com o seu usuário)." data-en="UNOFFICIAL mode: uses the app's API. It may stop working at any time, the account may be blocked and it may go against EcoFlow's terms. The password is stored encrypted on this computer (protects against casual reading and file copying, not against programs running as your user)."></div>
+    <label for="email">E-mail</label><input id="email" type="email" autocomplete="off">
+    <label for="password" data-pt="Senha" data-en="Password"></label><input id="password" type="password" autocomplete="off">
+    <label for="host" data-pt="Servidor" data-en="Server"></label><select id="host"></select>
+    <label class="check"><input type="checkbox" id="accept"><span data-pt="Li os riscos do modo não oficial" data-en="I have read the risks of the unofficial mode"></span></label>
+  </div>
+  <div class="actions"><button id="connect" class="primary" data-pt="Conectar" data-en="Connect"></button></div>
+</details>
+<small data-pt="Compatível com EcoFlow. Plugin independente, não oficial, sem apoio da EcoFlow." data-en="EcoFlow compatible. Independent, unofficial plugin, not endorsed by EcoFlow."></small>
+
+<script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
+<script>
+const { ui, T, $, status, hello, confirmed, options } = DeckKit();
+const action = (ui.action || '').split('.').pop();
+const NUM = { 'carga-max': 'maxsoc', 'descarga-min': 'minsoc', 'carga-ac': 'chargew' };
+const SWITCH = { ac: 'ac', usb: 'usb', dc12: 'dc12', xboost: 'xboost', ligar: 'power' };
+let settings = {}, state = null;
+const current = () => state?.devices.find((d) => d.key === settings.device) ?? (!settings.device && state?.devices.length === 1 ? state.devices[0] : undefined);
+const models = () => [['auto', T('Automático', 'Automatic')], ...(state?.families ?? [])];
+
+function render() {
+  if (!state) return;
+  $('in').hidden = !state.connected; $('setup').open = !state.connected;
+  if (!state.connected) return;
+  options($('device'), [['', T('(escolha)', '(choose)')], ...state.devices.map((d) => [d.key, `${d.name} (${d.sn})${d.label ? ` - ${d.label}` : ''}`])]);
+  const d = current();
+  $('device').value = d?.key ?? '';
+  options($('model'), models()); $('model').value = d?.model ?? 'auto';
+  options($('addModel'), models());
+  $('addBox').hidden = state.mode !== 'private';
+  $('interval').value = state.interval;
+  $('vault').hidden = state.mode !== 'private';
+  $('vault').textContent = state.vault === 'file'
+    ? T('Atenção: sem cofre do sistema, a chave fica em um arquivo ao lado do dado cifrado. A proteção é FRACA.', 'Warning: no system keyring, so the key is in a file next to the encrypted data. Protection is WEAK.')
+    : T('Senha criptografada; a chave fica no cofre do sistema.', 'Password encrypted; the key is in the system keyring.');
+  const ac = (d?.switches ?? []).filter(([id]) => id === 'ac' || id === 'ac2');
+  $('portBox').hidden = !(action === 'ac' && ac.length > 1);
+  options($('port'), ac); $('port').value = settings.port === 'ac2' ? 'ac2' : 'ac';
+  const values = NUM[action] && d?.numbers[NUM[action]];
+  $('valueBox').hidden = !values;
+  if (values) { options($('value'), [['', T('(escolha)', '(choose)')], ...values.map((v) => [String(v), `${v}${action === 'carga-ac' ? ' W' : '%'}`])]); $('value').value = String(settings.value ?? ''); }
+  $('offNote').hidden = !(action in SWITCH || action === 'descarga-min');
+  let note = d?.note ?? '';
+  if (d && !note && SWITCH[action] && !d.switches.some(([id]) => id === SWITCH[action] || (action === 'ac' && id === 'ac2'))) note = T('Este modelo não tem essa função com comando confirmado neste modo.', 'This model has no confirmed command for this in this mode.');
+  if (d && !note && NUM[action] && !values) note = T('Este modelo não tem esse ajuste com comando confirmado neste modo.', 'This model has no confirmed command for this setting in this mode.');
+  $('note').hidden = !note; $('note').textContent = note;
+}
+ui.onSettings((s) => { settings = s; render(); });
+const save = (patch) => { settings = { ...settings, ...patch }; ui.save(settings); render(); };
+$('device').onchange = () => save({ device: $('device').value });
+$('port').onchange = () => save({ port: $('port').value });
+$('value').onchange = () => save({ value: $('value').value === '' ? undefined : Number($('value').value) });
+$('model').onchange = () => current() && ui.send({ type: 'set_model', device: current().key, model: $('model').value });
+$('interval').onchange = () => ui.send({ type: 'interval', seconds: Number($('interval').value) });
+$('reload').onclick = () => ui.send({ type: 'refresh' });
+$('add').onclick = () => { ui.send({ type: 'add_device', sn: $('sn').value, name: $('devName').value, model: $('addModel').value }); $('sn').value = ''; $('devName').value = ''; };
+confirmed($('remove'), T('Clique de novo para remover', 'Click again to remove'), () => current() && ui.send({ type: 'remove_device', device: current().key }));
+confirmed($('logout'), T('Clique de novo para apagar tudo', 'Click again to delete everything'), () => ui.send({ type: 'logout' }));
+const showMode = () => { $('publicBox').hidden = $('mode').value !== 'public'; $('privateBox').hidden = $('mode').value !== 'private'; };
+$('mode').onchange = showMode;
+$('connect').onclick = () => {
+  const mode = $('mode').value;
+  status('msg', T('Conectando...', 'Connecting...'), 'busy');
+  ui.send(mode === 'public' ? { type: 'connect', mode, accept: true, accessKey: $('accessKey').value, secretKey: $('secretKey').value }
+    : { type: 'connect', mode, accept: $('accept').checked, email: $('email').value, password: $('password').value, host: $('host').value });
+  $('secretKey').value = ''; $('password').value = '';
+};
+ui.onMessage((m) => {
+  if (m.type !== 'status') return;
+  state = m;
+  status('msg', m.error || m.message || '', m.error ? 'error' : m.message ? 'ok' : '');
+  const host = $('host').value;
+  options($('host'), m.hosts.map((h) => [h, h])); $('host').value = host || 'api.ecoflow.com';
+  if (m.mode) { $('mode').value = m.mode; showMode(); }
+  render();
+});
+showMode();
+ui.ready.then(() => hello('msg'));
+</script></body></html>
