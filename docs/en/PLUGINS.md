@@ -6,6 +6,17 @@ Plugins for Stream Deck ESP. [Português](../PLUGINS.md) · Want to build one? S
 
 > **Warning:** a plugin is a program and runs on your computer with the same permissions as the app. Community ones live in their authors' repositories and **are not reviewed or maintained by us**: being listed here is no guarantee that they are safe or that they work. Install only what you trust.
 
+**Ours are also in the Store:** **Settings > Third-party Plugins > Store** (in app versions that have that tab). Pick one and click **Install**; when there is a new version it shows **Update**.
+
+## Store
+- Only this project's plugins. Community ones are not in it: install them by address.
+- The app queries the store **only when you open the tab** (or click "Refresh list"). There is no background notice, and the request carries no data or identifier of yours (GitHub sees your IP address).
+- The store only installs packages from the project repository, checks the SHA-256 announced in the catalog and that the package is the chosen plugin and version. The catalog is not signed: this protects against a swapped or corrupted download, not against a compromised repository.
+- Your buttons, `config.json`, `buttons.json` and certificates are kept. If the swap fails, the previous version comes back.
+- The app asks for confirmation when the installed plugin came from somewhere else (another repository, `.zip`, folder) or is the Ulanzi version. A plugin with a linked source folder is left alone.
+- **experimental** seal: not yet tested with a real device or account. "Requires app X": update the app first.
+- With no internet, the store shows the last saved list and does not install.
+
 ## Made by us
 
 | Plugin | What it does | Install address | Tested on | Needs an account or key |

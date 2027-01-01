@@ -1,7 +1,11 @@
 {
   "id": "com.loez.deck.tocador",
   "name": "Tocador Remoto (Spotify)",
-  "version": "1.1.1",
+  "version": "1.1.2",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "stable",
+  "needs": "Spotify Premium e um Client ID seu.",
   "author": "Luiz Mello",
   "description": "Controla o player e mostra o que está tocando. Para Spotify (exige Premium e um Client ID seu). Não é um produto da Spotify.",
   "icon": "resources/tocar.svg",
@@ -170,6 +174,7 @@
   ],
   "locales": {
     "en": {
+      "Spotify Premium e um Client ID seu.": "Spotify Premium and your own Client ID.",
       "Tocador Remoto (Spotify)": "Remote Player (Spotify)",
       "Controla o player e mostra o que está tocando. Para Spotify (exige Premium e um Client ID seu). Não é um produto da Spotify.": "Controls the player and shows what is playing. For Spotify (requires Premium and your own Client ID). Not a Spotify product.",
       "Tocar / Pausar": "Play / Pause",

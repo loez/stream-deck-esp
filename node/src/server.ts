@@ -40,6 +40,7 @@ import { pushNotice, listNotices, unreadCount, dismissNotice, clearNotices, setN
 import { geocode } from './weather.ts';
 import { haEntities } from './netactions.ts';
 import { parseGithubUrl, downloadRepoZip } from './plugin-install.ts';
+import { PluginStore, ConfirmNeeded } from './loja.ts';
 import type { UsbBridge } from './usb-port.ts';
 import type { Button } from './config.ts';
 import { createApiV1 } from './apiv1.ts';
@@ -235,6 +236,7 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
     send(res, 400, { erro: 'tipo de conteúdo inválido' }); return false;
   };
   /** Versão do ícone/texto de cada botão de plugin ("pagina:slot" -> versão): a página de configuração recarrega só a prévia do botão que mudou. */
+  const loja = host ? new PluginStore(host) : null;
   const pluginVers = (store: Store): Record<string, number | string> => {
     const o: Record<string, number | string> = {};
     for (const pg of store.cfg.pages) pg.buttons.forEach((raw, slot) => { const b = viewOf(raw); if (b.action?.type === 'plugin') o[`${pg.id}:${slot}`] = hooks.pluginVersion?.(b) ?? 0; else if (b.action?.type === 'resources' || b.action?.type === 'widget' || b.action?.type === 'notif') o[`${pg.id}:${slot}`] = resVer.get(`${pg.id}:${slot}`) ?? 0; else if (b.action?.type === 'slider') o[`${pg.id}:${slot}`] = sliderVer.get(`${pg.id}:${slot}`) ?? 0;
@@ -518,7 +520,11 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
           return send(res, 200, f.ctype === 'text/html' ? themedFile(fs.readFileSync(f.file)) : fs.readFileSync(f.file), f.ctype);
         }
         if (p === '/pi-theme.css' || p === '/pi-legacy.css') return send(res, 200, fs.readFileSync(path.join(WEB, p.slice(1))), 'text/css');   // tema das telas de plugin
-        if (p === '/api/plugins') return send(res, 200, { enabled: !!host, plugins: host ? host.list() : [], dev: host ? host.devInfo() : { watch: false, links: {} } });
+        if (p === '/api/plugins') return send(res, 200, { enabled: !!host, rev: host?.rev ?? 0, plugins: host ? host.list() : [], dev: host ? host.devInfo() : { watch: false, links: {} } });
+        if (p === '/api/store') {   // loja de plugins: só consulta quando a tela é aberta (?cache=1 redesenha sem ir à rede)
+          if (!loja) return send(res, 400, { erro: 'plugins desativados' });
+          return send(res, 200, await loja.view(url.searchParams.get('cache') === '1'));
+        }
         if (p === '/api/plugins/available') return send(res, 200, host ? host.availableToImport() : []);
         if (p.startsWith('/api/button/') && p.endsWith('/plugin')) {   // atribuição atual e URL da tela de configuração do plugin
           const k = ids(p, '/api/button/', '/plugin'); if (!k) return send(res, 404, { erro: '?' });
@@ -541,17 +547,17 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
         if (p === '/api/resources') return send(res, 200, await readResources());   // CPU/RAM/GPU do computador (plugin "Monitor de Recursos")
         if (p === '/api/status' && ws.id === 'n4') {
           const st = n4?.status() ?? N4_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', n4: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pluginsRev: host?.rev ?? 0, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status' && ws.id === 'd200') {
           const st = d200?.status() ?? D200_OFF;
-          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, connected: st.state === 'connected', d200: st, press: lastPressOf(store), ips: lanIps(), port: PORT, current: store.cfg.current, rev: store.cfg.rev, pluginsRev: host?.rev ?? 0, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() } });
         }
         if (p === '/api/status') {
           const ago = board.ts ? now() - board.ts : null;
-          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
+          return send(res, 200, { recoveries, paired: pairing.delivered?.ip ?? null, board_ip: board.ip, ago, connected: ago !== null && ago < 8, press: lastPressOf(store), ips: lanIps(), port: PORT, battery: batteryInfo(board.batMv), display: { ...display, idle: idleOff() }, ...(access.open() ? { openToLocalUsers: true } : {}), current: store.cfg.current, rev: store.cfg.rev, pluginsRev: host?.rev ?? 0, pv: pluginVers(store), car: carShown(store), notice: latestNotice(), ...(focus ? focus.status() : { front: null, enabled: false, on: false }),
             profile: { id: profiles.active.id, name: profiles.active.name, board: boardKey(store.settings.screen), notice: profiles.notice }, notif: { unread: unreadCount() }, pairing: Math.max(0, Math.trunc(pairing.until - now())), unpaired_ip: now() - (board.unpaired_ts ?? 0) < 10 ? (board.unpaired_ip ?? null) : null });
         }
         if (p === '/api/notifications') { if (!localOnly(req, res)) return; return send(res, 200, { unread: unreadCount(), items: listNotices() }); }   // lista para o painel da página
@@ -961,6 +967,13 @@ ${wrong ? `<p style="color:#ff8a80">${tr('Chave errada.')}</p>` : ''}
             return send(res, 200, { ok: true, name: r.name, dir: r.dir, updated: !!r.updated, source: `github.com/${g.owner}/${g.repo}` });
           } catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e), ...(e instanceof OriginChanged ? { confirmOrigin: true } : {}) }); }
           finally { if (tmp) fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); }
+        }
+        if (p === '/api/store/install') {   // instala ou atualiza um plugin da loja: a página manda só o id
+          if (!needType(req, res, /^application\/json/i)) return;
+          if (!loja) return send(res, 400, { erro: 'plugins desativados' });
+          let d: any; try { d = await readJson(req, 500); } catch { return send(res, 400, { erro: 'pedido inválido' }); }
+          try { return send(res, 200, { ok: true, ...await loja.install(String(d?.id ?? ''), d?.confirm === true) }); }
+          catch (e) { return send(res, 400, { erro: e instanceof Error ? e.message : String(e), ...(e instanceof ConfirmNeeded ? { confirm: true } : {}) }); }
         }
         if (p === '/api/plugins/upload') {   // .zip arrastado para a página: o corpo é o próprio arquivo
           if (!needType(req, res, /^application\/(zip|x-zip-compressed)/i)) return;

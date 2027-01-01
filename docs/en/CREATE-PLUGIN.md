@@ -78,6 +78,21 @@ The folder name does not need to end in `.deckplugin` when importing (the app na
 | `events` | no | computer events the plugin wants to receive (below, in section 6) |
 | `apps` | no | apps followed by `appLaunch`/`appExit` (up to 32) |
 
+**Store fields** (project plugins only, in `plugins-proprios/`; the app ignores them in third-party plugins):
+
+| Field | Required in the store | What it is for |
+|---|---|---|
+| `version` | yes | `x.y.z` |
+| `minApp` | yes | oldest app version the plugin works on (`x.y.z`) |
+| `systems` | yes | `darwin`, `win32`, `linux` |
+| `status` | yes | `stable` or `experimental` (not tested with a real device/account) |
+| `needs` | no | what the user needs to have (device, account, key) |
+| `notice` | no | warning shown before installing (risks, unofficial API) |
+
+`description`, `icon` (svg/png/jpg/webp up to 64 KB), `LICENSE` and `README.md` are also required in the store. Translations of `name`, `description`, `needs` and `notice` go in `locales`.
+
+**Publishing to the store:** there is no manual step. The commit in `plugins-proprios/<folder>` just has to reach `main`: the `loja` workflow runs the tests and updates the catalog (branch `plugins-index`) and the packages (Release `plugins`), without creating an app version. If the content changed and `version` did not go up, the store publishes it with the **next patch** (in the package only; the repository is not changed, and the workflow warns). For a minor or major bump, change `version` yourself. Files outside git and dot files do not go into the package; a secrets file (`config.json`, `*.pem`, `.env`, a key or token in the text), a git-ignored file or a symlink makes the publication fail. To check beforehand: `node tools/loja.mjs --out <temporary folder>` (reads the last commit).
+
 Rules validated on import: `id`, `name`, `main` and an action with an `id`; `main` exists inside the folder; two plugins cannot have the same `id`.
 
 ## 5. How the plugin runs

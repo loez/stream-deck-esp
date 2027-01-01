@@ -133,6 +133,7 @@
   .tab2 { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--dim); padding:8px 12px; font-size:14px; flex:none; white-space:nowrap; } .tab2:hover { color:var(--txt); background:transparent; } .tab2.on { color:var(--txt); border-bottom-color:var(--acc); }
   .modal-body { padding:16px 18px 20px; overflow:auto; }
   .modal-body h3 { margin:0 0 8px; font-size:14px; } .modal-body h3 + .note { margin:-4px 0 10px; }
+  .pltabs { padding:0; margin-bottom:14px; } .strow { align-items:flex-start; } .strow .seal { margin-left:8px; font-size:11px; color:#ffb300; border:1px solid #ffb300; border-radius:4px; padding:0 5px; } .strow button { flex:none; } .modal-body .warn { color:#ffb300; font-size:12px; margin-top:6px; }
   .plrow { display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:14px; }
   .dropzone { border:2px dashed var(--line); border-radius:12px; padding:18px; text-align:center; color:var(--dim); font-size:13px; margin:8px 0; transition:.12s; } .dropzone.over { border-color:var(--acc); color:var(--txt); background:rgba(25,217,200,.08); }
   .saitem { font-size:13px; padding:2px 0; } .saitem i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:var(--dim); } .saitem i.ok { background:var(--ok); } .saitem i.bad { background:var(--bad); } .saitem small { color:var(--dim); margin-left:6px; } .saitem input:not([type]) { width:auto; min-width:110px; padding:4px 8px; }
@@ -220,7 +221,10 @@
     <div class="modal-body">
       <div id="set_board"><div class="gridbar" id="gridbar"></div><div id="set_cmd"></div><div id="set_saver"></div><div id="set_lock"></div><div id="set_update"></div></div>
       <div id="set_auto" hidden></div>
-      <div id="set_plugins" hidden></div>
+      <div id="set_plugins" hidden>
+        <div class="tabs2 pltabs"><button class="tab2 on" data-pltab="mine" data-i18n>Instalados</button><button class="tab2" data-pltab="store" data-i18n>Loja</button></div>
+        <div id="pl_mine"></div><div id="pl_store" hidden></div>
+      </div>
       <div id="set_notif" hidden></div>
       <div id="set_profiles" hidden></div>
       <div id="set_backup" hidden></div>
@@ -848,10 +852,8 @@ function fields(a, path) {
     case 'plugin': {
       if (!pluginsInfo.enabled) return `<div class="note">${t('Os plugins estão desativados neste servidor.')}</div>`;
       const cur = a.actionid ? a.plugin + '|' + a.action : '';
-      const groups = pluginsInfo.plugins.filter(p => p.supported).map(p => `<optgroup label="${esc(p.name)}">` + p.actions.filter(pluginActionFits).map(x => `<option value="${esc(p.uuid)}|${esc(x.uuid)}" ${cur === p.uuid + '|' + x.uuid ? 'selected' : ''}>${esc(x.name)}</option>`).join('') + '</optgroup>').join('');
-      const unsup = pluginsInfo.plugins.filter(p => !p.supported).map(p => `${esc(p.name)} (${esc(p.why)})`).join('; ');
-      return `<label>${t('Ação do plugin')}</label><select id="plugin_sel"><option value="">${t('(escolha)')}</option>${groups}</select>
-        ${pluginsInfo.plugins.length ? '' : `<div class="note">${t('Nenhum plugin instalado ainda: importe em Configurações (ícone de ajustes no topo) &gt; Plugins de Terceiros.')}</div>`}${unsup ? `<div class="note">${t('Não suportados:')} ${unsup}</div>` : ''}
+      return `<label>${t('Ação do plugin')}</label><select id="plugin_sel">${pluginOptions(cur)}</select>
+        <div id="plugin_notes">${pluginNotes()}</div>
         ${a.actionid ? `<label class="chk"><input type="checkbox" ${f('showText')} ${a.showText ? 'checked' : ''}> ${t('mostrar na placa o texto que o plugin envia (ex.: 25°C, horário)')}</label>` : ''}
         <div class="plug-box" id="plugin_pi"></div>`;
     }
@@ -1143,6 +1145,25 @@ document.addEventListener('focusin', (e) => { if (e.target.matches && e.target.m
 document.addEventListener('mousedown', (e) => { if (picker && !picker.el.contains(e.target) && e.target !== picker.inp) closePicker(); });
 document.addEventListener('click', (e) => { if (e.target.matches && e.target.matches('input[data-apps]') && !picker) openPicker(e.target); });   // clicar de novo no campo já focado reabre a lista
 
+// ---------- plugins que mudaram por fora (instalados, atualizados ou apagados pela API, por outra janela ou pela loja)
+// Só a biblioteca, o seletor de ação e a lista de instalados são redesenhados: a tela do plugin (iframe) e os campos em edição ficam como estão.
+let seenPluginsRev = null;
+function pluginOptions(cur) {
+  return `<option value="">${t('(escolha)')}</option>` + pluginsInfo.plugins.filter(p => p.supported).map(p => `<optgroup label="${esc(p.name)}">` + p.actions.filter(pluginActionFits).map(x => `<option value="${esc(p.uuid)}|${esc(x.uuid)}" ${cur === p.uuid + '|' + x.uuid ? 'selected' : ''}>${esc(x.name)}</option>`).join('') + '</optgroup>').join('');
+}
+function pluginNotes() {
+  const unsup = pluginsInfo.plugins.filter(p => !p.supported).map(p => `${esc(p.name)} (${esc(p.why)})`).join('; ');
+  return `${pluginsInfo.plugins.length ? '' : `<div class="note">${t('Nenhum plugin instalado ainda: importe em Configurações (ícone de ajustes no topo) &gt; Plugins de Terceiros.')}</div>`}${unsup ? `<div class="note">${t('Não suportados:')} ${unsup}</div>` : ''}`;
+}
+async function refreshPlugins(rev) {
+  if (rev === undefined || seenPluginsRev === null || rev === seenPluginsRev || document.body.classList.contains('dragging')) return;   // arrastando: fica para a próxima leitura
+  const info = await api('/api/plugins').catch(() => null); if (!info || !info.plugins) return;
+  pluginsInfo = info; seenPluginsRev = info.rev; drawLib();
+  const choose = $('plugin_sel'); if (choose) { const v = choose.value; choose.innerHTML = pluginOptions(v); choose.value = v; const n = $('plugin_notes'); if (n) n.innerHTML = pluginNotes(); }
+  if (!$('settings').hidden && !$('set_plugins').hidden) refreshPluginsPane();
+}
+// ---------- fim dos plugins que mudaram por fora
+
 // ---------- Configurações (engrenagem): abas "Placa e tela" e "Plugins de Terceiros" (lista dos instalados + importar do Ulanzi Studio)
 function openSettings(tab) { $('settings').hidden = false; setTab(tab || 'board'); const on = document.querySelector('.tab2.on'); if (on) { on.focus({ preventScroll: true }); on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }
 function closeSettings() { $('settings').hidden = true; }
@@ -1151,7 +1172,7 @@ function setTab(t) {
   $('set_board').hidden = t !== 'board'; $('set_auto').hidden = t !== 'auto'; $('set_plugins').hidden = t !== 'plugins'; $('set_backup').hidden = t !== 'backup'; $('set_notif').hidden = t !== 'notif'; $('set_profiles').hidden = t !== 'profiles';
   if (t === 'board') { drawCommandBox(); drawSaverBox(); drawLockBox(); drawUpdateBox(); }
   if (t === 'notif') drawNotifPane();
-  if (t === 'plugins') drawPluginsPane();
+  if (t === 'plugins') { drawPluginsPane(); if (!$('pl_store').hidden) openStore(); }
   if (t === 'backup') drawBackupPane();
   if (t === 'profiles') drawProfilesPane();
   if (t === 'auto') drawAutoPane();
@@ -1377,13 +1398,55 @@ function watchText(p) {
   if (has('appLaunch', 'appExit')) what.push(p.watchApps.length ? t('apps abertos ou fechados ({apps})', { apps: p.watchApps.join(', ') }) : t('apps abertos ou fechados'));
   return t('Este plugin observa: {o}', { o: what.join(', ') });
 }
+const pluginIcon = (p) => { const i = p.icon || (p.actions[0] || {}).icon; return i ? `<img src="/plugins/${encodeURIComponent(p.dir)}/${i.split('/').map(encodeURIComponent).join('/')}" alt="">` : `<span class="noicon">${IC.plug}</span>`; };
+const pluginState = (p) => !p.supported ? `<i class="bad"></i>${t('não suportado')}` : p.failed ? `<i class="bad"></i>${t('com falha')}` : p.ready ? `<i class="ok"></i>${t('em uso')}` : p.running ? `<i class="ok"></i>${t('iniciando')}` : `<i></i>${t('parado (inicia quando um botão o usa)')}`;
+function installedRows() {
+  return pluginsInfo.plugins.length ? pluginsInfo.plugins.map(p => `<div class="plrow">${pluginIcon(p)}<span class="nm">${esc(p.name)}<small>${esc(p.version)}${p.author ? ' · ' + esc(p.author) : ''} · ${plural(p.actions.length, '1 ação', '{n} ações')}</small>${p.supported ? '' : `<div class="note">${esc(p.why)}</div>`}${p.events ? `<div class="note">${esc(watchText(p))}</div>` : ''}${p.lanBlocked ? `<div class="warn">${t('O macOS está bloqueando a rede local para este app (aparelhos como um projetor ou uma TV ficam "inacessíveis"). Abra Ajustes do Sistema &gt; Privacidade e Segurança &gt; Rede Local e ative "Stream Deck ESP" (se já estiver ativo, desligue e ligue de novo); depois reabra o app.')}</div>` : ''}</span><span class="st">${pluginState(p)}</span><button class="plrm" data-rm="${esc(p.uuid)}" title="${t('Apagar este plugin')}">${t('Apagar')}</button></div>`).join('') : `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`;
+}
+function devRows() {
+  return pluginsInfo.plugins.filter(p => p.supported).map(p => `<div class="devrow" data-dev="${esc(p.uuid)}"><div class="devhead"><b>${esc(p.name)}</b><button data-reload="${esc(p.uuid)}">${t('Recarregar')}</button></div>
+      <div class="row"><input data-devpath="${esc(p.uuid)}" placeholder="${t('pasta do código (caminho completo)')}" value="${esc((p.dev || {}).linked || '')}" style="flex:1"><button data-devlink="${esc(p.uuid)}">${t('Vincular')}</button>${(p.dev || {}).linked ? `<button data-devunlink="${esc(p.uuid)}">${t('Desvincular')}</button>` : ''}</div>
+      <div class="devline" data-devline="${esc(p.uuid)}"></div></div>`).join('') || `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`;
+}
+function bindInstalled() {
+  const box = $('set_plugins');
+  box.querySelectorAll('[data-rm]').forEach(btn => btn.onclick = async () => {
+    const p = pluginsInfo.plugins.find(x => x.uuid === btn.dataset.rm); if (!p) return;
+    const n = p.uses || 0;
+    if (!confirm(t('Apagar o plugin "{name}"?', { name: p.name }) + '\n\n' + (n ? plural(n, 'A pasta dele será removida do app e 1 botão que usa suas ações será limpo na grade (em todas as páginas).', 'A pasta dele será removida do app e {n} botões que usam suas ações serão limpos na grade (em todas as páginas).') : t('A pasta dele será removida do app.')) + '\n\n' + t('Isso não pode ser desfeito (o original, se veio do Ulanzi Studio ou de outra pasta, não é alterado).'))) return;
+    const r = await api('/api/plugins/' + encodeURIComponent(p.uuid), { method: 'DELETE' }).catch(() => ({ erro: t('falha ao apagar') }));
+    if (r.erro) return alert(r.erro);
+    await load(); pluginsInfo = await api('/api/plugins'); drawLib(); await drawPluginsPane(); drawGrid(); drawPanel(); toast(r.cleared ? t(r.cleared === 1 ? 'Plugin "{name}" apagado (1 botão limpo).' : 'Plugin "{name}" apagado ({n} botões limpos).', { name: r.name, n: r.cleared }) : t('Plugin "{name}" apagado.', { name: r.name }));
+  });
+}
+async function devPost(body) {
+  const box = $('set_plugins');
+  const r = await api('/api/plugins/dev', j('POST', body)).catch(() => ({ erro: t('falha') })); if (r.erro) { const m = box.querySelector(`[data-devline="${CSS.escape(body.uuid || '')}"]`) || $('gh_msg'); if (m) { m.textContent = r.erro; m.classList.add('bad'); } return false; } return true;
+}
+function bindDev() {
+  const box = $('set_plugins');
+  box.querySelectorAll('[data-devlink]').forEach(b => b.onclick = async () => { const u = b.dataset.devlink, v = box.querySelector(`[data-devpath="${CSS.escape(u)}"]`).value.trim(); if (v && await devPost({ uuid: u, link: v })) { pluginsInfo = await api('/api/plugins'); await drawPluginsPane(); } });
+  box.querySelectorAll('[data-devunlink]').forEach(b => b.onclick = async () => { if (await devPost({ uuid: b.dataset.devunlink, unlink: true })) { pluginsInfo = await api('/api/plugins'); await drawPluginsPane(); } });
+  box.querySelectorAll('[data-reload]').forEach(b => b.onclick = async () => { await devPost({ uuid: b.dataset.reload, reload: true }); refreshDevLines(); });
+}
+// Redesenho parcial (os plugins mudaram com a tela aberta): os campos de instalação ficam intactos, e o que foi digitado em "pasta do código" é mantido.
+function refreshPluginsPane() {
+  const list = $('pl_list'), dev = $('pl_dev'); if (!list || !dev) return;
+  list.innerHTML = installedRows(); bindInstalled();
+  if (!dev.contains(document.activeElement)) {
+    const typed = new Map([...dev.querySelectorAll('[data-devpath]')].filter(i => i.value !== i.defaultValue).map(i => [i.dataset.devpath, i.value]));
+    dev.innerHTML = devRows(); bindDev();
+    for (const [u, v] of typed) { const i = dev.querySelector(`[data-devpath="${CSS.escape(u)}"]`); if (i) i.value = v; }
+  }
+  refreshDevLines();
+  if (!$('pl_store').hidden && storeData) loadStore(true);
+}
 async function drawPluginsPane() {
   pluginsInfo = await api('/api/plugins');
-  const box = $('set_plugins'), icon = (p) => { const i = p.icon || (p.actions[0] || {}).icon; return i ? `<img src="/plugins/${encodeURIComponent(p.dir)}/${i.split('/').map(encodeURIComponent).join('/')}" alt="">` : `<span class="noicon">${IC.plug}</span>`; };
-  const st = (p) => !p.supported ? `<i class="bad"></i>${t('não suportado')}` : p.failed ? `<i class="bad"></i>${t('com falha')}` : p.ready ? `<i class="ok"></i>${t('em uso')}` : p.running ? `<i class="ok"></i>${t('iniciando')}` : `<i></i>${t('parado (inicia quando um botão o usa)')}`;
-  box.innerHTML = `<h3>${t('Instalados')}</h3>
+  const box = $('set_plugins');
+  $('pl_mine').innerHTML = `<h3>${t('Instalados')}</h3>
     ${pluginsInfo.enabled ? '' : `<div class="note">${t('Os plugins estão desativados neste servidor.')}</div>`}
-    ${pluginsInfo.plugins.length ? pluginsInfo.plugins.map(p => `<div class="plrow">${icon(p)}<span class="nm">${esc(p.name)}<small>${esc(p.version)}${p.author ? ' · ' + esc(p.author) : ''} · ${plural(p.actions.length, '1 ação', '{n} ações')}</small>${p.supported ? '' : `<div class="note">${esc(p.why)}</div>`}${p.events ? `<div class="note">${esc(watchText(p))}</div>` : ''}${p.lanBlocked ? `<div class="warn">${t('O macOS está bloqueando a rede local para este app (aparelhos como um projetor ou uma TV ficam "inacessíveis"). Abra Ajustes do Sistema &gt; Privacidade e Segurança &gt; Rede Local e ative "Stream Deck ESP" (se já estiver ativo, desligue e ligue de novo); depois reabra o app.')}</div>` : ''}</span><span class="st">${st(p)}</span><button class="plrm" data-rm="${esc(p.uuid)}" title="${t('Apagar este plugin')}">${t('Apagar')}</button></div>`).join('') : `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`}
+    <div id="pl_list">${installedRows()}</div>
     <h3 style="margin-top:22px">${t('Instalar do GitHub ou de um .zip')}</h3>
     <div class="note">${t('Cole a URL de um repositório público do GitHub (ou de uma pasta dele: <code>…/tree/ramo/pasta</code>) ou arraste o <code>.zip</code> de um plugin para cá. Se o plugin já estiver instalado, ele é atualizado no lugar (seus botões e configurações ficam). Plugins rodam com as permissões do app: instale só de quem você confia.')}</div>
     <div class="row" style="margin:6px 0"><input id="gh_url" placeholder="${t('https://github.com/dono/repositorio')}" style="flex:1"><button id="gh_go">${t('Instalar')}</button></div>
@@ -1392,9 +1455,7 @@ async function drawPluginsPane() {
     <h3 style="margin-top:22px">${t('Desenvolvimento de plugins')}</h3>
     <div class="note">${t('Para quem cria plugins: vincule a pasta do seu código a um plugin instalado e, ao salvar um arquivo nela, o app copia para o plugin e reinicia só ele (a placa atualiza sozinha, sem reiniciar o app).')}</div>
     <label class="chk"><input type="checkbox" id="dev_watch" ${(pluginsInfo.dev || {}).watch ? 'checked' : ''}> ${t('modo desenvolvedor: recarregar um plugin quando eu salvar arquivos da cópia instalada dele')}</label>
-    ${pluginsInfo.plugins.filter(p => p.supported).map(p => `<div class="devrow" data-dev="${esc(p.uuid)}"><div class="devhead"><b>${esc(p.name)}</b><button data-reload="${esc(p.uuid)}">${t('Recarregar')}</button></div>
-      <div class="row"><input data-devpath="${esc(p.uuid)}" placeholder="${t('pasta do código (caminho completo)')}" value="${esc((p.dev || {}).linked || '')}" style="flex:1"><button data-devlink="${esc(p.uuid)}">${t('Vincular')}</button>${(p.dev || {}).linked ? `<button data-devunlink="${esc(p.uuid)}">${t('Desvincular')}</button>` : ''}</div>
-      <div class="devline" data-devline="${esc(p.uuid)}"></div></div>`).join('') || `<div class="note">${t('Nenhum plugin instalado ainda.')}</div>`}
+    <div id="pl_dev">${devRows()}</div>
     <h3 style="margin-top:22px">${t('Importar do Ulanzi Studio')}</h3>
     <div class="note">${t('Copia plugins já instalados no Ulanzi Studio para este app (os originais não são alterados). As ações deles aparecem na lista de ações da direita, um grupo por plugin.')}</div>
     <div class="row" style="margin:10px 0"><button id="imp_scan">${t('Procurar plugins no Ulanzi Studio')}</button></div>
@@ -1428,23 +1489,12 @@ async function drawPluginsPane() {
   const zdrop = $('zip_drop');
   zdrop.ondragover = (e) => { e.preventDefault(); zdrop.classList.add('over'); }; zdrop.ondragleave = () => zdrop.classList.remove('over');
   zdrop.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); zdrop.classList.remove('over'); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) installZip(f).then(afterInstall); };
-  const devPost = async (body) => { const r = await api('/api/plugins/dev', j('POST', body)).catch(() => ({ erro: t('falha') })); if (r.erro) { const m = box.querySelector(`[data-devline="${CSS.escape(body.uuid || '')}"]`) || $('gh_msg'); if (m) { m.textContent = r.erro; m.classList.add('bad'); } return false; } return true; };
   $('dev_watch').onchange = async () => { await devPost({ watch: $('dev_watch').checked }); };
-  box.querySelectorAll('[data-devlink]').forEach(b => b.onclick = async () => { const u = b.dataset.devlink, v = box.querySelector(`[data-devpath="${CSS.escape(u)}"]`).value.trim(); if (v && await devPost({ uuid: u, link: v })) { pluginsInfo = await api('/api/plugins'); await drawPluginsPane(); } });
-  box.querySelectorAll('[data-devunlink]').forEach(b => b.onclick = async () => { if (await devPost({ uuid: b.dataset.devunlink, unlink: true })) { pluginsInfo = await api('/api/plugins'); await drawPluginsPane(); } });
-  box.querySelectorAll('[data-reload]').forEach(b => b.onclick = async () => { await devPost({ uuid: b.dataset.reload, reload: true }); refreshDevLines(); });
+  bindInstalled(); bindDev();
   refreshDevLines();
   const pick = async (kind) => { const r = await api('/api/plugins/pick', j('POST', { kind })).catch(() => ({})); if (r.path) importPath(r.path); };
   $('imp_folder').onclick = () => pick('folder'); $('imp_zip').onclick = () => pick('zip');
   $('imp_go').onclick = () => importPath($('imp_path').value.trim());
-  box.querySelectorAll('[data-rm]').forEach(btn => btn.onclick = async () => {
-    const p = pluginsInfo.plugins.find(x => x.uuid === btn.dataset.rm); if (!p) return;
-    const n = p.uses || 0;
-    if (!confirm(t('Apagar o plugin "{name}"?', { name: p.name }) + '\n\n' + (n ? plural(n, 'A pasta dele será removida do app e 1 botão que usa suas ações será limpo na grade (em todas as páginas).', 'A pasta dele será removida do app e {n} botões que usam suas ações serão limpos na grade (em todas as páginas).') : t('A pasta dele será removida do app.')) + '\n\n' + t('Isso não pode ser desfeito (o original, se veio do Ulanzi Studio ou de outra pasta, não é alterado).'))) return;
-    const r = await api('/api/plugins/' + encodeURIComponent(p.uuid), { method: 'DELETE' }).catch(() => ({ erro: t('falha ao apagar') }));
-    if (r.erro) return alert(r.erro);
-    await load(); pluginsInfo = await api('/api/plugins'); drawLib(); await drawPluginsPane(); drawGrid(); drawPanel(); toast(r.cleared ? t(r.cleared === 1 ? 'Plugin "{name}" apagado (1 botão limpo).' : 'Plugin "{name}" apagado ({n} botões limpos).', { name: r.name, n: r.cleared }) : t('Plugin "{name}" apagado.', { name: r.name }));
-  });
   $('imp_scan').onclick = async () => {
     const list = await api('/api/plugins/available'), out = $('imp_list');
     out.innerHTML = list.length ? list.map((x, k) => `<div class="imp"><span class="nm">${esc(x.name)} <small>${esc(x.version)}</small>${x.supported ? '' : `<div class="warn">${t('não suportado:')} ${esc(x.why)}</div>`}${x.sensitive.length ? `<div class="warn">${t('contém arquivos sensíveis ({files}): serão copiados para a pasta do app (fora do git)', { files: x.sensitive.map(esc).join(', ') })}</div>` : ''}</span><button data-imp="${k}" ${x.supported ? '' : 'disabled'}>${t('Importar')}</button></div>`).join('') : `<div class="note">${t('Nada novo para importar.')}</div>`;
@@ -1454,6 +1504,57 @@ async function drawPluginsPane() {
       pluginsInfo = await api('/api/plugins'); drawLib(); await drawPluginsPane();
     });
   };
+}
+// ---------- loja de plugins (os nossos): consulta só quando a aba é aberta; tudo o que vem do catálogo é escapado
+let storeData = null;
+function setPluginTab(tab) {
+  document.querySelectorAll('.tab2[data-pltab]').forEach(b => b.classList.toggle('on', b.dataset.pltab === tab));
+  $('pl_mine').hidden = tab !== 'mine'; $('pl_store').hidden = tab !== 'store';
+  if (tab === 'store') openStore();
+}
+function openStore() {
+  const list = `https://github.com/loez/stream-deck-esp/blob/main/docs/${LANG === 'pt' ? '' : 'en/'}PLUGINS.md`;
+  $('pl_store').innerHTML = `<div class="warn">${t('Plugins são programas: rodam neste computador com as mesmas permissões do app.')}</div>
+    <div class="note">${t('Aqui ficam só os plugins do projeto. Os da comunidade não são revisados por nós:')} <a href="${list}" target="_blank" rel="noopener" style="color:#9cc7ff">${t('ver a lista da comunidade')}</a></div>
+    <div class="row" style="margin:10px 0"><input id="st_q" placeholder="${t('Buscar na loja')}" style="flex:1"><button id="st_reload">${t('Atualizar lista')}</button></div>
+    <div id="st_msg" class="note"></div><div id="st_list"></div>`;
+  $('st_q').oninput = drawStoreList; $('st_reload').onclick = () => loadStore(false);
+  loadStore(false);
+}
+async function loadStore(reuse) {
+  if (!reuse) $('st_list').innerHTML = `<div class="note">${t('Carregando…')}</div>`;
+  const r = await api('/api/store' + (reuse ? '?cache=1' : '')).catch(() => ({ erro: t('falha') }));
+  if (!$('st_list')) return;
+  storeData = r.plugins ? r : { plugins: [], erro: r.erro, offline: true };
+  drawStoreList();
+}
+function drawStoreList() {
+  const box = $('st_list'); if (!box || !storeData) return;
+  const q = $('st_q').value.trim().toLowerCase(), d = storeData, notes = [];
+  if (d.erro) notes.push(`<div class="warn">${esc(d.erro)}</div>`);
+  if (d.offline && d.fetchedAt) notes.push(`<div class="note">${t('Mostrando a lista guardada em {d}. Sem a loja não dá para instalar.', { d: esc(new Date(d.fetchedAt).toLocaleString()) })}</div>`);
+  if (!d.offline && !d.appVersion) notes.push(`<div class="note">${t('Não sei a versão do app (servidor rodando sem ele): confira a versão mínima de cada plugin.')}</div>`);
+  $('st_msg').innerHTML = notes.join('');
+  const found = d.plugins.filter(p => !q || `${p.name} ${p.description} ${p.needs}`.toLowerCase().includes(q));
+  const label = (p) => ({ install: t('Instalar'), update: t('Atualizar'), installed: t('Instalado'), ulanzi: t('Substituir versão do Ulanzi'), app: t('Requer app {v}', { v: p.minApp }), unsupported: t('Não suportado'), linked: t('Pasta vinculada') })[p.state];
+  box.innerHTML = found.map(p => `<div class="plrow strow"><img src="${esc(p.icon)}" alt=""><span class="nm"><div>${esc(p.name)}<small>${esc(p.version)}${p.installedVersion && p.state === 'update' ? ' · ' + t('instalada: {v}', { v: esc(p.installedVersion) }) : ''}</small>${p.status === 'experimental' ? `<span class="seal">${t('experimental')}</span>` : ''}</div>
+      <div class="note">${esc(p.description)}</div>${p.needs ? `<div class="note">${t('Precisa de:')} ${esc(p.needs)}</div>` : ''}${p.notice ? `<div class="warn">${esc(p.notice)}</div>` : ''}</span>
+      <button data-st="${esc(p.id)}" ${p.canInstall ? '' : 'disabled'}>${esc(label(p) || '')}</button></div>`).join('') || (d.plugins.length ? `<div class="note">${t('Nada encontrado.')}</div>` : '');
+  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => storeInstall(b));
+}
+async function storeInstall(btn) {
+  const p = storeData.plugins.find(x => x.id === btn.dataset.st); if (!p) return;
+  const lines = [t(p.state === 'update' ? 'Atualizar o plugin "{name}"?' : 'Instalar o plugin "{name}"?', { name: p.name })];
+  if (p.notice) lines.push(p.notice);
+  if (p.status === 'experimental') lines.push(t('Experimental: ainda não foi testado em aparelho ou conta real.'));
+  lines.push(p.confirm || t('Plugins rodam com as permissões deste app.'));
+  if (!confirm(lines.join('\n\n'))) return;
+  btn.disabled = true; btn.textContent = t('Baixando...');
+  const send = (more) => api('/api/store/install', j('POST', { id: p.id, ...more })).catch(() => ({ erro: t('falha ao instalar') }));
+  let r = await send(p.confirm ? { confirm: true } : {});
+  if (r.confirm && confirm(r.erro)) r = await send({ confirm: true });
+  if (r.erro) alert(r.erro); else toast(r.updated ? t('Plugin "{name}" atualizado.', { name: r.name }) : t('Plugin "{name}" instalado. As ações dele aparecem na lista da direita.', { name: r.name }));
+  await loadStore(true); await drawPluginsPane();
 }
 let fitT = null;
 function fitCheck() {   // mostra como o nome vai caber na placa (o servidor mede com a mesma fonte do firmware)
@@ -1518,6 +1619,7 @@ async function status() {
     pv = s.pv || {}; carAt = s.car || {};
     const pvNow = JSON.stringify(pv); if (cfg && lastPv !== null && pvNow !== lastPv) syncImgs(); lastPv = pvNow;   // widgets e cronômetros mudam sem mexer na configuração
     profNote(s.profile); sysNote(s);
+    refreshPlugins(s.pluginsRev);
     if (cfg && s.rev !== undefined) {   // ícones de plugins mudam sozinhos: atualiza só a prévia que mudou (sem redesenhar a grade)
       if (lastRev !== null && s.rev !== lastRev) {
         const oldSt = JSON.stringify(st), oldLay = layoutSig(), c = await api('/api/config'), ns = await api('/api/settings'); if (dev !== DEV) return;
@@ -1549,7 +1651,7 @@ $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? E
 (async () => {
   await loadI18n();
   startUpdateWatch();
-  apps = await api('/api/apps'); pluginsInfo = await api('/api/plugins');
+  apps = await api('/api/apps'); pluginsInfo = await api('/api/plugins'); seenPluginsRev = pluginsInfo.rev;
   $('apps').innerHTML = apps.map(a => `<option value="${esc(a.name)}">`).join('');
   bindDrop(); drawLib();
   window.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files') && !e.target.closest('#grid, #zip_drop')) e.preventDefault(); });   // soltar um arquivo fora da grade não pode abri-lo na janela do app
@@ -1574,7 +1676,8 @@ $('revoke').onclick = async () => { if (!confirm(t('Revogar o acesso da placa? E
   $('statusbtn').onclick = () => { $('statusmenu').hidden = !$('statusmenu').hidden; };
   $('gearbtn').onclick = () => { $('statusmenu').hidden = true; openSettings('board'); };
   $('set_close').onclick = closeSettings; $('settings').addEventListener('mousedown', (e) => { if (e.target === $('settings')) closeSettings(); });
-  document.querySelectorAll('.tab2').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  document.querySelectorAll('.tab2[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  document.querySelectorAll('.tab2[data-pltab]').forEach(b => b.onclick = () => setPluginTab(b.dataset.pltab));
   await initDevices(); await load(); status(); setInterval(status, 1000); emptyPanel(); drawLib();
 })();
 

@@ -1,7 +1,11 @@
 {
   "id": "io.github.loez.androidtv",
   "name": "Projetor JMGO (Android TV)",
-  "version": "1.2.0",
+  "version": "1.2.1",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "stable",
+  "needs": "Projetor JMGO (Android TV) na rede local; pareamento pelo código na tela.",
   "author": "Luiz Mello",
   "description": "Liga/desliga, volume e mudo de projetor JMGO (Android TV) pela rede local. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -75,6 +79,7 @@
   ],
   "locales": {
     "en": {
+      "Projetor JMGO (Android TV) na rede local; pareamento pelo código na tela.": "A JMGO (Android TV) projector on the local network; paired with the on-screen code.",
       "Projetor: liga/desliga": "Projector: power",
       "Desliga ou liga (Wake-on-LAN quando fora da rede)": "Turns off or on (Wake-on-LAN when unreachable)",
       "Projetor: volume +": "Projector: volume up",

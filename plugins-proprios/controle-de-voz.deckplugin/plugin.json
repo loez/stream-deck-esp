@@ -1,7 +1,12 @@
 {
   "id": "io.github.loez.discord",
   "name": "Controle de Voz (Discord)",
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "experimental",
+  "needs": "Discord para computador e um Client ID seu.",
+  "notice": "Só foi testado com um Discord simulado. As permissões de voz são restritas pela Discord ao dono do aplicativo e aos testadores, e isso pode mudar.",
   "author": "Luiz Mello",
   "description": "para o app Discord. Projeto não oficial, sem vínculo com a Discord Inc.",
   "icon": "resources/plugin.svg",
@@ -172,6 +177,8 @@
   ],
   "locales": {
     "en": {
+      "Discord para computador e um Client ID seu.": "The Discord desktop app and your own Client ID.",
+      "Só foi testado com um Discord simulado. As permissões de voz são restritas pela Discord ao dono do aplicativo e aos testadores, e isso pode mudar.": "Only tested against a simulated Discord. Discord restricts voice permissions to the application owner and testers, and that may change.",
       "Controle de Voz (Discord)": "Voice Control (Discord)",
       "para o app Discord. Projeto não oficial, sem vínculo com a Discord Inc.": "for the Discord app. Unofficial project, not affiliated with Discord Inc.",
       "Microfone (mudo)": "Microphone (mute)",

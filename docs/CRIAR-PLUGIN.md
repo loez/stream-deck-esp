@@ -78,6 +78,21 @@ O nome da pasta não precisa terminar em `.deckplugin` ao importar (o app dá o 
 | `events` | não | eventos do computador que o plugin quer receber (abaixo, na seção 6) |
 | `apps` | não | apps acompanhados por `appLaunch`/`appExit` (até 32) |
 
+**Campos da Loja** (só os plugins do projeto, em `plugins-proprios/`; o app ignora em plugins de terceiros):
+
+| Campo | Obrigatório na loja | Para que serve |
+|---|---|---|
+| `version` | sim | `x.y.z` |
+| `minApp` | sim | menor versão do app em que o plugin funciona (`x.y.z`) |
+| `systems` | sim | `darwin`, `win32`, `linux` |
+| `status` | sim | `stable` ou `experimental` (não testado em aparelho/conta real) |
+| `needs` | não | o que o usuário precisa ter (aparelho, conta, chave) |
+| `notice` | não | aviso mostrado antes de instalar (riscos, API não oficial) |
+
+`description`, `icon` (svg/png/jpg/webp até 64 KB), `LICENSE` e `README.md` também são obrigatórios na loja. Traduções de `name`, `description`, `needs` e `notice` vão em `locales`.
+
+**Publicar na loja:** não há passo manual. Basta o commit em `plugins-proprios/<pasta>` chegar à `main`: o workflow `loja` roda os testes e atualiza o catálogo (branch `plugins-index`) e os pacotes (Release `plugins`), sem gerar versão do app. Se o conteúdo mudou e a `version` não subiu, a loja publica com o **patch seguinte** (só no pacote; o repositório não muda, e o workflow avisa). Para subir minor ou major, mude a `version` você mesmo. Não vão para o pacote arquivos fora do git nem os que começam com ponto; arquivo de segredo (`config.json`, `*.pem`, `.env`, chave ou token no texto), arquivo ignorado pelo git ou link simbólico faz a publicação falhar. Para conferir antes: `node tools/loja.mjs --out <pasta temporária>` (lê o último commit).
+
 Regras validadas ao importar: `id`, `name`, `main` e uma ação com `id`; `main` existe dentro da pasta; dois plugins não podem ter o mesmo `id`.
 
 ## 5. Como o plugin roda

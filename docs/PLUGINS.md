@@ -6,6 +6,17 @@ Lista de plugins para o Stream Deck ESP. [English](en/PLUGINS.md) · Quer criar 
 
 > **Atenção:** um plugin é um programa e roda no seu computador com as mesmas permissões do app. Os da comunidade ficam nos repositórios dos autores e **não são revisados nem mantidos por nós**: estar nesta lista não é garantia de segurança nem de funcionamento. Instale só o que você confia.
 
+**Os nossos também estão na Loja:** **Configurações > Plugins de Terceiros > Loja** (nas versões do app que têm essa aba). Escolha e clique em **Instalar**; quando houver versão nova aparece **Atualizar**.
+
+## Loja
+- Só os plugins deste projeto. Os da comunidade ficam fora: instale pelo endereço.
+- O app consulta a loja **apenas quando você abre a aba** (ou clica em "Atualizar lista"). Não há aviso em segundo plano, e o pedido não leva dado nem identificador seu (o GitHub vê o seu endereço IP).
+- A loja só instala pacotes do repositório do projeto, confere o SHA-256 anunciado no catálogo e que o pacote é o plugin e a versão escolhidos. O catálogo não é assinado: isso protege contra download trocado ou corrompido, não contra a invasão do repositório.
+- Seus botões, `config.json`, `buttons.json` e certificados ficam. Se a troca falhar, a versão anterior volta.
+- O app pede confirmação quando o plugin instalado veio de outro lugar (outro repositório, `.zip`, pasta) ou é a versão do Ulanzi. Plugin com pasta de código vinculada não é tocado.
+- Selo **experimental**: ainda não testado em aparelho ou conta real. "Requer app X": atualize o app antes.
+- Sem internet, a loja mostra a última lista guardada, sem instalar.
+
 ## Feitos por nós
 
 | Plugin | O que faz | Endereço para instalar | Testado em | Precisa de conta ou chave |

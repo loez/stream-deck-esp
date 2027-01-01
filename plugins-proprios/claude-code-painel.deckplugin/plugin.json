@@ -1,7 +1,12 @@
 {
   "id": "io.github.loez.claude-code-painel",
   "name": "Painel do Claude Code",
-  "version": "1.1.0",
+  "version": "1.1.1",
+  "minApp": "1.13.0",
+  "systems": ["darwin", "win32", "linux"],
+  "status": "stable",
+  "needs": "Claude Code e os hooks instalados pela tela do botão.",
+  "notice": "Instalar os hooks altera o ~/.claude/settings.json (só quando você clica, guardando uma cópia).",
   "author": "Luiz Mello",
   "description": "Uma tecla por sessão do Claude Code: trabalhando, esperando você, terminou ou ociosa. Só mostra. Projeto não oficial.",
   "icon": "resources/plugin.svg",
@@ -59,6 +64,8 @@
   ],
   "locales": {
     "en": {
+      "Claude Code e os hooks instalados pela tela do botão.": "Claude Code with the hooks installed from the button screen.",
+      "Instalar os hooks altera o ~/.claude/settings.json (só quando você clica, guardando uma cópia).": "Installing the hooks changes ~/.claude/settings.json (only when you click, keeping a copy).",
       "Painel do Claude Code": "Claude Code Panel",
       "Uma tecla por sessão do Claude Code: trabalhando, esperando você, terminou ou ociosa. Só mostra. Projeto não oficial.": "One key per Claude Code session: busy, waiting for you, done or idle. Display only. Unofficial project.",
       "Claude Code: sessão": "Claude Code: session",
