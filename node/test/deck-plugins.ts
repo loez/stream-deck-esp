@@ -23,14 +23,17 @@ const section = (t: string) => console.log(`\n== ${t}`);
 function writePlugin(root: string, id: string, name: string) {
   fs.mkdirSync(path.join(root, 'plugin'), { recursive: true }); fs.mkdirSync(path.join(root, 'pi'), { recursive: true });
   fs.copyFileSync(SDK, path.join(root, 'plugin', 'deck-plugin.mjs'));
-  fs.writeFileSync(path.join(root, 'plugin.json'), JSON.stringify({ id, name, version: '1.0.0', main: 'plugin/app.js', actions: [{ id: id + '.eco', name: 'Eco', ui: 'pi/index.html' }, { id: id + '.sem', name: 'Sem tela' }] }));
+  fs.writeFileSync(path.join(root, 'plugin.json'), JSON.stringify({ id, name, version: '1.0.0', main: 'plugin/app.js', actions: [{ id: id + '.eco', name: 'Eco', ui: 'pi/index.html', states: [{ image: 'azul.svg' }, { image: 'vermelho.svg' }] }, { id: id + '.sem', name: 'Sem tela' }] }));
   fs.writeFileSync(path.join(root, 'pi', 'index.html'), '<!doctype html><title>pi</title><p>tela</p><script src="/deck-ui.js"></script>');
   fs.writeFileSync(path.join(root, 'config.json'), '{"segredo":"nao-servir"}');
+  for (const [n, c] of [['azul', '#285adc'], ['vermelho', '#dc2828']]) fs.writeFileSync(path.join(root, n + '.svg'), `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="${c}"/></svg>`);
   fs.writeFileSync(path.join(root, 'plugin', 'app.js'), `
 import { Plugin } from './deck-plugin.mjs';
 const plugin = new Plugin();
 const COR = { azul: [40, 90, 220], verde: [30, 200, 60] };
 const png = (rgb) => { const s = '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="rgb(' + rgb.join(',') + ')"/></svg>'; return 'data:image/svg+xml;base64,' + Buffer.from(s).toString('base64'); };
+plugin.onGlobalSettings((g) => plugin.log('GLOBAL ' + JSON.stringify(g)));
+plugin.getGlobal().then(() => plugin.log('INICIO'));
 const draw = (b, t) => b.set({ image: png(COR[b.settings.cor] || COR.azul), text: t ?? 'ECO' });
 plugin.action('eco', {
   onAdd: (b) => { plugin.log('ADD ' + b.key + ' ' + JSON.stringify(b.settings)); draw(b); },
@@ -39,7 +42,7 @@ plugin.action('eco', {
   onDown: (b) => plugin.log('DOWN ' + b.key), onUp: (b) => plugin.log('UP ' + b.key),
   onPress: async (b) => { b.state.n = (b.state.n || 0) + 1; plugin.log('PRESS ' + JSON.stringify(b.settings)); draw(b, 'n=' + b.state.n); const g = await plugin.getGlobal(); plugin.setGlobal({ ...g, n: b.state.n }); if (b.settings.cor === 'falha') { b.alert(); b.toast('Sem resposta'); } else b.toast('Executou ' + b.state.n); },
   onSettings: (b, s) => { plugin.log('SETTINGS ' + JSON.stringify(s)); draw(b); },
-  onMessage: (b, p) => { plugin.log('MSG ' + JSON.stringify(p)); if (p.type === 'eco') b.sendToUI({ type: 'eco', p }); else if (p.type === 'salvar') b.save(p.settings); else if (p.type === 'hotkey') plugin.hotkey(p.keys); else if (p.type === 'avisar') { if (p.alerta) b.alert(); if (p.texto) b.toast(p.texto); } },
+  onMessage: (b, p) => { plugin.log('MSG ' + JSON.stringify(p)); if (p.type === 'eco') b.sendToUI({ type: 'eco', p }); else if (p.type === 'salvar') b.save(p.settings); else if (p.type === 'estado') b.set({ state: p.n, text: null }); else if (p.type === 'hotkey') plugin.hotkey(p.keys); else if (p.type === 'avisar') { if (p.alerta) b.alert(); if (p.texto) b.toast(p.texto); } },
 });
 `);
 }
@@ -126,6 +129,16 @@ async function main() {
   u.got.length = 0; u.send({ type: 'plugin.send', payload: { type: 'salvar', settings: { cor: 'azul' } } });
   check(!!(await waitMsg(u.got, (m) => m.type === 'button.settings' && m.settings.cor === 'azul')), 'o plugin salva (b.save) e a tela recebe a mudança');
   u.send({ type: 'global.get' }); check((await waitMsg(u.got, (m) => m.type === 'global.settings'))?.settings?.n === 1, 'global.get pela tela devolve a configuração global do plugin');
+
+  await until('getGlobal() no início do serviço respondeu', async () => await logHas('INICIO'));
+  u.send({ type: 'global.set', settings: { n: 1, passo: 3 } });
+  await until('a tela grava a global e o serviço é avisado (onGlobalSettings)', async () => await logHas('GLOBAL {"n":1,"passo":3}'));
+  check(await logHas('GLOBAL {"n":1,"passo":3}'), 'ui.setGlobal -> plugin.onGlobalSettings');
+  u.send({ type: 'plugin.send', payload: { type: 'estado', n: 1 } });
+  await sleep(700);
+  { const b = await raw(0); const [r, g, bl] = px(b, 36, 20); check(r > 150 && bl < 90, 'set({state: 1}) usa o ícone states[1] do plugin.json', `px=${[r, g, bl]}`); }
+  u.send({ type: 'plugin.send', payload: { type: 'salvar', settings: { cor: 'azul', titulo: 'x' } } });
+  await sleep(600);
 
   section('3b. toast e alert visíveis');
   const notice = async () => (await req('GET', '/api/status')).json.notice;

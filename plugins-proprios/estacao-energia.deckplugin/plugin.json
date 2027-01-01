@@ -1,0 +1,216 @@
+{
+  "id": "io.github.loez.ecoflow",
+  "name": "Estação de Energia",
+  "version": "1.0.1",
+  "minApp": "1.13.0",
+  "status": "stable",
+  "systems": ["darwin", "win32", "linux"],
+  "needs": "Chaves de desenvolvedor da EcoFlow, ou e-mail e senha do aplicativo (modo não oficial).",
+  "notice": "O modo de e-mail e senha usa uma API não oficial: pode parar de funcionar, a conta pode ser bloqueada e pode contrariar os termos da EcoFlow.",
+  "author": "Luiz Mello",
+  "description": "compatível com EcoFlow, não oficial",
+  "icon": "resources/plugin.svg",
+  "main": "plugin/app.mjs",
+  "actions": [
+    {
+      "id": "io.github.loez.ecoflow.bateria",
+      "name": "Bateria",
+      "tooltip": "Carga da bateria em %",
+      "icon": "resources/bateria.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/bateria.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.entrada",
+      "name": "Watts de entrada",
+      "tooltip": "Potência entrando agora",
+      "icon": "resources/entrada.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/entrada.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.saida",
+      "name": "Watts de saída",
+      "tooltip": "Potência saindo agora",
+      "icon": "resources/saida.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/saida.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.tempo",
+      "name": "Tempo restante",
+      "tooltip": "Tempo para carregar ou descarregar",
+      "icon": "resources/tempo.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/tempo.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.ac",
+      "name": "Saída AC",
+      "tooltip": "Liga ou desliga a saída AC (desligar pede segundo toque)",
+      "icon": "resources/ac.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/ac.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.usb",
+      "name": "Saída USB/DC",
+      "tooltip": "Liga ou desliga as saídas USB (desligar pede segundo toque)",
+      "icon": "resources/usb.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/usb.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.dc12",
+      "name": "Saída 12 V",
+      "tooltip": "Liga ou desliga a saída 12 V (desligar pede segundo toque)",
+      "icon": "resources/dc12.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/dc12.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.xboost",
+      "name": "X-Boost",
+      "tooltip": "Liga ou desliga o X-Boost",
+      "icon": "resources/xboost.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/xboost.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.ligar",
+      "name": "Ligar/desligar aparelho",
+      "tooltip": "Tomada inteligente, ar-condicionado WAVE ou modo ECO da GLACIER",
+      "icon": "resources/ligar.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/ligar.svg"
+        }
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.carga-max",
+      "name": "Limite de carga",
+      "tooltip": "Define o limite máximo de carga da bateria",
+      "icon": "resources/carga-max.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/carga-max.svg"
+        }
+      ],
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.descarga-min",
+      "name": "Limite de descarga",
+      "tooltip": "Define o nível mínimo de descarga da bateria",
+      "icon": "resources/descarga-min.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/descarga-min.svg"
+        }
+      ],
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ]
+    },
+    {
+      "id": "io.github.loez.ecoflow.carga-ac",
+      "name": "Potência de carga AC",
+      "tooltip": "Define os watts de carga pela tomada",
+      "icon": "resources/carga-ac.svg",
+      "ui": "pi/index.html",
+      "states": [
+        {
+          "name": "Padrão",
+          "image": "resources/carga-ac.svg"
+        }
+      ],
+      "controllers": [
+        "Keypad",
+        "Encoder"
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "Chaves de desenvolvedor da EcoFlow, ou e-mail e senha do aplicativo (modo não oficial).": "EcoFlow developer keys, or the app e-mail and password (unofficial mode).",
+      "O modo de e-mail e senha usa uma API não oficial: pode parar de funcionar, a conta pode ser bloqueada e pode contrariar os termos da EcoFlow.": "The e-mail and password mode uses an unofficial API: it may stop working, the account may be blocked and it may go against EcoFlow terms.",
+      "Estação de Energia": "Power Station",
+      "compatível com EcoFlow, não oficial": "EcoFlow compatible, unofficial",
+      "Bateria": "Battery",
+      "Carga da bateria em %": "Battery level in %",
+      "Watts de entrada": "Input watts",
+      "Potência entrando agora": "Power coming in now",
+      "Watts de saída": "Output watts",
+      "Potência saindo agora": "Power going out now",
+      "Tempo restante": "Time left",
+      "Tempo para carregar ou descarregar": "Time to full or empty",
+      "Saída AC": "AC output",
+      "Liga ou desliga a saída AC (desligar pede segundo toque)": "Turns the AC output on or off (turning off needs a second tap)",
+      "Saída USB/DC": "USB/DC output",
+      "Liga ou desliga as saídas USB (desligar pede segundo toque)": "Turns the USB outputs on or off (turning off needs a second tap)",
+      "Saída 12 V": "12 V output",
+      "Liga ou desliga a saída 12 V (desligar pede segundo toque)": "Turns the 12 V output on or off (turning off needs a second tap)",
+      "X-Boost": "X-Boost",
+      "Liga ou desliga o X-Boost": "Turns X-Boost on or off",
+      "Ligar/desligar aparelho": "Device power",
+      "Tomada inteligente, ar-condicionado WAVE ou modo ECO da GLACIER": "Smart plug, WAVE air conditioner or GLACIER ECO mode",
+      "Limite de carga": "Charge limit",
+      "Define o limite máximo de carga da bateria": "Sets the maximum battery charge level",
+      "Limite de descarga": "Discharge limit",
+      "Define o nível mínimo de descarga da bateria": "Sets the minimum battery discharge level",
+      "Potência de carga AC": "AC charging power",
+      "Define os watts de carga pela tomada": "Sets the watts used to charge from the wall"
+    }
+  }
+}

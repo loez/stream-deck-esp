@@ -24,10 +24,10 @@ const plugin = new Plugin();            // address/port: process arguments; id: 
 plugin.action('counter', {              // short name (what comes after the last dot of the action id) or the full id
   onAdd:      (b) => {},                // button appeared (b.settings = saved settings)
   onRemove:   (b) => {},
-  onPress:    (b) => {},                // tap; onDown/onUp = press/release
+  onPress:    (b) => {},                // tap; onDown/onUp = press/release (when they arrive: CREATE-PLUGIN.md, 6.1)
   onRotate:   (b, ticks, pressed) => {}, // knob turned (ticks > 0 = clockwise); b.controller === 'Encoder'
   onSettings: (b, settings) => {},      // the button's settings changed
-  onActive:   (b, active) => {},        // the button's page entered/left the board (pause expensive work when false)
+  onActive:   (b, active) => {},        // the button became visible or left the screen (pause expensive work when false)
   onMessage:  (b, payload) => {},       // message from the configuration screen
 });
 ```
@@ -36,11 +36,13 @@ Handlers may be `async`; an error inside them goes to the plugin log and does **
 | Object | Member | What it does |
 |---|---|---|
 | `Button` | `id`, `action`, `key`, `controller`, `settings`, `state`, `active` | `state` is free space for you (not persisted) |
-| | `set({ image, imageFile, gif, gifFile, text })` | changes icon/text; whatever you don't pass stays as it was |
+| | `set({ image, imageFile, gif, gifFile, state, text })` | changes icon/text; whatever you don't pass stays as it was |
 | | `toast(msg)` · `alert()` | short notice · marks the button as failed (section 2.2) |
 | | `save(settings)` | stores the button's settings (persists; calls `onSettings` here and on the screen) |
 | | `sendToUI(payload)` | sends a message to this button's open configuration screen |
-| `Plugin` | `list([action])` | active buttons (optionally only of one action) |
+| `Plugin` | `list([action])` | all assigned buttons, visible or not (`b.active`) |
+| | `on(event, fn)` · `watchApps(apps)` | computer events (section 2.1) |
+| | `onGlobalSettings(fn)` | the global settings changed or were read |
 | | `getGlobal()` → Promise · `setGlobal(obj)` | the plugin's global settings |
 | | `openUrl(url[, params])` · `hotkey('cmd+shift+4')` | open an http/https address · shortcut (`cmd` becomes Ctrl outside the Mac) |
 | | `language` · `log(msg, level)` · `ready` · `onClose` | app language (`'pt-BR'` or `'en'`, comes in `argv[4]`) · plugin log · connection promise · the default is to exit together with the host |
@@ -108,7 +110,8 @@ The app serves this script; the plugin's page only includes it. It receives `por
   ui.onMessage((payload) => { /* message from the service (b.sendToUI) */ });
   ui.save({ color: 'blue' });     // stores the button's settings
   ui.send({ type: 'test' });      // sends to the service (the button's onMessage)
-  // ui.getGlobal() -> Promise · ui.setGlobal(obj) · ui.ready · ui.id / ui.language
+  // ui.getGlobal() -> Promise · ui.setGlobal(obj) · ui.onGlobalSettings(fn) · ui.controller / ui.device
+  // · ui.ready · ui.id / ui.language
 </script>
 ```
 The screen can only act on its **own** button (the host ignores the `id` it sends in messages).
@@ -136,12 +139,12 @@ On a knob: press = `button.down`, release = `button.up`, with `button.press` bef
 |---|---|
 | `button.add {id, action, key, settings}` | `onAdd` |
 | `button.remove {id, action, key}` | `onRemove` |
-| `button.down` · `button.press {settings}` · `button.up` (on every tap, in this order) | `onDown` · `onPress` · `onUp` |
+| `button.down` · `button.press {settings}` · `button.up` (in this order; when each one arrives depends on the device: CREATE-PLUGIN.md, 6.1) | `onDown` · `onPress` · `onUp` |
 | `button.rotate {ticks, pressed}` (knob) | `onRotate` |
 | `button.active {active}` | `onActive` |
 | `button.settings {settings}` (someone saved) | `onSettings` |
 | `message {payload}` (from the screen) | `onMessage` |
-| `global.settings {settings}` | resolves `getGlobal()` |
+| `global.settings {settings}` (reply to `global.get`, and on every `global.set`, from the service or a screen) | resolves `getGlobal()` and calls `onGlobalSettings` |
 | `event {event, app?}` (only for those who declared it; section 2.1) | `on(event, …)` |
 
 | Service → host | Comes from |
@@ -193,9 +196,9 @@ node sdk/adaptar-plugin.mjs "<plugin-folder>" --atualizar   # only replaces deck
 ```
 
 ## 8. Tests
-- `cd node && npm run test:sdk` — the SDK against a fake host and the `ulanzi-compat` layer (25 checks).
-- `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (37 checks).
+- `cd node && npm run test:sdk` — the SDK against a fake host and the `ulanzi-compat` layer (37 checks, including the screen SDK and the example plugin).
+- `npm run test:deck` — the real host with protocol v2: a plugin written with the SDK, a simulated screen, button and global settings, security (forged id, Origin, second connection, another button's id), import and removal (39 checks).
 - `npm run test:plugins` — the real host with a fake plugin in Ulanzi's legacy language (98 checks).
 - `npm run test:pi-theme` — configuration screen theme: copies identical to the source and where the app adds it.
 - `npm run test:plugin-events` — computer events: nothing is checked with nobody interested, each system's reading, and the real server with plugins that declare them or not.
-Examples: `docs/exemplo-plugin/ola-mundo.deckplugin` (a counter with a configuration screen) and `plugins-proprios/bateria-esp.deckplugin` (a real plugin).
+Examples: `docs/exemplo-plugin/ola-mundo.deckplugin` (a counter for key and knob, with a configuration screen) and `plugins-proprios/bateria-esp.deckplugin` (a real plugin).

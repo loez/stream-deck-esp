@@ -128,6 +128,8 @@ export class OriginChanged extends Error {
 export class PluginHost {
   readonly store: Store;
   plugins = new Map<string, Plugin>();
+  /** Muda quando o conjunto de plugins muda (instalar, atualizar, apagar, recarregar): a página relê a lista. Começa no relógio para um servidor reiniciado também contar. */
+  rev = Date.now();
   private wss?: WebSocketServer;
   private want = new Map<string, Assign>();
   private icons = new Map<string, Icon>();                       // por actionid
@@ -195,7 +197,7 @@ export class PluginHost {
   // ================= ciclo de vida =================
   /** Escaneia os plugins e abre o WebSocket. Retorna false (sem derrubar o servidor) se a porta estiver ocupada. */
   async start(): Promise<boolean> {
-    this.scan();
+    this.recoverSwaps(); this.scan();
     const allowed = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
     const ok = await new Promise<boolean>((resolve) => {
       const wss = new WebSocketServer({
@@ -245,7 +247,7 @@ export class PluginHost {
 
   /** Lê os manifestos de PLUGINS_DIR. */
   scan(): void {
-    const old = this.plugins; this.plugins = new Map();
+    const old = this.plugins; this.plugins = new Map(); this.rev++;
     let dirs: string[] = [];
     try { dirs = fs.readdirSync(PLUGINS_DIR).filter((d) => PLUGIN_DIR_RE.test(d)).sort(); } catch { /* pasta ainda não existe */ }
     for (const dir of dirs) {
@@ -416,6 +418,84 @@ export class PluginHost {
       return true;
     } });
     for (const f of fs.readdirSync(dst)) if (SENSITIVE.test(f)) fs.chmodSync(path.join(dst, f), 0o600);
+  }
+
+  // ================= loja =================
+  private swapping = new Set<string>();   // plugins cuja pasta está sendo trocada: não iniciar agora
+
+  /** O que a loja precisa saber de um plugin já instalado. */
+  installedInfo(id: string): { name: string; version: string; ulanzi: boolean; linked: boolean; origin: string } | null {
+    const p = this.plugins.get(id);
+    return p ? { name: p.m.name, version: String(p.m.version ?? ''), ulanzi: p.m.fmt === 'ulanzi', linked: !!this.dev.links[id], origin: this.origins()[id] ?? '' } : null;
+  }
+
+  /** Instala `src` (pasta já conferida) ou troca por ela o plugin de mesmo id. Os arquivos locais (configurações, certificados) passam para a versão nova;
+   *  a anterior só é apagada depois de a nova estar no lugar e, se algo falhar, volta. */
+  async replacePlugin(src: string, opts: { id: string; dir: string; version: string; origin: string }): Promise<void> {
+    const p = this.plugins.get(opts.id);
+    if (p && path.dirname(p.root) !== PLUGINS_DIR) throw new Error(tr('pasta do plugin fora do lugar esperado: apague-a à mão'));
+    const dst = p && p.m.fmt === 'deck' ? p.root : path.join(PLUGINS_DIR, opts.dir);   // a versão do Ulanzi muda de pasta
+    if (fs.existsSync(dst) && dst !== p?.root) throw new Error(tr('já existe uma pasta "{dir}" nos plugins: apague-a para instalar pela loja', { dir: path.basename(dst) }));
+    fs.mkdirSync(PLUGINS_DIR, { recursive: true });
+    const staging = fs.mkdtempSync(path.join(PLUGINS_DIR, '.loja-')), fresh = path.join(staging, 'nova'), old = path.join(staging, 'anterior');
+    let restored = true;
+    this.swapping.add(opts.id);
+    try {
+      fs.cpSync(src, fresh, { recursive: true });
+      if (p) {
+        this.unwatch('i:' + opts.id);
+        this.stopPlugin(p);
+        for (let i = 0; p.proc && i < 40; i++) await new Promise((r) => setTimeout(r, 100));   // Windows: a pasta fica travada enquanto o processo roda
+        this.keepLocalFiles(p.root, fresh);
+        fs.writeFileSync(path.join(staging, 'troca.json'), JSON.stringify({ from: path.basename(p.root), to: path.basename(dst) }));
+        await this.rename(p.root, old); restored = false;
+      }
+      await this.rename(fresh, dst);
+      const m = readManifest(dst);
+      if (m.id !== opts.id || m.version !== opts.version) { fs.rmSync(dst, { recursive: true, force: true }); throw new Error(tr('o pacote não é o plugin anunciado no catálogo: nada foi instalado')); }
+      restored = true;
+      this.setOrigin(opts.id, opts.origin);
+    } catch (e) {
+      if (p && !restored) { try { if (fs.existsSync(dst)) fs.rmSync(dst, { recursive: true, force: true }); await this.rename(old, p.root); restored = true; } catch { /* fica em .loja-*: volta ao abrir o app */ } }
+      throw e;
+    } finally {
+      if (restored) fs.rmSync(staging, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      this.swapping.delete(opts.id);
+      this.scan(); const now = this.plugins.get(opts.id); if (now) { now.failed = false; now.restarts = []; }
+      this.rewatch(); this.bumpRev(); this.queueSync();
+    }
+  }
+  private async rename(from: string, to: string): Promise<void> {
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(from, to); return; }
+      catch (e) { if (i >= 20) throw e; await new Promise((r) => setTimeout(r, 200)); }   // Windows: antivírus ou processo ainda soltando a pasta
+    }
+  }
+  /** config.json, buttons.json, certificados e afins: o que está instalado vale, mesmo que o pacote traga um igual. */
+  private keepLocalFiles(from: string, to: string, rel = ''): void {
+    for (const e of fs.readdirSync(path.join(from, rel), { withFileTypes: true })) {
+      const r = path.join(rel, e.name);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') this.keepLocalFiles(from, to, r); continue; }
+      if (!e.isFile() || !(SENSITIVE.test(e.name) || /\.(key|crt|cer|p12|pfx)$/i.test(e.name) || PluginHost.STATE_FILES.test(e.name))) continue;
+      fs.mkdirSync(path.dirname(path.join(to, r)), { recursive: true });
+      fs.copyFileSync(path.join(from, r), path.join(to, r));
+      if (SENSITIVE.test(e.name)) fs.chmodSync(path.join(to, r), 0o600);
+    }
+  }
+  /** O app fechou no meio de uma troca: se a versão nova não chegou ao lugar, volta a anterior. */
+  private recoverSwaps(): void {
+    let dirs: string[] = [];
+    try { dirs = fs.readdirSync(PLUGINS_DIR).filter((d) => d.startsWith('.loja-')); } catch { return; }
+    for (const d of dirs) {
+      const staging = path.join(PLUGINS_DIR, d), old = path.join(staging, 'anterior');
+      try {
+        if (fs.existsSync(old)) {
+          const t = JSON.parse(fs.readFileSync(path.join(staging, 'troca.json'), 'utf8'));
+          if (!fs.existsSync(path.join(PLUGINS_DIR, path.basename(String(t.to))))) fs.renameSync(old, path.join(PLUGINS_DIR, path.basename(String(t.from))));
+        }
+        fs.rmSync(staging, { recursive: true, force: true });
+      } catch (e) { console.log(`[plugins] não consegui recuperar ${d}: ${e instanceof Error ? e.message : e}`); }
+    }
   }
 
   // ================= recarregar (desenvolvimento) =================
@@ -635,7 +715,7 @@ export class PluginHost {
   }
 
   private ensureRunning(p: Plugin): void {
-    if (!p.supported || p.failed) return;
+    if (!p.supported || p.failed || this.swapping.has(p.m.id)) return;
     p.wantRun = true;
     if (p.proc) return;
     const child = spawn(process.execPath, [path.join(p.root, p.m.main), '127.0.0.1', String(PLUGIN_PORT), pluginLang(), APP_VERSION], { cwd: p.root, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -1,4 +1,4 @@
-# Remote Player (Tocador Remoto)
+# Remote Player (Spotify)
 
 *[Português](README.md)*
 

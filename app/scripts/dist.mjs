@@ -33,7 +33,7 @@ const out = await packager({
     appBundleId: 'io.github.loez.stream-deck-esp', appCategoryType: 'public.app-category.utilities',
     osxSign: { identity: SIGN_ID, identityValidation: false, optionsForFile: () => ({ hardenedRuntime: false, timestamp: 'none' }) },   // identidade fixa (permissões do macOS, como Rede Local, sobrevivem a rebuilds) ou ad hoc
     extendInfo: { NSAppleEventsUsageDescription: 'O Stream Deck usa o System Events para enviar atalhos de teclado e digitar texto quando você toca num botão.', LSMinimumSystemVersion: '12.0',
-      NSLocalNetworkUsageDescription: 'O Stream Deck ESP anuncia o servidor na rede local para a placa (ESP32) encontrá-lo e receber os toques dela.', NSBonjourServices: ['_streamdeck._tcp'] },
+      NSLocalNetworkUsageDescription: 'O Stream Deck ESP anuncia o servidor na rede local para a placa (ESP32) encontrá-lo e receber os toques dela. Plugins que você ligar, como o Casa Inteligente com controle local, também usam a rede para achar e controlar seus aparelhos.', NSBonjourServices: ['_streamdeck._tcp'] },
   } : {}),
 });
 fs.rmSync(TEST_FILE, { force: true });

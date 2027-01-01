@@ -66,10 +66,23 @@ Updating changes nothing until you change the option.
 
 **Nothing runs.** With "turn off" or "screensaver", keys, touches, knobs and sliders are ignored, and button names, icons, alerts and meters are not sent to the device.
 
+### When the computer sleeps
+Just below, under **When the computer goes to sleep**, there are separate settings, independent from the lock ones:
+
+| Option | ESP boards | N4 Pro and D200 |
+|---|---|---|
+| Turn the screen off | **default** | always (only option) |
+| Keep the screen as it is | what was on screen when the computer went to sleep stays | not available |
+| Screensaver (still picture) | one picture of yours (or a "Sleeping" notice), with its own brightness; no rotation, clock or date | not available |
+
+While the computer sleeps this setting applies, whatever the lock one is; waking up still locked brings the lock one back. This is about the whole computer going to sleep: **turning off only the monitor does not count**. If you update, or import an old backup, you get "Turn the screen off". **Exception:** on an ESP board with standalone mode on, until you pick a sleep option, "Keep standalone mode as before" applies: as before, the board switches to it and shows the clock.
+
+**Limits.** A sleeping computer redraws nothing, so the picture is still. The ESP board is the one that polls the computer: if the computer falls asleep before the board receives the instruction or the picture, what was there stays (or the board turns off under the dropped-connection rule below). With standalone mode on, "keep" and "screensaver" last only a few seconds: the board switches to standalone mode. The N4 Pro and the D200 cannot hold a picture without an awake computer (they go back to their own screen or turn off). Sleep on the ESP board has **not been checked** on a device.
+
 **When the computer sleeps, the program closes or the connection drops:**
 - N4 and D200: the screen goes off on sleep, as before; waking up still locked brings the screensaver back. With the program closed, the device returns to the maker's screen.
-- ESP boards with standalone mode on: the board takes over as usual (clock and smart home buttons run by the board itself, **unaware of the lock**).
-- ESP boards without standalone mode: with the new firmware the screen goes off a few seconds after losing the computer (a touch wakes it). With older firmware the last picture stays on screen; on suspend it is sent without the clock, so no frozen time remains.
+- ESP boards with standalone mode on: the board takes over as usual (clock and smart home buttons run by the board itself, **unaware of the lock**). If it had already received the instruction to turn off, it stays dark until touched.
+- ESP boards without standalone mode: with the new firmware the screen goes off a few seconds after losing the computer (a touch wakes it). With older firmware the last picture stays on screen; on sleep with "Keep the screen as it is", the lock screen is sent without the clock, so no frozen time remains.
 
 **Needs the desktop app** (macOS, Windows or Linux; on Linux through `dbus-monitor`, tested by a contributor on KDE, other desktops untested). Running the server alone, the lock is not detected, the options are hidden and taps keep running actions: if someone can reach the device while you are away, unplug it or close the program.
 

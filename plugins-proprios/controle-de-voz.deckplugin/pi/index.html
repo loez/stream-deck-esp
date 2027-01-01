@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR" data-deck-kit>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controle de Voz</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="status" id="msg" hidden></div>
+
+<div id="out" hidden>
+  <section class="card">
+    <h2 data-t="setup"></h2>
+    <small data-t="intro"></small>
+    <ol>
+      <li><span data-t="s1"></span> <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a></li>
+      <li><span data-t="s2"></span> <code>http://localhost</code> <span data-t="s2b"></span></li>
+      <li data-t="s3"></li>
+    </ol>
+    <label for="clientId">Client ID</label><input type="text" id="clientId" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="20">
+    <details>
+      <summary data-t="termsTitle"></summary>
+      <ul id="terms"></ul>
+      <b data-t="privacyTitle"></b><ul id="privacy"></ul>
+    </details>
+    <div class="actions"><button type="button" id="login" class="primary" data-t="login"></button></div>
+    <small data-t="approve"></small>
+  </section>
+</div>
+
+<div id="in" hidden>
+  <section class="card" data-for="mute deafen">
+    <h2 data-t="thisButton"></h2>
+    <label for="toggle" data-t="onTap"></label><select id="toggle"><option value="toggle" data-t="toggle"></option><option value="on" data-t="turnOn"></option><option value="off" data-t="turnOff"></option></select>
+  </section>
+  <section class="card" data-for="ptt"><h2 data-t="thisButton"></h2><small data-t="pttHelp"></small></section>
+  <section class="card" data-for="mode">
+    <h2 data-t="thisButton"></h2>
+    <label for="inputMode" data-t="onTap"></label><select id="inputMode"><option value="toggle" data-t="toggle"></option><option value="VOICE_ACTIVITY" data-t="voice"></option><option value="PUSH_TO_TALK" data-t="ptt"></option></select>
+  </section>
+  <section class="card" data-for="join">
+    <h2 data-t="thisButton"></h2>
+    <label for="guild" data-t="guild"></label><select id="guild"></select>
+    <label for="channel" data-t="channel"></label><select id="channel"></select>
+    <label class="check"><input type="checkbox" id="force"><span data-t="force"></span></label>
+  </section>
+  <section class="card" data-for="volume">
+    <h2 data-t="thisButton"></h2>
+    <label for="target" data-t="which"></label><select id="target"><option value="output" data-t="output"></option><option value="input" data-t="input"></option></select>
+    <label for="how" data-t="onTap"></label><select id="how"><option value="up" data-t="up"></option><option value="down" data-t="down"></option><option value="set" data-t="set"></option></select>
+    <small data-t="knobVolume"></small>
+  </section>
+  <section class="card" data-for="uservolume">
+    <h2 data-t="thisButton"></h2>
+    <label for="user" data-t="person"></label><select id="user"></select>
+    <small data-t="personHelp"></small>
+    <label for="userHow" data-t="onTap"></label><select id="userHow"><option value="mute" data-t="muteToggle"></option><option value="up" data-t="up"></option><option value="down" data-t="down"></option><option value="set" data-t="set"></option></select>
+    <small data-t="knobUser"></small>
+  </section>
+  <section class="card" data-for="volume uservolume">
+    <div class="row">
+      <div><label for="step" data-t="step"></label><input type="number" id="step" min="1" max="100"></div>
+      <div><label for="value" data-t="value"></label><input type="number" id="value" min="0" max="200"></div>
+    </div>
+  </section>
+  <section class="card" data-for="video screen"><h2 data-t="thisButton"></h2><small id="media" data-t="mediaHelp"></small></section>
+  <section class="card">
+    <h2 data-t="account"></h2>
+    <div><span data-t="connected"></span> <b id="name"></b> <small>Client ID …<span id="clientEnd"></span></small></div>
+    <div class="actions"><button type="button" id="logout" class="danger" data-t="logout"></button></div>
+    <small data-t="revoke"></small>
+  </section>
+</div>
+
+<script src="/deck-ui.js"></script>
+<script src="kit.js"></script>
+<script>
+const { ui, EN, $, status, hello, options } = DeckKit();
+const action = (ui.action || '').split('.').pop();
+const TXT = {
+  pt: {
+    setup: 'Configurar o acesso', account: 'Conta', thisButton: 'Este botão', connected: 'Conectado.',
+    intro: 'Controla a voz do app Discord neste computador. Exige o Discord para desktop aberto e um aplicativo seu (Client ID), criado de graça. Não é um produto da Discord Inc. nem tem o apoio dela.',
+    s1: 'Com a mesma conta do Discord, clique em "New Application" (sem "Discord" no nome) em', s2: 'Em "OAuth2", cadastre o Redirect', s2b: 'ligue "Public Client" e salve.', s3: 'Copie o "Client ID" (Application ID) e cole abaixo. Nunca use o Client Secret.',
+    login: 'Conectar', approve: 'Depois de Conectar, aprove o pedido que apareceu na janela do Discord.',
+    termsTitle: 'Termos de uso e privacidade', privacyTitle: 'Privacidade', logout: 'Desconectar e apagar os dados', revoke: 'Para retirar também a permissão no Discord: Configurações do usuário > Aplicativos autorizados.',
+    onTap: 'Ao tocar', toggle: 'Alternar', turnOn: 'Ligar (silenciar)', turnOff: 'Desligar (reativar)', voice: 'Detecção de voz', ptt: 'Apertar para falar',
+    pttHelp: 'Segure para falar. Um toque muito curto (como o da placa ESP) liga e o próximo toque desliga. Deixe o Discord em "Apertar para falar".',
+    guild: 'Servidor', channel: 'Canal de voz', force: 'Forçar: trocar mesmo se eu já estiver em outro canal', choose: '(escolha)',
+    which: 'Qual volume', output: 'Saída (o que você ouve)', input: 'Entrada (microfone)', up: 'Aumentar', down: 'Diminuir', set: 'Pôr no valor', step: 'Passo', value: 'Valor (%)',
+    knobVolume: 'Num knob: girar ajusta o volume; apertar silencia o microfone (entrada) ou ensurdece (saída).', person: 'Pessoa', personHelp: 'A lista mostra quem está no seu canal de voz agora.', muteToggle: 'Silenciar / reativar', knobUser: 'Num knob: girar ajusta o volume; apertar silencia.',
+    mediaHelp: 'Tocar liga ou desliga. O Discord pode pedir para escolher o que compartilhar.', mediaOff: 'Indisponível: o Discord não liberou este recurso para o seu aplicativo.',
+    st: { connecting: 'Conectando ao Discord...', authorizing: 'Aprove o pedido que apareceu na janela do Discord.', offline: 'Discord fechado ou sem responder. O plugin tenta de novo a cada 30 segundos.', on: 'Conectado ao Discord.', error: 'Não deu para conectar ao Discord.' },
+    problems: {
+      clientid: 'O Client ID não foi aceito. Confira o número.', denied: 'O pedido foi recusado no Discord.', expired: 'O acesso expirou ou foi retirado. Conecte de novo.',
+      scope: 'O Discord recusou as permissões de voz (invalid_scope). Confira se o aplicativo é da mesma conta, ou adicione a conta em "App Testers".',
+      offline: 'Discord fechado: abra o app para desktop e tente de novo.', ratelimit: 'Muitas tentativas seguidas. Espere um minuto.', timeout: 'O Discord não respondeu a tempo.',
+      network: 'Sem acesso a discord.com.', token: 'O Discord recusou o código. Confira "Public Client" e o Redirect.',
+    },
+    terms: ['Uso pessoal. O software é oferecido como está (licença MIT), sem garantias.', 'As permissões de voz são oficialmente restritas a parceiros da Discord: funcionam para o dono do aplicativo e os App Testers, e o Discord pode mudar isso.', 'Quando o plugin desconecta, o Discord desfaz as configurações de voz que ele mudou.', 'Alternativa sem aplicativo: um botão nativo de atalho de teclado com o atalho definido no Discord.', 'Ao criar o seu aplicativo você aceita os termos de desenvolvedor do Discord.'],
+    privacy: ['Fica só neste computador: Client ID, tokens de acesso e o seu nome de exibição e ID, em config.json na pasta do plugin (permissão 0600, fora do backup do app). O servidor, canal ou pessoa escolhidos ficam na configuração do botão.', 'O plugin lê: as configurações de voz, o canal de voz atual e os participantes, os servidores e canais, e se a câmera ou a tela estão sendo compartilhadas. Não lê mensagens.', 'Ele só conversa com o Discord deste computador e com discord.com. Nada vai ao autor nem a terceiros.', '"Desconectar" apaga o arquivo na hora. Apagar o plugin no app também.'],
+  },
+  en: {
+    setup: 'Set up access', account: 'Account', thisButton: 'This button', connected: 'Connected.',
+    intro: 'Controls voice in the Discord app on this computer. Requires the Discord desktop app open and an application of your own (Client ID), created for free. Not a Discord Inc. product and not endorsed by it.',
+    s1: 'With the same Discord account, click "New Application" (no "Discord" in the name) at', s2: 'Under "OAuth2", add the Redirect', s2b: 'turn "Public Client" on and save.', s3: 'Copy the "Client ID" (Application ID) and paste it below. Never use the Client Secret.',
+    login: 'Connect', approve: 'After Connect, approve the request shown in the Discord window.',
+    termsTitle: 'Terms of use and privacy', privacyTitle: 'Privacy', logout: 'Disconnect and delete data', revoke: 'To also remove the permission in Discord: User Settings > Authorized Apps.',
+    onTap: 'On tap', toggle: 'Toggle', turnOn: 'Turn on (mute)', turnOff: 'Turn off (unmute)', voice: 'Voice activity', ptt: 'Push to talk',
+    pttHelp: 'Hold to talk. A very short tap (as on the ESP board) latches it and the next tap releases it. Keep Discord on "Push to Talk".',
+    guild: 'Server', channel: 'Voice channel', force: 'Force: switch even if I am already in another channel', choose: '(choose)',
+    which: 'Which volume', output: 'Output (what you hear)', input: 'Input (microphone)', up: 'Raise', down: 'Lower', set: 'Set to value', step: 'Step', value: 'Value (%)',
+    knobVolume: 'On a knob: turning adjusts the volume; pressing mutes the mic (input) or deafens (output).', person: 'Person', personHelp: 'The list shows who is in your voice channel now.', muteToggle: 'Mute / unmute', knobUser: 'On a knob: turning adjusts the volume; pressing mutes.',
+    mediaHelp: 'Tap to turn on or off. Discord may ask what to share.', mediaOff: 'Unavailable: Discord did not grant this to your application.',
+    st: { connecting: 'Connecting to Discord...', authorizing: 'Approve the request shown in the Discord window.', offline: 'Discord is closed or not answering. The plugin retries every 30 seconds.', on: 'Connected to Discord.', error: 'Could not connect to Discord.' },
+    problems: {
+      clientid: 'The Client ID was not accepted. Check the number.', denied: 'The request was refused in Discord.', expired: 'Access expired or was revoked. Connect again.',
+      scope: 'Discord refused the voice permissions (invalid_scope). Check that the application belongs to the same account, or add the account under "App Testers".',
+      offline: 'Discord is closed: open the desktop app and try again.', ratelimit: 'Too many attempts in a row. Wait a minute.', timeout: 'Discord did not answer in time.',
+      network: 'Cannot reach discord.com.', token: 'Discord refused the code. Check "Public Client" and the Redirect.',
+    },
+    terms: ['Personal use. The software is provided as is (MIT license), without warranties.', 'The voice permissions are officially restricted to Discord partners: they work for the application owner and its App Testers, and Discord may change that.', 'When the plugin disconnects, Discord reverts the voice settings it changed.', 'Alternative without an application: a native keyboard shortcut button with the keybind set in Discord.', 'By creating your application you accept the Discord developer terms.'],
+    privacy: ['Stored only on this computer: Client ID, access tokens and your display name and ID, in config.json in the plugin folder (mode 0600, left out of the app backup). The chosen server, channel or person are kept in the button settings.', 'The plugin reads: voice settings, the current voice channel and its participants, servers and channels, and whether the camera or screen are being shared. It does not read messages.', 'It only talks to the Discord app on this computer and to discord.com. Nothing goes to the author or third parties.', '"Disconnect" deletes the file at once. Deleting the plugin in the app does too.'],
+  },
+}[EN ? 'en' : 'pt'];
+document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = TXT[el.dataset.t]; });
+for (const id of ['terms', 'privacy']) for (const line of TXT[id]) $(id).append(Object.assign(document.createElement('li'), { textContent: line }));
+document.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(action); });
+
+let settings = {}, state = { guilds: [], channels: {}, users: [] }, askedGuilds = false;
+const asked = new Set();
+/** Lista vinda do Discord (só textContent); mantém o que está salvo mesmo que não venha na lista. */
+function fill(id, items, value, savedName) {
+  if (document.activeElement === $(id)) return;
+  const pairs = items.map((i) => [i.id, i.name]);
+  if (value && !items.some((i) => i.id === value)) pairs.unshift([value, savedName || value]);
+  options($(id), [['', TXT.choose], ...pairs]);
+  $(id).value = value || '';
+}
+function fillAll() {
+  fill('guild', state.guilds, settings.guild, settings.guildName);
+  fill('channel', state.channels[settings.guild] || [], settings.channel, settings.channelName);
+  fill('user', state.users, settings.user, settings.userName);
+  if (state.connected && action === 'join' && settings.guild && state.status === 'on' && !asked.has(settings.guild)) { asked.add(settings.guild); ui.send({ type: 'channels', guild: settings.guild }); }
+}
+ui.onSettings((s) => {
+  settings = { ...s };
+  $('toggle').value = s.mode || 'toggle'; $('inputMode').value = s.mode || 'toggle'; $('how').value = s.mode || 'up'; $('userHow').value = s.mode || 'mute';
+  $('target').value = s.target || 'output'; $('step').value = s.step ?? 10; $('value').value = s.value ?? 100; $('force').checked = s.force === true;
+  fillAll();
+});
+const save = (patch) => { settings = { ...settings, ...patch }; ui.save(settings); fillAll(); };
+const nameOf = (id) => $(id).value ? $(id).selectedOptions[0].textContent : '';
+for (const id of ['toggle', 'inputMode', 'how', 'userHow']) $(id).onchange = () => save({ mode: $(id).value });
+$('target').onchange = () => save({ target: $('target').value });
+$('step').onchange = () => save({ step: Math.max(1, Math.min(100, Number($('step').value) || 10)) });
+$('value').onchange = () => save({ value: Math.max(0, Math.min(200, Number($('value').value) || 0)) });
+$('force').onchange = () => save({ force: $('force').checked });
+$('guild').onchange = () => { $('guild').blur(); save({ guild: $('guild').value, guildName: nameOf('guild'), channel: '', channelName: '' }); };
+$('channel').onchange = () => save({ channel: $('channel').value, channelName: nameOf('channel') });
+$('user').onchange = () => save({ user: $('user').value, userName: nameOf('user') });
+$('clientId').oninput = () => { $('clientId').value = $('clientId').value.replace(/\D/g, ''); };
+$('login').onclick = () => { askedGuilds = false; asked.clear(); ui.send({ type: 'login', clientId: $('clientId').value }); };
+$('logout').onclick = () => ui.send({ type: 'logout' });
+
+ui.onMessage((m) => {
+  if (m.type !== 'state') return;
+  state = m;
+  $('in').hidden = !m.connected; $('out').hidden = m.connected;
+  const problem = m.problem ? TXT.problems[m.problem] || `Discord: ${m.problem}` : '';
+  status('msg', m.status === 'authorizing' ? TXT.st.authorizing : problem || TXT.st[m.status] || '', m.status === 'authorizing' || m.status === 'connecting' ? 'busy' : problem ? 'error' : m.status === 'on' ? 'ok' : 'warn');
+  $('login').disabled = m.status === 'authorizing';
+  $('clientEnd').textContent = m.clientEnd; $('name').textContent = m.account;
+  $('media').textContent = m.video ? TXT.mediaHelp : TXT.mediaOff;
+  if (m.connected && m.status === 'on' && action === 'join' && !askedGuilds) { askedGuilds = true; ui.send({ type: 'guilds' }); }
+  fillAll();
+});
+status('msg', EN ? 'Loading...' : 'Carregando...', 'busy');
+ui.ready.then(() => hello('msg', { type: 'status' }));
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# Tocador Remoto
+# Tocador Remoto (Spotify)
 
 *[English](README.en.md)*
 

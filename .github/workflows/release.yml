@@ -1,7 +1,7 @@
 # Publicação do Stream Deck ESP: gera os pacotes de Windows e Linux e cria a Release no GitHub; o do Mac Intel é anexado depois, sem segurar a publicação.
 # O do Mac Apple Silicon é gerado fora daqui: `tools/mac-local.sh vX.Y.Z` (o runner de macOS demorava ou era cancelado sem ser alocado).
 # Dispara a cada push na main: roda o ci, calcula a versão pelos commits (tools/versao.mjs: feat = minor, fix/perf = patch, "!" ou BREAKING CHANGE = major),
-# grava o número no app, cria a tag e publica. Só docs/ci/chore/test/refactor: roda o ci e não publica. Se um passo falhar depois da tag: "Re-run failed jobs".
+# grava o número no app, cria a tag e publica. Só docs/ci/chore/test/refactor, ou nada alterado no app nem no firmware (ex.: só um plugin): roda o ci e não publica. Se um passo falhar depois da tag: "Re-run failed jobs".
 # macOS sem conta da Apple: o app vai com assinatura ad hoc (sem notarização); veja docs/INSTALAR.md.
 name: release
 on:

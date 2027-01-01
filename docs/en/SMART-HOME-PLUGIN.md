@@ -2,9 +2,9 @@
 
 [Português](../PLUGIN-CASA-INTELIGENTE.md) · Source: [`plugins-proprios/casa-inteligente-tuya.deckplugin`](../../plugins-proprios/casa-inteligente-tuya.deckplugin)
 
-Controls the air conditioners, plugs and infrared (IR) TV/set-top boxes that are already in your **Smart Life** or **Tuya Smart** app, through **your own Tuya Cloud project**. It is a **compatible, unofficial** project: Tuya does not make, review or endorse it.
+Controls the air conditioners, plugs and infrared (IR) TV/set-top boxes that are already in your **Smart Life** or **Tuya Smart** app, through **your own Tuya Cloud project** and, optionally, over the [local network](#local-control-network). It is a **compatible, unofficial** project: Tuya does not make, review or endorse it.
 
-> **Testing status: NOT TESTED with a real account or devices.** This version was tested only with automated tests and a **fake** Tuya Cloud. It has not yet been run with a real account or real devices. The steps below were checked against the documentation available on 2026-12-30, but were not clicked through in the console; menu names may have changed.
+> **Testing status:** tested with Wi-Fi air conditioner and Wi-Fi plug over the local network, with a real account and devices (macOS and MiraBox N4 Pro, 2027-01-01). Infrared, Windows and Linux: not tested. The rest only in automated tests with a **fake** cloud and device. The steps below were checked against the documentation available on 2026-12-30; Tuya console menu names may have changed.
 
 ## Before you start: terms and limits
 
@@ -77,6 +77,10 @@ Project **Overview** tab, **Authorization Key**: **Access ID/Client ID** and **A
 
 The keys are stored in the app's data folder, in a file only your user can read (mode 0600 on macOS and Linux; on Windows the user folder protection applies), **unencrypted**. They are not part of the app backup, are never sent back to the settings screen and are not written to the log.
 
+### Value scale
+
+Some devices report temperature or power multiplied (for example, 240 for 24 °C). The plugin reads the specification of each Wi-Fi AC and plug (one call per device, then stored) and applies the same scale through the cloud and the local network; the knob stops at the device's limits. If the specification cannot be read, values are used as the cloud sends them.
+
 ### Air conditioner and IR codes
 
 You normally do not need them: the plugin lists your devices, detects the category and uses the standard codes.
@@ -99,6 +103,29 @@ AC: on/off, temperature +1 and -1, temperature knob, preset, current setting, mo
 Keys use one image per state (on/off, mode, fan speed, temperature from 16 to 30 °C), the same ones as the original extension; when not set up, with no device or on an error, they show the action icon.
 
 "Current setting" shows the temperature **set** on the unit, not the room temperature.
+
+## Local control (network)
+
+Since version 2.3.0, Wi-Fi air conditioners (`kt`) and Wi-Fi plugs/switches (`cz`, `pc`, `kg`, `tdq`) can be controlled directly over your home network. **Off by default.** Tested on a real Wi-Fi air conditioner and plug; other types only against a fake device, written from the behaviour documented in [tinytuya](https://github.com/jasonacox/tinytuya). If you already used the plugin there is nothing to set up again: buttons, settings and keys keep working.
+
+**Turning it on:** in the settings of an AC or plug button, under **Local control (network)**, choose **On**. The Tuya Cloud account is still required: the device list, each *local key* and the command map come from it.
+
+**How it decides:** it uses the local network when the device has a key, an IP and every code of the command is mapped; otherwise it uses the cloud. If the local network fails, the same command goes through the cloud (values are absolute, so repeating never toggles back) and for one minute that device goes straight to the cloud. The screen shows **local** only after the local connection has actually worked; until then, **cloud (reason)**.
+
+**Ordering and confirmation:** commands for one device are sent one at a time, in the order requested; if the local network fails, the ones waiting in the queue go straight through the cloud. Up to version 3.3 a device's acknowledgement may be empty (and anyone on the network could imitate it), so the plugin checks the result with an encrypted read; without that, it repeats the command through the cloud. On 3.1, whose reads are not encrypted, commands tend to go through the cloud as well. Turning local control off, saving a setting or "Search again" cancels whatever was in progress.
+
+**Requirements:**
+
+- Computer and device on the same network (a guest network or the router's "client isolation" prevents it).
+- On macOS, allow **Local Network** for the app when asked.
+- Discovery uses UDP ports 6666, 6667 and 7000; commands use TCP 6668 on the device. On macOS, AirPlay usually holds port 7000: type the IP by hand if a 3.5 device is not found.
+- Many devices accept **one connection at a time**: if the Smart Life app is holding the device over the local network, the plugin uses the cloud. The plugin closes its connection after about 30 idle seconds.
+
+**Manual setup (optional):** IP, protocol version (3.1 to 3.5) and *local key* per device. A fixed IP on the router helps. A typed key counts when the cloud does not return one; if it does, the cloud's replaces it. Pairing a device again changes its key, and the plugin tries to fetch it once more (at most once every 10 minutes).
+
+**Local keys:** whoever has the *local key* and is on your network controls the device. They are stored in the plugin's global settings (the same file as the account keys, outside backups, unencrypted), only while local control is on; turning it off deletes them. The plugin neither sends them to the screen nor writes them to the log. **Caveat:** the app forwards the plugin's global settings to that plugin's own open settings screens; the screen does not use or show these values.
+
+**Left out:** infrared (IR AC, TV and set-top box), always through the cloud; devices behind a hub (Zigbee/Bluetooth); and QR-code login.
 
 ## Renewing the plan
 

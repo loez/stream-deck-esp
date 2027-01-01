@@ -50,7 +50,7 @@ Em **Configurações > Aparelho e tela > Fundo**: escolha **Esta página** ou **
 Nas placas ESP o mesmo bloco aceita imagem, que aparece dentro dos botões (um GIF mostra o primeiro quadro). Não exige gravar firmware; os vãos e a barra de status continuam escuros.
 
 ## Resposta e mensagens
-Quando o computador vai dormir ou a tela é bloqueada, o app de desktop apaga o N4 e reconecta quando ele estiver acordado e desbloqueado (rodando o servidor direto, não). No bloqueio dá para trocar o apagar por um [screensaver](PLATAFORMAS.md#com-o-computador-bloqueado-apagar-ou-screensaver). No Linux, o bloqueio depende do `dbus-monitor` e da interface D-Bus `ScreenSaver` da sessão.
+Quando o computador vai dormir ou a tela é bloqueada, o app de desktop apaga o N4 e reconecta quando ele estiver acordado e desbloqueado (rodando o servidor direto, não). No repouso o N4 sempre apaga: ele não segura imagem sem o computador, então não há screensaver no repouso (ver [repouso](PLATAFORMAS.md#no-repouso-do-computador)). No bloqueio dá para trocar o apagar por um [screensaver](PLATAFORMAS.md#com-o-computador-bloqueado-apagar-ou-screensaver). No Linux, o bloqueio depende do `dbus-monitor` e da interface D-Bus `ScreenSaver` da sessão.
 
 Uma tecla sem ação de segurar age já no aperto; com ela, age ao soltar. As telas só mostram mensagem quando uma ação dá errado; girar um knob de volume ou brilho mostra o nível.
 

@@ -21,7 +21,7 @@ pip install platformio       # firmware
 CI runs only for `main` (push or pull request), so run the checks below locally before opening a PR to `develop`. / O CI só roda na `main`.
 
 ### Versions / Versões
-Every push to `main` runs CI and, if there is something to release, picks the number from the commit messages since the last tag, updates `app/package.json`, tags, publishes and merges back into `develop`. Never bump or tag by hand. / Cada push na `main` gera a versão sozinho; não mude o número nem crie tag à mão.
+Every push to `main` runs CI and, if there is something to release, picks the number from the commit messages since the last tag, updates `app/package.json`, tags, publishes and merges back into `develop`. Never bump or tag by hand. A push to `main` that changes `plugins-proprios/` also republishes the plugin store (workflow `loja`, no app version). Only commits that change the app or the firmware (`app/`, `node/src`, `node/web`, `node/assets`, `src/`, `include/`, `platformio.ini`) count: a plugin-only or docs-only change reaches `main` without a new version. / Só contam commits que mudam o app ou o firmware. / Cada push na `main` gera a versão sozinho; não mude o número nem crie tag à mão.
 
 | Commit | Version / Versão |
 |---|---|

@@ -1,9 +1,14 @@
 {
   "id": "com.smartlife.ulanzistudio.accontrol",
   "name": "Casa Inteligente (Tuya)",
-  "version": "2.2.0",
+  "version": "2.3.1",
+  "minApp": "1.13.0",
+  "status": "stable",
+  "systems": ["darwin", "win32", "linux"],
+  "needs": "Um projeto seu na Tuya Cloud (conta Tuya / Smart Life).",
+  "notice": "O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.",
   "author": "Luiz Mello",
-  "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.",
+  "description": "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud e, se ligado, pela rede local. Projeto não oficial.",
   "icon": "resources/plugin.svg",
   "main": "plugin/app.mjs",
   "actions": [
@@ -254,6 +259,8 @@
   ],
   "locales": {
     "en": {
+      "Um projeto seu na Tuya Cloud (conta Tuya / Smart Life).": "Your own Tuya Cloud project (Tuya / Smart Life account).",
+      "O plano gratuito da Tuya Cloud tem cota de chamadas e proíbe uso comercial.": "The free Tuya Cloud plan has a call quota and forbids commercial use.",
       "Ar: liga/desliga": "AC: on/off",
       "Liga ou desliga o ar-condicionado": "Turns the air conditioner on or off",
       "Ar: temperatura +1": "AC: temperature +1",
@@ -285,7 +292,7 @@
       "TV (IR): tecla do controle": "TV (IR): remote key",
       "Qualquer tecla do controle IR": "Any key of the IR remote",
       "Casa Inteligente (Tuya)": "Smart Home (Tuya)",
-      "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud. Projeto não oficial.": "Air conditioner, plugs and infrared TV for Tuya / Smart Life devices, through your own Tuya Cloud account. Unofficial project."
+      "Ar-condicionado, tomadas e TV por infravermelho de aparelhos Tuya / Smart Life, pela sua própria conta Tuya Cloud e, se ligado, pela rede local. Projeto não oficial.": "Air conditioner, plugs and infrared TV for Tuya / Smart Life devices, through your own Tuya Cloud account and, if enabled, over the local network. Unofficial project."
     }
   }
 }

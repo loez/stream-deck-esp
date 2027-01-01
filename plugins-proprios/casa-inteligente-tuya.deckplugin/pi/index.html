@@ -94,6 +94,31 @@
   <div data-for="irpower irvolume irchannel irkey"><small data-pt="Infravermelho não informa o estado da TV." data-en="Infrared does not report the TV state."></small></div>
   </section>
 
+  <section class="card" id="localCard">
+  <h2 id="connectionTitle"><span data-pt="Controle local (rede)" data-en="Local control (network)"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small></h2>
+  <select id="connection" aria-labelledby="connectionTitle">
+    <option value="cloud" data-pt="Desligado: só pela nuvem (padrão)" data-en="Off: cloud only (default)"></option>
+    <option value="auto" data-pt="Ligado: rede local quando der, senão nuvem" data-en="On: local network when possible, otherwise cloud"></option>
+  </select>
+  <small data-pt="Para ar Wi-Fi e tomadas. Ainda não testado em aparelho real." data-en="For Wi-Fi air conditioners and plugs. Not yet tested on real devices."></small>
+  <div id="localBox" hidden>
+    <div id="localState" class="status" hidden></div>
+    <small id="busyPort" hidden data-pt="A porta 7000 está ocupada (no macOS, costuma ser o AirPlay): aparelhos 3.5 podem não ser achados. Informe o IP abaixo." data-en="Port 7000 is in use (on macOS, usually AirPlay): 3.5 devices may not be found. Enter the IP below."></small>
+    <div class="actions"><button type="button" class="link" id="rediscover" data-pt="Procurar de novo" data-en="Search again"></button></div>
+    <details id="localManual">
+      <summary data-pt="Ajuste manual deste aparelho (opcional)" data-en="Manual setup for this device (optional)"></summary>
+      <label for="localIp" data-pt="IP do aparelho" data-en="Device IP"></label>
+      <input id="localIp" autocomplete="off" spellcheck="false" placeholder="192.168.0.20">
+      <label for="localVersion" data-pt="Versão do protocolo" data-en="Protocol version"></label>
+      <select id="localVersion"><option value="" data-pt="Automática" data-en="Automatic"></option><option>3.1</option><option>3.2</option><option>3.3</option><option>3.4</option><option>3.5</option></select>
+      <label for="localKey">Local key</label>
+      <input id="localKey" type="password" autocomplete="off">
+      <small id="keyHint"></small>
+      <div class="actions"><button type="button" id="localSave" data-pt="Salvar ajuste" data-en="Save"></button> <button type="button" class="link" id="localClear" data-pt="Apagar chave" data-en="Remove key"></button></div>
+    </details>
+  </div>
+  </section>
+
   <section class="card">
   <h2 id="refreshTitle"><span data-pt="Leitura em segundo plano" data-en="Background refresh"></span> <small data-pt="· vale para todos os botões" data-en="· applies to all buttons"></small></h2>
   <select id="refresh" aria-labelledby="refreshTitle">
@@ -110,7 +135,7 @@
   const { ui, T, $, status: line, hello } = DeckKit();
   const action = String(ui.action || '').split('.').pop();
   const CATEGORIES = { plugpower: ['cz', 'pc', 'kg', 'tdq'], plugtimer: ['cz', 'pc', 'kg', 'tdq'], irpower: ['infrared_tv', 'infrared_stb'], irvolume: ['infrared_tv', 'infrared_stb'], irchannel: ['infrared_tv', 'infrared_stb'], irkey: ['infrared_tv', 'infrared_stb'] }[action] || ['kt', 'infrared_ac'];
-  let settings = {}, devices = [], defaultDevice = '', configured = false, askedFunctions = '', options = [];
+  let settings = {}, devices = [], defaultDevice = '', configured = false, askedFunctions = '', options = [], local = { connection: 'cloud', devices: {} };
 
   let placed = null;   // com a conta pronta, o botão vem primeiro e a conta fica recolhida
   const place = (ok) => { $('needAccount').hidden = ok; if (placed === ok) return; placed = ok; document.body.insertBefore($('account'), ok ? null : $('button')); $('account').open = !ok; };
@@ -125,6 +150,21 @@
     select.value = chosen || '';
     select.disabled = !list.length && !chosen;
     askFunctions();
+    renderLocal();
+  }
+  let localShown = '';   // aparelho cujos campos manuais estão preenchidos (não apagar o que se está digitando)
+  function renderLocal() {
+    $('localCard').hidden = !configured || action.startsWith('ir');
+    $('connection').value = local.connection;
+    $('localBox').hidden = local.connection !== 'auto';
+    $('busyPort').hidden = !local.busy;
+    const id = settings.deviceId || defaultDevice, d = local.devices[id];
+    status2(d ? (d.via === 'local' ? T('Este aparelho: local', 'This device: local') : T(`Este aparelho: nuvem (${d.reason})`, `This device: cloud (${d.reason})`)) : '', d?.via === 'local' ? 'ok' : '');
+    $('localManual').hidden = !d;
+    if (!d) return;
+    if (localShown !== id) { localShown = id; $('localIp').value = d.ip; $('localVersion').value = d.version; $('localKey').value = ''; }
+    $('keyHint').textContent = d.hasKey ? T('Chave guardada (não é mostrada). Preencha só para trocar.', 'Key stored (never shown). Fill in only to replace it.') : T('Normalmente vem da sua conta; digite só se faltar.', 'Usually comes from your account; type it only if missing.');
+    $('localClear').hidden = !d.hasKey;
   }
   function renderKeys() {
     $('extraKeys').replaceChildren(...options.map((k) => option('option:' + k, k)));
@@ -148,6 +188,7 @@
     ui.save(settings);
   }
   function status(text, kind) { line('status', text, kind); }
+  function status2(text, kind) { line('localState', text, kind); }
   function quota() {
     const every = Number($('refresh').value);
     $('quota').textContent = every ? T(`Cerca de ${Math.round(2592000 / every)} chamadas por mês para cada aparelho visível; o plano de avaliação da Tuya tem cota mensal.`, `About ${Math.round(2592000 / every)} calls per month per visible device; Tuya's trial plan has a monthly quota.`) : '';
@@ -157,11 +198,12 @@
   ui.onMessage((m) => {
     if (m.type === 'functions' && m.deviceId === settings.deviceId) { options = m.options || []; renderKeys(); return; }
     if (m.type !== 'info') return;
-    configured = m.configured; devices = m.devices || []; defaultDevice = action.startsWith('plug') || action.startsWith('ir') ? '' : m.defaultDeviceId;
-    place(!!configured);
+    configured = m.configured; local = m.local || local; devices = m.devices || []; defaultDevice = action.startsWith('plug') || action.startsWith('ir') ? '' : m.defaultDeviceId;
+    if (!m.quiet) place(!!configured);
     $('hint').textContent = configured ? T('· configurada ', '· configured ') + (m.clientIdHint || '') : '';
-    $('endpoint').value = m.endpoint;
+    if (!m.quiet) $('endpoint').value = m.endpoint;
     $('refresh').value = String(m.refreshSeconds); quota();
+    if (m.quiet) return renderLocal();
     status(m.error || m.ok, m.error ? 'error' : 'ok');
     if (m.error) $('account').open = true;
     renderDevices();
@@ -173,9 +215,18 @@
     $('clientSecret').value = '';
   };
   $('reload').onclick = () => { status(T('Consultando a Tuya...', 'Asking Tuya...'), 'busy'); ui.send({ type: 'devices' }); };
+  const sendLocal = (extra) => {
+    ui.send({ type: 'localDevice', deviceId: settings.deviceId || defaultDevice, ip: $('localIp').value, version: $('localVersion').value, ...extra });
+    $('localKey').value = '';
+  };
+  $('localSave').onclick = () => sendLocal({ key: $('localKey').value });
+  $('localClear').onclick = () => sendLocal({ clearKey: true });
+  $('rediscover').onclick = () => { status(T('Procurando...', 'Searching...'), 'busy'); ui.send({ type: 'rediscover' }); };
   $('button').onsubmit = (e) => e.preventDefault();
   $('button').addEventListener('change', (e) => {
     const el = e.target;
+    if (el.id.startsWith('local')) return;   // o ajuste manual só vale no botão "Salvar ajuste"
+    if (el.id === 'connection') { status(T('Aplicando...', 'Applying...'), 'busy'); return ui.send({ type: 'connection', value: el.value }); }
     if (el.id === 'refresh') { quota(); return ui.send({ type: 'refreshInterval', value: el.value }); }
     if (el.id === 'deviceId' || el.id === 'manualId') {
       const id = el.value.trim(), d = devices.find((x) => x.id === id);

@@ -1,0 +1,68 @@
+# Loja de plugins: publica o catálogo (index.json na branch `plugins-index`) e um .zip por plugin (Release fixa `plugins`, marcada como pré-release para
+# não virar a "última versão" que o app procura ao se atualizar). Roda sozinho quando um push na main muda algo em plugins-proprios/ ou no gerador;
+# não cria versão do app. Nenhum arquivo publicado é sobrescrito. "Run workflow" (na main) só repete a publicação do que está na main.
+# Regras de versão: tools/loja.mjs.
+name: loja
+on:
+  push:
+    branches: [main]
+    paths: ['plugins-proprios/**', 'tools/loja.mjs', '.github/workflows/loja.yml']
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: loja, cancel-in-progress: false }
+jobs:
+  testes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: node } }
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: node/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run test:ci
+  publicar:
+    needs: testes
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ needs.testes.outputs.sha }}' }   # exatamente o commit testado (a main do momento da execução, nunca um estado antigo)
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Ler o que já está publicado
+        run: |
+          mkdir -p "$RUNNER_TEMP/loja"
+          set +e; git ls-remote --exit-code --heads origin plugins-index >/dev/null; RC=$?; set -e
+          if [ "$RC" = 0 ]; then git fetch --depth 1 origin plugins-index; git show FETCH_HEAD:index.json > "$RUNNER_TEMP/anterior.json"; git rev-parse FETCH_HEAD > "$RUNNER_TEMP/pai"
+          elif [ "$RC" != 2 ]; then echo "não consegui consultar a branch plugins-index"; exit 1; fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/plugins" > "$RUNNER_TEMP/release.json" 2> "$RUNNER_TEMP/erro"; then
+            grep -q "HTTP 404" "$RUNNER_TEMP/erro" || { cat "$RUNNER_TEMP/erro"; exit 1; }
+            gh release create plugins --target "$(git rev-parse HEAD)" --prerelease --latest=false --title "Plugins (loja)" --notes "Pacotes da loja de plugins do app. Não é uma versão do app."
+            echo '{"assets":[]}' > "$RUNNER_TEMP/release.json"
+          fi
+          node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(JSON.stringify(r.assets.map((a) => ({ name: a.name, digest: a.digest }))))' "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/assets.json"
+      - name: Gerar o catálogo
+        run: node tools/loja.mjs --out "$RUNNER_TEMP/loja" --previous "$RUNNER_TEMP/anterior.json" --assets "$RUNNER_TEMP/assets.json"
+      - name: Enviar os pacotes novos
+        run: |
+          shopt -s nullglob
+          for Z in "$RUNNER_TEMP"/loja/zips/*.zip; do gh release upload plugins "$Z"; done
+      - name: Publicar o índice
+        run: |
+          if [ -f "$RUNNER_TEMP/anterior.json" ] && cmp -s "$RUNNER_TEMP/anterior.json" "$RUNNER_TEMP/loja/index.json"; then echo "índice sem mudanças"; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          BLOB=$(git hash-object -w "$RUNNER_TEMP/loja/index.json")
+          TREE=$(printf '100644 blob %s\tindex.json\n' "$BLOB" | git mktree)
+          PAI=""; if [ -f "$RUNNER_TEMP/pai" ]; then PAI="-p $(cat "$RUNNER_TEMP/pai")"; fi
+          COMMIT=$(git commit-tree "$TREE" $PAI -m "loja: catálogo de $(git rev-parse --short HEAD)")
+          git push origin "$COMMIT:refs/heads/plugins-index"
