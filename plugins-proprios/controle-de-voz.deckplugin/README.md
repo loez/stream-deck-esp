@@ -1,4 +1,4 @@
-# Controle de Voz
+# Controle de Voz (Discord)
 
 *[English](README.en.md)*
 

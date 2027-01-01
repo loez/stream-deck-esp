@@ -1,7 +1,7 @@
 {
   "id": "io.github.loez.discord",
-  "name": "Controle de Voz",
-  "version": "1.0.0",
+  "name": "Controle de Voz (Discord)",
+  "version": "1.0.1",
   "author": "Luiz Mello",
   "description": "para o app Discord. Projeto não oficial, sem vínculo com a Discord Inc.",
   "icon": "resources/plugin.svg",
